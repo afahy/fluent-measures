@@ -1,18 +1,10 @@
 import vitest from '@vitest/eslint-plugin';
 
-// A local ESLint rule for tests (AFA-172). It follows each Vitest chain back to its root, as in
-// it.skipIf(c).concurrent.each(cases)('x', fn). The scope manager checks that the root is
-// Vitest's it, test, describe or suite. Then the rule reports what AGENTS.md rule 3 forbids:
-// .fails and .todo, their options, a skip from the test's context, and a constant condition.
-
 const TEST_FUNCTIONS = new Set(['it', 'test', 'describe', 'suite']);
 const SUITES = new Set(['describe', 'suite']);
-// These take fixtures, not test options.
 const FIXTURES = new Set(['extend', 'scoped', 'override']);
 const MARKS = new Set(['fails', 'todo']);
-// The value that staticValue gives when it can't know a value.
 const UNKNOWN = Symbol('unknown');
-// A call in a chain's names.
 const CALL = '()';
 const WRAPPERS = new Set([
   'ChainExpression',
@@ -28,12 +20,10 @@ const MESSAGES = {
   skip: "Don't skip a test (AGENTS.md rule 3).",
 };
 
-/** The name of a member's property, also in brackets, as in it['fails']. */
 function propertyName(member) {
   return keyName({ key: member.property, computed: member.computed });
 }
 
-/** A key's name, also in quotes, as in { 'fails': true }. */
 function keyName(property) {
   if (!property.computed && property.key.type === 'Identifier') return property.key.name;
   if (property.key.type === 'Literal' && typeof property.key.value === 'string') {
@@ -50,10 +40,6 @@ function unwrap(node) {
   return node;
 }
 
-/**
- * The root of a chain and its member names, from the root out. CALL marks each call, so the
- * result of test.extend(...) differs from test.extend itself.
- */
 function chainOf(node) {
   const names = [];
   let current = node;
@@ -65,7 +51,6 @@ function chainOf(node) {
       names.unshift(CALL);
       current = current.callee;
     } else if (current.type === 'TaggedTemplateExpression') {
-      // A table, as in it.each`a ${1}`.
       names.unshift(CALL);
       current = current.tag;
     } else if (WRAPPERS.has(current.type)) {
@@ -84,7 +69,6 @@ function findVariable(scope, name) {
   return undefined;
 }
 
-/** The key that a destructuring pattern gives a name, as in const { for: f } = it. */
 function destructuredKey(pattern, name) {
   for (const property of pattern.properties) {
     if (property.type !== 'Property') continue;
@@ -95,7 +79,6 @@ function destructuredKey(pattern, name) {
   return undefined;
 }
 
-/** Whether a call is require('vitest'). */
 function isRequireVitest(node) {
   return (
     node.type === 'CallExpression' &&
@@ -105,7 +88,6 @@ function isRequireVitest(node) {
   );
 }
 
-/** Append names to a chain, including a namespace that hasn't selected a test function yet. */
 function appendNames(base, names) {
   if (base?.namespace) {
     if (names.length === 0) return base;
@@ -114,29 +96,17 @@ function appendNames(base, names) {
   return base && { ...base, names: [...base.names, ...names] };
 }
 
-/**
- * Where a chain starts. A Vitest chain gives { fn, names }: the test or suite function and the
- * member names after it. The root is an import from vitest, or from a local module such as a
- * fixtures file that exports test.extend(...). It can also be a namespace import of vitest,
- * require('vitest'), a Vitest global, or a variable that holds such a chain. A root that can't be
- * resolved, such as a parameter, gives { unknown: true, name, names }. A namespace without a
- * selected test gives { namespace: true }. A known non-test gives undefined; an unresolved
- * factory result or object member remains unknown.
- */
 function resolveChain(node, scope, seen = new Set()) {
   const { root, names } = chainOf(node);
   if (root.type !== 'Identifier' || seen.has(root)) return undefined;
   seen.add(root);
   const unknown = { unknown: true, name: root.name, names };
   const variable = findVariable(scope, root.name);
-  // A global, as the .cjs tests get from vitest.config.ts.
   if (!variable || variable.defs.length === 0) {
     return TEST_FUNCTIONS.has(root.name) ? { fn: root.name, names } : undefined;
   }
   const [definition] = variable.defs;
   if (definition.type === 'ImportBinding') {
-    // TypeScript's import vitest = require('vitest') has its module in moduleReference, and acts
-    // as a namespace import.
     const equals = definition.node.type === 'TSImportEqualsDeclaration';
     const source = equals
       ? definition.node.moduleReference.expression?.value
@@ -153,17 +123,13 @@ function resolveChain(node, scope, seen = new Set()) {
     if (definition.node.type === 'ImportSpecifier' && TEST_FUNCTIONS.has(imported)) {
       if (source === 'vitest' || local) return { fn: imported, names };
     }
-    // Other imports, including path aliases and fixture packages, may export test functions.
-    // Vitest's own non-test exports, such as expect, are known.
     return source === 'vitest' ? undefined : unknown;
   }
   if (definition.type === 'Variable') {
     const { id, init } = definition.node;
-    // A variable with no value here, as in let t; t = it, may hold a test function.
     if (!init) return unknown;
     if (id.type === 'ObjectPattern') {
       const key = destructuredKey(id, root.name);
-      // const { it } = require('vitest'), or const { it } = v for a namespace v.
       const base = isRequireVitest(unwrap(init))
         ? { namespace: true }
         : resolveChain(init, variable.scope, seen);
@@ -171,14 +137,12 @@ function resolveChain(node, scope, seen = new Set()) {
       return base && key !== undefined ? appendNames(base, [key, ...names]) : base && unknown;
     }
     if (id.type !== 'Identifier') return unknown;
-    // const v = require('vitest') is a namespace.
     if (isRequireVitest(unwrap(init))) {
       return appendNames({ namespace: true }, names);
     }
     const base = resolveChain(init, variable.scope, seen);
     if (base?.unknown) return unknown;
     if (base) return appendNames(base, names);
-    // A factory's return value or an object's member may be a test, even when the root isn't.
     const value = unwrap(init);
     if (
       (value.type === 'ObjectExpression' && names.length > 0) ||
@@ -188,7 +152,6 @@ function resolveChain(node, scope, seen = new Set()) {
     }
     return undefined;
   }
-  // A parameter may hold a test function, as in function run(t) { t.fails(...) }.
   if (definition.type === 'Parameter') return unknown;
   return undefined;
 }
@@ -224,7 +187,6 @@ const BINARY = {
   '>>>': (a, b) => a >>> b,
 };
 
-/** Follow only a local const with an initializer, and stop cycles between aliases. */
 function constantBinding(node, scope, seen) {
   if (node.type !== 'Identifier') return undefined;
   const variable = findVariable(scope, node.name);
@@ -246,7 +208,6 @@ function constantBinding(node, scope, seen) {
   };
 }
 
-/** The value of an expression of literals, such as !!1 or `${1}`, or UNKNOWN. */
 function staticValue(node, scope, seen = new Set()) {
   node = unwrap(node);
   const evaluate = child => staticValue(child, scope, seen);
@@ -263,7 +224,6 @@ function staticValue(node, scope, seen = new Set()) {
     case 'Identifier': {
       const binding = constantBinding(node, scope, seen);
       if (binding) return staticValue(binding.node, binding.scope, binding.seen);
-      // A local binding named undefined, NaN or Infinity isn't the built-in constant.
       if (findVariable(scope, node.name)?.defs.length) return UNKNOWN;
       switch (node.name) {
         case 'undefined':
@@ -280,7 +240,6 @@ function staticValue(node, scope, seen = new Set()) {
       if (node.operator === 'void') return undefined;
       const value = evaluate(node.argument);
       if (value === UNKNOWN) return UNKNOWN;
-      // A BigInt operand can make an operator throw, as +1n does.
       try {
         return UNARY[node.operator] ? UNARY[node.operator](value) : UNKNOWN;
       } catch {
@@ -291,7 +250,6 @@ function staticValue(node, scope, seen = new Set()) {
       const left = evaluate(node.left);
       const right = evaluate(node.right);
       if (left === UNKNOWN || right === UNKNOWN || !BINARY[node.operator]) return UNKNOWN;
-      // A BigInt operand can make an operator throw, as 1n + 1 does.
       try {
         return BINARY[node.operator](left, right);
       } catch {
@@ -317,7 +275,6 @@ function staticValue(node, scope, seen = new Set()) {
   }
 }
 
-/** Whether an expression is truthy on every run, falsy on every run, or undefined if neither. */
 function truthiness(node, scope, seen = new Set()) {
   node = unwrap(node);
   const value = staticValue(node, scope, seen);
@@ -325,7 +282,6 @@ function truthiness(node, scope, seen = new Set()) {
   const binding = constantBinding(node, scope, seen);
   if (binding) return truthiness(binding.node, binding.scope, binding.seen);
   switch (node.type) {
-    // An object, an array, a function or a class is always truthy, whatever it holds.
     case 'ArrayExpression':
     case 'ObjectExpression':
     case 'ArrowFunctionExpression':
@@ -353,7 +309,6 @@ function truthiness(node, scope, seen = new Set()) {
       }
       const first = staticValue(node.left, scope, seen);
       if (first !== UNKNOWN) return first == null ? right : left;
-      // Falsy does not mean non-nullish: an unknown left side may select the right side.
       if (left === true) return true;
       return left === false && right === false ? false : undefined;
     }
@@ -362,7 +317,6 @@ function truthiness(node, scope, seen = new Set()) {
   }
 }
 
-/** A member can be assigned directly or as a leaf of a destructuring target. */
 function isWrite(node) {
   const { parent } = node;
   if (
@@ -383,7 +337,6 @@ function isWrite(node) {
   );
 }
 
-/** Only immutable Vitest imports and unchanged direct aliases are proven read-only calls. */
 function readOnlyTestCall(node, scope, seen = new Set()) {
   const { root, names } = chainOf(node);
   if (root.type !== 'Identifier') return false;
@@ -413,7 +366,6 @@ function readOnlyTestCall(node, scope, seen = new Set()) {
   );
 }
 
-/** A prototype setter isn't an own property, unlike a computed key, method or accessor. */
 function isPrototypeSetter(property) {
   return (
     property.type === 'Property' &&
@@ -424,7 +376,6 @@ function isPrototypeSetter(property) {
   );
 }
 
-/** Whether a known own property reads a primitive without invoking an effectful getter. */
 function safeOwnRead(node, key, scope, seen = new Set()) {
   if (typeof key !== 'string') return false;
   node = unwrap(node);
@@ -450,7 +401,6 @@ function safeOwnRead(node, key, scope, seen = new Set()) {
   return safe;
 }
 
-/** An object's const binding can still be written through a member, an alias or an escape. */
 function objectMayChange(variable, seen = new Set()) {
   if (!variable) return true;
   if (seen.has(variable)) return false;
@@ -459,10 +409,8 @@ function objectMayChange(variable, seen = new Set()) {
     if (reference.isTypeReference && !reference.isValueReference) return false;
     let value = reference.identifier;
     if (value === variable.defs[0]?.node.id) return false;
-    // A TypeScript typeof query is a value reference in the scope manager, but never runs.
     while (value.parent.type === 'TSQualifiedName') value = value.parent;
     if (value.parent.type === 'TSTypeQuery') return false;
-    // Logical expressions can return the object itself, so follow that value to its use.
     while (WRAPPERS.has(value.parent.type) || value.parent.type === 'LogicalExpression') {
       value = value.parent;
     }
@@ -485,13 +433,10 @@ function objectMayChange(variable, seen = new Set()) {
         objectMayChange(findVariable(reference.from, parent.id.name), seen)
       );
     }
-    // Object spreads copy properties; array/call spreads execute the object's iterator.
     if (parent.type === 'SpreadElement') return parent.parent.type !== 'ObjectExpression';
     if (parent.type === 'CallExpression') {
-      // A recognized chain can be reassigned or customized; only proven calls read options.
       return !readOnlyTestCall(parent.callee, reference.from);
     }
-    // Numeric/string coercion can invoke valueOf, toString or Symbol.toPrimitive.
     if (parent.type === 'UnaryExpression') {
       return !['!', 'typeof', 'void'].includes(parent.operator);
     }
@@ -502,14 +447,11 @@ function objectMayChange(variable, seen = new Set()) {
   });
 }
 
-/** Unknown keys or getter effects can replace any earlier value. */
 function uncertainProperties(properties, property, scope) {
   for (const [key, entry] of properties) properties.set(key, { ...entry, uncertain: true });
-  // Keep uncertainty through a const alias or a containing spread, even with no known keys.
   properties.set(UNKNOWN, { property, scope, uncertain: true });
 }
 
-/** A literal return cannot mutate options; other getter bodies may have side effects. */
 function getterMayChange(property) {
   if (property.type !== 'Property' || property.kind !== 'get') return false;
   const statements = property.value.body.body;
@@ -518,12 +460,10 @@ function getterMayChange(property) {
   return returned !== null && unwrap(returned).type !== 'Literal';
 }
 
-/** A custom prototype can supply an inherited getter; null and primitives cannot. */
 function prototypeMayChange(property, scope, seen) {
   return isPrototypeSetter(property) && staticValue(property.value, scope, seen) === UNKNOWN;
 }
 
-/** Resolve an options object, its const aliases and spreads, respecting the last known key. */
 function optionProperties(node, scope, seen = new Set()) {
   node = unwrap(node);
   const binding = constantBinding(node, scope, seen);
@@ -543,7 +483,6 @@ function optionProperties(node, scope, seen = new Set()) {
     if (property.type === 'SpreadElement') {
       const spread = optionProperties(property.argument, scope, seen);
       if (spread.has(UNKNOWN)) uncertainProperties(properties, property, scope);
-      // Known final keys in the spread override its unknown keys, regardless of Map order.
       for (const [key, entry] of spread) {
         if (key !== UNKNOWN) properties.set(key, entry);
       }
@@ -553,7 +492,6 @@ function optionProperties(node, scope, seen = new Set()) {
       else properties.set(String(key), { property, scope });
     }
   }
-  // Reads may invoke own or inherited getters; spreading invokes own getters too.
   if (
     node.properties.some(
       property => getterMayChange(property) || prototypeMayChange(property, scope, seen)
@@ -564,7 +502,6 @@ function optionProperties(node, scope, seen = new Set()) {
   return properties;
 }
 
-/** The first function among a call's arguments, as in test(name, fn, timeout). */
 function testFunction(call) {
   return call.arguments.find(
     argument =>
@@ -584,9 +521,6 @@ export default {
     const resolve = (node, at) => resolveChain(node, sourceCode.getScope(at));
     const pluginSkips = new Set();
     const skips = [];
-    // Ask the installed plugin which exact nodes it reports. A name alone can't tell us:
-    // named imports can be aliased, fixture imports aren't configured, and stored members
-    // aren't calls. Keep the plugin's error when it reports a skip, and fill only its gaps.
     const disabled = vitest.rules['no-disabled-tests'].create(
       Object.create(context, {
         report: {
@@ -599,18 +533,12 @@ export default {
       })
     );
     const reportSkip = (node, key = node) => skips.push({ node, key });
-    // A chain from a test function. A root that can't be resolved counts when it has the name of
-    // one, as before AFA-172.
     const testChain = result => {
       if (result?.namespace) return undefined;
       if (!result?.unknown) return result;
       return TEST_FUNCTIONS.has(result.name) ? { fn: result.name, names: result.names } : undefined;
     };
 
-    /**
-     * Reports each use of a context variable's skip, also through an alias such as
-     * const other = ctx, including TypeScript wrappers around the reference.
-     */
     const checkContextVariable = (variable, seen = new Set()) => {
       if (!variable || seen.has(variable)) return;
       seen.add(variable);
@@ -638,7 +566,6 @@ export default {
       }
     };
 
-    /** Reports each use of the context's skip in a test function. */
     const checkContext = (fn, index) => {
       let param = fn.params[index];
       if (param?.type === 'AssignmentPattern') param = param.left;
@@ -665,11 +592,8 @@ export default {
       'CallExpression:exit'(node) {
         disabled['CallExpression:exit'](node);
       },
-      // .fails or .todo on a chain from a test function, also in an alias. On a root that can't
-      // be resolved, only a call counts, as in t.fails(...) or t.todo.each(...).
       MemberExpression(node) {
         const name = propertyName(node);
-        // .skip on a chain, including a stored member or an alias.
         if (name === 'skip') {
           const result = resolve(node.object, node);
           if (testChain(result)) {
@@ -689,7 +613,6 @@ export default {
           context.report({ node: node.property, messageId: 'mark' });
         }
       },
-      // const { todo } = it
       VariableDeclarator(node) {
         if (node.id.type !== 'ObjectPattern' || !node.init) return;
         const result = resolve(node.init, node);
@@ -707,7 +630,6 @@ export default {
         const scope = sourceCode.getScope(node);
         const last = callee.type === 'MemberExpression' ? propertyName(callee) : undefined;
 
-        // A constant condition. A literal counts on any object, as before AFA-150.
         if (last === 'skipIf' || last === 'runIf') {
           const [condition] = node.arguments;
           if (
@@ -722,11 +644,8 @@ export default {
         }
 
         const chain = testChain(resolve(callee, node));
-        // A call to extend, scoped or override takes fixtures, not test options.
         if (!chain || FIXTURES.has(chain.names.at(-1))) return;
 
-        // Test options follow the name. A one-argument call through a reassigned alias may
-        // mutate an object, but its first argument isn't a test-options position.
         for (const argument of node.arguments.slice(1)) {
           for (const [key, { property, scope: at, uncertain }] of optionProperties(
             argument,
@@ -743,8 +662,6 @@ export default {
           }
         }
 
-        // The test's context is the first parameter, or the second after .for. Suites get no
-        // context, and in .each no parameter is the context.
         if (SUITES.has(chain.fn) || chain.names.includes('each')) return;
         const fn = testFunction(node);
         if (fn) checkContext(fn, chain.names.includes('for') ? 1 : 0);

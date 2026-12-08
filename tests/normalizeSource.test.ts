@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeSource } from '../.github/scripts/normalize-source.mjs';
 
-// normalizeSource decides whether a fix PR changed the package or only its comments and
-// formatting. If it misses a change, the regression check lets the PR through without a test.
 const same = (before: string, after: string, path = 'src/example.ts'): boolean =>
   normalizeSource(path, before) === normalizeSource(path, after);
 

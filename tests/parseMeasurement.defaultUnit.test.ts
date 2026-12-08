@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement, type ParseOptions } from '../src';
 
-// AFA-251: source units are caller-supplied, never inferred from the output unit or magnitude.
-// Expectations use identity, 100 cm/m, 2.54 cm/in, and 0.45359237 kg/lb independently.
 describe('explicit source-unit defaults', () => {
   it.each([
     ['80', { defaultUnit: 'kg' }, 80, 'kg', 'weight', 'kg'],
@@ -86,7 +84,6 @@ describe('source-default configuration errors', () => {
     }
   );
 
-  // AFA-251 proposal 534f6270: configuration objects are invalid and never coerced.
   it.each([
     ['defaultUnit', 'kg', '80 kg'],
     ['normalizedUnit', 'cm', '180 cm'],
@@ -144,7 +141,6 @@ describe('source-default configuration errors', () => {
     expect(() => parseMeasurement('', options as ParseOptions)).toThrow(/options/);
   });
 
-  // Approved AFA-178 / AFA-251 ordering, independently of the parser's helper layout.
   it.each([
     [{ maxLength: 0, type: 'other' }, Error, /maxLength/],
     [{ type: 'other', normalizedUnit: 'st' }, TypeError, /type/],

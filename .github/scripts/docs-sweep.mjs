@@ -1,19 +1,3 @@
-// pnpm docs:sweep [page] [--from 320] [--to 1600] [--step 10] [--touch]
-//
-// Loads the docs page in the system Chrome, once in each color scheme, and resizes it through
-// each width from --from to --to (AFA-186). At each width it reports layout problems: the page or
-// a code block that needs a sideways scroll, content that a box clips or that runs off the
-// screen, input chips that run into their results or the hero demo's arrows, values that wrap,
-// and navigation that is missing or collides. It runs the checks again with the hero demo
-// expanded, checks that all eight rows append in order, then collapses back to the same four
-// curated rows and card height. The original rows keep their geometry through both toggles.
-// It also checks keyboard focus leaving the phone menu at 390×844
-// in both themes. The page defaults to docs/index.html. --touch emulates a touch screen.
-// It also checks no-script anchor visibility with keyboard and pointer at phone/desktop sizes.
-//
-// It exits 0 when it finds no problem, 1 when it finds one, and 2 when it can't run. The checks
-// use the class names of docs/index.html, so a change to those names needs a change here.
-// Independently check static examples, initialized tabs and copy at phone/desktop sizes.
 import { checkDocsControls } from './docs-controls.mjs';
 import {
   EXIT_ERROR,
@@ -30,7 +14,6 @@ import { checkFocusOrder } from './docs-focus-order.mjs';
 import { checkMenuFocus } from './docs-menu-focus.mjs';
 import { noScriptNavigation } from './docs-no-script-navigation.mjs';
 
-/** Runs in the page. Returns a list of the problems at the current width, without repeats. */
 function probe() {
   const out = [];
   const vis = el =>
@@ -44,7 +27,6 @@ function probe() {
         : el.tagName;
     return tag + ' @' + (el.closest('.hd, [id]')?.id || h?.id || '?') + (h ? '/' + h.id : '');
   };
-  // An element that the checks need. A missing one is a problem too.
   const need = selector => {
     const el = document.querySelector(selector);
     if (!el) out.push('MISSING ' + selector);
@@ -59,7 +41,6 @@ function probe() {
   if (document.documentElement.scrollWidth > W) {
     out.push('PAGE overflow ' + document.documentElement.scrollWidth);
   }
-  // Code blocks and other scrollers: nothing should need a sideways scroll.
   const scrollers =
     '.code pre, .tabs, .install-pill code, .decl, .local-index ul, details[open] > .page-menu-panel';
   document.querySelectorAll(scrollers).forEach(el => {
@@ -69,7 +50,6 @@ function probe() {
       out.push('SCROLL ' + name(el) + ' ' + el.scrollWidth + '>' + el.clientWidth + ' ' + text);
     }
   });
-  // Clipping containers.
   const boxes =
     '.code, .table-wrap, .demo, .null-list, .props, .callout, .rules, .topic-grid a, ' +
     '.demo-list > div, .header-bar, .summary, .cases tbody tr, .null-list li, .topic-links a, ' +
@@ -85,7 +65,6 @@ function probe() {
       out.push('OFFSCREEN ' + name(el) + ' ' + Math.round(r.left) + '..' + Math.round(r.right));
     }
   });
-  // Each chip stays inside its row, and an input never runs into its result.
   document.querySelectorAll('.cases tbody tr:not(.group-head)').forEach(tr => {
     if (!vis(tr)) return;
     const chip = tr.querySelector('.input-chip');
@@ -107,7 +86,6 @@ function probe() {
       out.push('CHIP-OVER ' + chip.textContent);
     }
   });
-  // Hero demo: an input chip or its options never run into the row's arrow (AFA-190).
   const demoList = need('.demo-list');
   if (demoList && !demoList.querySelector(':scope > div')) out.push('MISSING .demo-list > div');
   document.querySelectorAll('.demo-list > div').forEach(row => {
@@ -120,8 +98,6 @@ function probe() {
       return;
     }
     const a = arrow.getBoundingClientRect();
-    // The chip's box and the lines of text. A block's box can span the arrow's column on a line
-    // of its own, so it doesn't count.
     const rects = [...dt.querySelectorAll('.demo-input')].map(el => el.getBoundingClientRect());
     const walker = document.createTreeWalker(dt, NodeFilter.SHOW_TEXT);
     const range = document.createRange();
@@ -137,7 +113,6 @@ function probe() {
       out.push('DEMO-HITS-ARROW ' + JSON.stringify(chip));
     }
   });
-  // Returns rows: values never wrap, no line starts with a separator dot, and notes line up.
   document.querySelectorAll('.summary').forEach(s => {
     if (!vis(s)) return;
     const val = [...s.children].find(
@@ -164,7 +139,6 @@ function probe() {
       if (xs.length > 1) out.push('NOTES-MISALIGNED ' + xs.join(','));
     }
   });
-  // Navigation: a GitHub link and the theme toggle can always be reached, the link exactly once.
   const gh = [document.querySelector('.header-github'), document.querySelector('.menu-github')];
   const shown = gh.filter(el => el && getComputedStyle(el).display !== 'none');
   if (shown.length !== 1) out.push('GITHUB count=' + shown.length);
@@ -190,7 +164,6 @@ function probe() {
   }
   const brand = need('.brand');
   if (brand && brand.getBoundingClientRect().height > 50) out.push('BRAND-WRAP');
-  // Headings and text never poke out of the content column.
   const content = need('.doc-content');
   if (content) {
     const col = content.getBoundingClientRect();
@@ -206,10 +179,6 @@ function probe() {
   return [...new Set(out)];
 }
 
-/**
- * Runs in the page. Capture the visible row identities and card geometry on either side of a
- * disclosure click. A missing card or button is a failure, not a skipped check.
- */
 async function toggleDemo() {
   const demo = document.querySelector('[data-demo]');
   if (!demo) return '[data-demo]';
@@ -220,8 +189,6 @@ async function toggleDemo() {
     rows: [...demo.querySelectorAll('.demo-list > div')]
       .filter(row => row.getClientRects().length && getComputedStyle(row).visibility !== 'hidden')
       .map(row => row.querySelector('.demo-input')?.textContent),
-    // AFA-233: revealing the longer kg result must not resize the shared columns or rewrap
-    // existing options. Measure relative to the card so collapse scrolling is allowed.
     geometry: [...demo.querySelectorAll('.demo-list > div:not(.demo-extra)')].map(row =>
       [...row.querySelectorAll('dt, .demo-input, .demo-opts, .demo-arrow, dd > span')].map(el => {
         const rect = el.getBoundingClientRect();
@@ -244,7 +211,6 @@ async function toggleDemo() {
   };
 }
 
-// The ticket preserves these eight examples and their order at every width.
 const CURATED_ROWS = ['5\' 11"', 'eighty kilograms', '5 foots 10 inc', 'not a measurement'];
 const ALL_ROWS = [...CURATED_ROWS, '150 lbs', 'five foot ten', '72,5 kg', '150-180 lbs'];
 const sameRows = (actual, expected) => JSON.stringify(actual) === JSON.stringify(expected);
@@ -261,7 +227,6 @@ try {
 
 const { from, to, step, touch } = options;
 const chrome = requireChrome();
-// Each problem, with the places where it appears.
 const problems = new Map();
 const keyboardProblems = [];
 let browser;
@@ -288,8 +253,6 @@ try {
       });
       await sleep(60);
       const found = new Set(await browser.evaluate(`(${probe})()`));
-      // The same checks with the hero card expanded. A problem that the collapsed card has too
-      // is listed once, without the tag.
       const open = await browser.evaluate(`(${toggleDemo})()`);
       let broken = false;
       if (typeof open === 'string') {
@@ -332,10 +295,7 @@ try {
           }
         }
       }
-      // A card that is stuck open would make the next width's collapsed checks wrong.
       if (broken) await browser.load(url, { width, height: 900, scale: 1, scheme, touch });
-      // Keyboard gates at the sweep's boundaries and the ticket's desktop/phone widths.
-      // Keep the layout sweep's height, but reproduce keyboard use at the phone's 844px height.
       if ([from, to, 390, 1440].includes(width)) {
         await browser.send('Emulation.setDeviceMetricsOverride', {
           width,

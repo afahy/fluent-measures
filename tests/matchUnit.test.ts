@@ -39,8 +39,6 @@ describe('matchUnit', () => {
   });
 
   describe('fuzzy matching', () => {
-    // AFA-253 comment d5897102: there is no blocked list, so with fuzzy these English words, one
-    // edit from "foot" or "feet", read as feet. Main blocked them at any fuzziness.
     it.each(['food', 'feel', 'feed', 'fool'])(
       'reads the English word %s as feet with fuzzy',
       word => {
@@ -49,8 +47,6 @@ describe('matchUnit', () => {
       }
     );
 
-    // The British spellings match only exactly (AFA-64). Each word here is one edit from one of
-    // them, and more than one from any other alias, so it matches nothing.
     it.each(['mere', 'meres', 'centimetry', 'centimetros', 'metro'])(
       'rejects %s, a typo of a British spelling',
       word => {
@@ -67,7 +63,6 @@ describe('matchUnit', () => {
       expect(matchUnit('xentimeters', 'height', true)).toBeNull();
     });
 
-    // AFA-253: fuzzy reads one edit only, so two edits match nothing, even in a long alias.
     it('reads no word two edits from a unit name', () => {
       expect(matchUnit('fxxt', 'height', true)).toBeNull();
       expect(matchUnit('kixxs', 'weight', true)).toBeNull();
@@ -95,9 +90,6 @@ describe('matchUnit', () => {
       }
     });
 
-    // "fett" is one edit from "feet". "kilgrm" is two edits from "kilogram", but it is on the reviewed fuzzy typo list
-    // (PARSING.md), so fuzzy reads it, as main's fuzziness 2 did. "kilgrom" is two edits too, and
-    // isn't on the list.
     it('reads one edit, and two only for a listed typo', () => {
       expect(matchUnit('fett', 'height', true)).toBe('ft');
       expect(matchUnit('kilgrm', 'weight', true)).toBe('kg');
@@ -110,8 +102,6 @@ describe('matchUnit', () => {
       expect(matchUnit('metter', 'height', true)).toBe('m');
     });
 
-    // "inchez" is one edit from "inches", "killo" one from "kilo", and the English word "feat" one
-    // from "feet".
     it('reads one-edit typos, English words included', () => {
       expect(matchUnit('feat', 'height', true)).toBe('ft');
       expect(matchUnit('inchez', 'height', true)).toBe('in');

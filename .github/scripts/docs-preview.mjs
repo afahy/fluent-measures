@@ -1,11 +1,9 @@
-// AFA-246: opt-in local output. GitHub Pages excludes this preview from its generated artifact.
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
-// The CLI always uses .docs-preview/. Tests supply a temporary repository root.
 export function generatePreview(repository = root) {
   const output = join(repository, '.docs-preview');
   const assets = join(repository, '.github/docs-preview');

@@ -33,7 +33,6 @@ function fixture(): string {
   directories.push(directory);
   cpSync(join(root, 'docs'), join(directory, 'docs'), { recursive: true });
   for (const file of ['README.md', 'PARSING.md']) cpSync(join(root, file), join(directory, file));
-  // Local preview assets and unrelated root files must never enter the Pages artifact.
   for (const path of ['.docs-preview', '.github/docs-preview']) {
     mkdirSync(join(directory, path), { recursive: true });
     writeFileSync(join(directory, path, 'palette-preview.js'), 'local preview');
@@ -58,7 +57,6 @@ function build(directory: string): string {
     ],
     {
       cwd: directory,
-      // A workflow's event SHA must not replace the checked-out source revision.
       env: { ...withoutGitRepository(), GITHUB_SHA: 'f'.repeat(40) },
       stdio: 'pipe',
     }
@@ -140,7 +138,6 @@ describe('published documentation', () => {
     );
     expect(index).toContain('Older tags v0.1.0 and v0.1.1 have no PARSING.md');
     expect(index).toContain(`${site}README.md#documentation-for-your-version`);
-    // AFA-270: the page links to its own HTML section. Pages serves README.md as Markdown.
     expect(read(output, 'index.html')).toContain('<a href="#versions">Docs for your version</a>');
     expect(read(output, 'index.html')).toContain('<h3 id="versions">');
   });
@@ -364,7 +361,6 @@ describe('public documentation verification', () => {
     ['README.md', 'Source revision:', 'Missing revision:'],
     ['PARSING.md', '# Parsing rules', '# Wrong document'],
     ['llms.txt', `${site}PARSING.md`, `${site}wrong.md`],
-    // AFA-270: a main build must link to the HTML section, not to the Markdown README.
     ['index.html', 'href="#versions"', 'href="README.md#documentation-for-your-version"'],
     ['index.html', 'id="versions"', 'data-id="versions"'],
   ])('rejects an incomplete expected artifact in %s before fetching', (file, from, to) => {

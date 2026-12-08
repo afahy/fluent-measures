@@ -1,9 +1,3 @@
-// pnpm docs:shot [page] [--width 390] [--height 844] [--scheme light|dark] [--full] [--out file]
-//
-// Takes a screenshot of the docs page at a device width, through the system Chrome (AFA-186).
-// The page defaults to docs/index.html, and the file to docs-shots/<width>-<scheme>.png. A
-// viewport screenshot is at twice the pixel density. With --full, it takes the whole page at
-// the normal density.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import {

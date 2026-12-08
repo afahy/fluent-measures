@@ -36,7 +36,6 @@ function createRepository(): string {
   git(repository, 'config', 'commit.gpgsign', 'false');
   git(repository, 'config', 'core.hooksPath', '/dev/null');
   git(repository, 'config', 'core.quotePath', 'true');
-  // Run the installed TypeScript and Vitest, including real test discovery and JSON reporting.
   symlinkSync(resolve('node_modules'), resolve(repository, 'node_modules'), 'dir');
   writeFiles(repository, {
     '.gitignore': 'node_modules/\nactions.log\noutput.txt\n',
@@ -82,7 +81,6 @@ function runCheck(repository: string): { status: number | null; log: string; out
   const output = resolve(repository, 'output.txt');
   writeFileSync(output, '');
   const log = resolve(repository, 'actions.log');
-  // Both streams use the same descriptor, preserving the workflow's order of log lines.
   const descriptor = openSync(log, 'w');
   let status;
   try {
@@ -102,8 +100,6 @@ function runCheck(repository: string): { status: number | null; log: string; out
   return { status, log: readFileSync(log, 'utf8'), output: readFileSync(output, 'utf8') };
 }
 
-// GitHub parses V2 commands after leading whitespace and legacy ##[...] commands anywhere.
-// While stopped it ignores either syntax, except the command that resumes the exact token.
 function activeCommands(log: string): string[] {
   let stopped: string | undefined;
   const commands: string[] = [];
@@ -124,10 +120,7 @@ function activeCommands(log: string): string[] {
   return commands;
 }
 
-// Real TypeScript/Vitest subprocesses exceeded the default 5s timeout on hosted CI,
-// including the nested Git-environment run. Allow their assertions to finish on shared runners.
 describe('regression-check.mjs', { timeout: 30_000 }, () => {
-  // AFA-128: git C-quotes these names without -z. The base source must actually be restored.
   it.each(['src/é.ts', 'src/a"b.ts', 'src/a\nb.ts'])(
     'catches a regression in the changed source %j',
     source => {
@@ -186,7 +179,6 @@ it('adds the source', () => { expect(existsSync('src/é.ts')).toBe(true); });\n`
       encoding: 'utf8',
       env,
     }).trim();
-    // Git plumbing also works on file systems that reject names containing invalid UTF-8.
     const entry = Buffer.concat([
       Buffer.from(`100644 ${blob}\tsrc/`),
       Buffer.from([0xff]),
@@ -224,11 +216,9 @@ it('adds the source', () => { expect(existsSync('src/é.ts')).toBe(true); });\n`
 
     expect(check.status).toBe(0);
     expect(check.output).toBe(`result=${result}\n`);
-    // The workflow can run this again on Node 24 after the first run restored the source.
     expect(runCheck(repository).output).toBe(`result=${result}\n`);
   });
 
-  // AFA-128: test names and both output streams can emit commands, including stop-commands.
   it.each([
     ['caught', 4, 'x\n::error file=src/units.ts::fake'],
     ['not-caught', 2, 'x\n::error file=src/units.ts::fake'],

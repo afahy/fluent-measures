@@ -1,13 +1,9 @@
-// AFA-250: recovery expectations now follow the approved complete-entry contract in PARSING.md.
-// Earlier ticket rationales below describe their historical extraction contract; original
-// assertions are retained separately under design/afa-250.
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement, type ParseOptions } from '../src';
 
 const weightOptions: ParseOptions[] = [{}, { type: 'weight' }, { normalizedUnit: 'kg' }];
 
 describe.each(weightOptions)('signed other-type ownership with %o', options => {
-  // AFA-116: the signed feet value owns its unit; neither kg prefix owns that value.
   it.each(['kg -6 ft, 70 kg', 'kilograms -6 ft, 70 kg'])(
     'rejects the complete entry %s (AFA-250)',
     raw => {
@@ -15,8 +11,6 @@ describe.each(weightOptions)('signed other-type ownership with %o', options => {
     }
   );
 
-  // The same ownership rule applies to number words, supported marks, decimal/fractional
-  // magnitudes, and internal semicolons (PARSING.md, Numbers, Units and Semicolons).
   it.each([
     'kg -six feet, 70 kg',
     'kg -six and a half feet, 70 kg',
@@ -34,9 +28,6 @@ describe.each(weightOptions)('signed other-type ownership with %o', options => {
 });
 
 describe('signed other-type ownership controls', () => {
-  // Retaining the independently owned field must also retain disagreements with earlier
-  // measurements (PARSING.md, More Than One Measurement): 70 vs 80 kg and 180 vs 190 cm
-  // differ by more than 1%. The old ownership bug incorrectly discarded the later value.
   it.each([
     ['70 kg; kg -6 ft, 80 kg', {}],
     ['70 kg; kg -6 ft, 80 kg', { type: 'weight' }],
@@ -46,7 +37,6 @@ describe('signed other-type ownership controls', () => {
     expect(parseMeasurement(raw, options)).toBeNull();
   });
 
-  // Ticket preservation cases, including unsigned behavior explicitly excluded from this fix.
   it.each([
     'kg 6 ft, 70 kg',
     'kilograms 6 ft, 70 kg',
@@ -63,7 +53,6 @@ describe('signed other-type ownership controls', () => {
     expect(parseMeasurement(raw)).toBeNull();
   });
 
-  // An owned negative part still rejects its own field, with or without a following unit.
   it.each([
     'kg -6, 70 kg',
     'kg -6 kg, 70 kg',
@@ -91,8 +80,6 @@ describe('signed other-type ownership controls', () => {
     expect(parseMeasurement('kg -6 ft, 150 lbs', { normalizedUnit: 'kg' })).toBeNull();
   });
 
-  // The generated result inventory reaches the same ownership boundary through a prime.
-  // The first mark owns 1000 ft; the next cannot own the signed pounds. 1000 * 30.48 = 30480.
   it.each([
     [{}, 1000, 'ft'],
     [{ type: 'height' }, 1000, 'ft'],

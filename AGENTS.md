@@ -14,24 +14,17 @@ Never push a branch or unrelated tags as part of publication.
 
 ## Commands
 
-Run these commands from the repository root:
+Run from the repository root:
 
-- `pnpm install` installs dependencies.
-- `pnpm lint` runs ESLint, Prettier checks, and the spell checker. `pnpm lint:eslint:fix` and
-  `pnpm lint:format:fix` fix what they can.
-- `pnpm test` runs the unit tests and TypeScript (`tsc`) checks.
-- `pnpm test:unit:coverage` runs the unit tests with coverage. It fails when the tests cover less
-  than 100% of `src/`.
-- `pnpm test:mutation` runs mutation testing with Stryker. CI fails if the mutation score is
-  below the `break` threshold in `stryker.config.json`.
-- `pnpm build` builds the package, and `pnpm check:size` checks the build against the limits in
-  `.size-limit.cjs`.
-- After the build, `pnpm check:api` compares the build's exported types with `api-report.d.ts`,
-  and `pnpm test:package` runs the tests of results against the build.
-- `pnpm check` runs lint, the unit tests with coverage, `tsc`, mutation testing, the build, the
-  size check, `check:api` and `test:package`.
-- `pnpm pr:status <pr>...` reports what a PR is waiting on, and `--wait` waits for a change.
-  `.claude/skills/steward/SKILL.md` says how to watch PRs with it.
+- `pnpm install`: install dependencies.
+- `pnpm lint`: ESLint, Prettier and cspell. `pnpm lint:eslint:fix` and `pnpm lint:format:fix` fix.
+- `pnpm test`: Vitest unit tests and `tsc`.
+- `pnpm test:unit:coverage`: unit tests; fails below 100% coverage of `src/`.
+- `pnpm test:mutation`: Stryker; fails below the `break` threshold in `stryker.config.json`.
+- `pnpm build`, then `pnpm check:size`, `pnpm check:api` and `pnpm test:package`.
+- `pnpm check`: all of the above. Run it before opening a PR.
+- `pnpm docs:build`: build the docs site.
+- `pnpm pr:status <pr>...`: what a PR is waiting on; `--wait` waits for a change.
 
 Linear tickets are available through the Linear MCP connector, with tools such as `get_issue`,
 `save_issue` and `save_comment`. If your session has no Linear tools, ask the maintainer for the

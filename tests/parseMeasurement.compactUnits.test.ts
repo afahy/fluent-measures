@@ -1,9 +1,7 @@
-// AFA-250 approved complete-entry migration; original #242 literals/results are archived.
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement } from '../src';
 
 describe('compact units and metric height shorthand', () => {
-  // Ticket inputs; totals are feet × 12 + inches, or meters × 100 + centimeters.
   it.each([
     ['5ft11', 5, 11, 71],
     ['6ft2', 6, 2, 74],
@@ -64,7 +62,6 @@ describe('compact units and metric height shorthand', () => {
     expect(parseMeasurement(raw, { type, normalizedUnit: unit })?.value).toBe(value);
   });
 
-  // The independent probe combined ticket shorthand with PARSING.md's comma/ownership rules.
   it.each([
     ['5ft11,5in', 71.5, 'in', 5, 'ft', 11.5],
     ['5FT11,05in', 71.05, 'in', 5, 'ft', 11.05],
@@ -75,7 +72,6 @@ describe('compact units and metric height shorthand', () => {
   ] as const)(
     'independent probe: keeps the decimal comma in %s',
     (raw, value, unit, first, large, part) => {
-      // 5 × 12 + 11.5 = 71.5 inches; 1 × 100 + 80.5 = 180.5 centimeters.
       expect(parseMeasurement(raw, { normalizedUnit: unit })).toEqual({
         value,
         unit,
@@ -100,7 +96,6 @@ describe('compact units and metric height shorthand', () => {
   it.each(['1 m 80 (m)', '1 m 80;in'])(
     'independent probe: preserves conflicting explicit heights in %s',
     raw => {
-      // Neither 80 meters nor 80 inches agrees with 1 meter within the documented 1%.
       expect(parseMeasurement(raw, { type: 'height' })).toBeNull();
     }
   );
@@ -108,7 +103,6 @@ describe('compact units and metric height shorthand', () => {
   it.each(['abc5ft11,5in', 'phase2,5in'])(
     'rejects unrelated identifiers before numeric commas: %s',
     raw => {
-      // AFA-250 retains the identifier instead of extracting the final number.
       expect(parseMeasurement(raw)).toBeNull();
     }
   );
@@ -116,7 +110,6 @@ describe('compact units and metric height shorthand', () => {
   it.each(['5ft11,12,345in', '1m80,12,345'])(
     'rejects malformed comma groups in compact parts: %s',
     raw => {
-      // A two-digit group can only be the final decimal part, not an interior thousands group.
       expect(parseMeasurement(raw)).toBeNull();
     }
   );
@@ -127,7 +120,6 @@ describe('compact units and metric height shorthand', () => {
     ['5ft1½', 61.5, 'in'],
     ['1m80½', 180.5, 'cm'],
   ] as const)('keeps compact fractions after moving the comma boundary: %s', (raw, value, unit) => {
-    // The same shorthand arithmetic, with the documented Unicode fraction ½ = 0.5.
     expect(parseMeasurement(raw)).toMatchObject({ value, unit });
   });
 
@@ -194,7 +186,6 @@ describe('compact units and metric height shorthand', () => {
   it.each(['0m80', '0meter80', '0 meter 80', 'zero meters eighty'])(
     'keeps a zero larger part in the same shorthand: %s',
     raw => {
-      // The same next-part rule: 0 × 100 + 80 = 80 centimeters.
       expect(parseMeasurement(raw)).toMatchObject({ value: 80, unit: 'cm' });
     }
   );
@@ -202,7 +193,6 @@ describe('compact units and metric height shorthand', () => {
   it.each(['0 meter 100', 'zero meters one hundred'])(
     'does not turn an oversized bare smaller part into meters: %s',
     raw => {
-      // As for bare inches below 12, bare centimeters must be below 100.
       expect(parseMeasurement(raw)).toBeNull();
     }
   );
@@ -212,7 +202,6 @@ describe('compact units and metric height shorthand', () => {
     'a1m80',
     '_1m80',
     'é1m80',
-    // Combining marks are part of the identifier, just as the precomposed accent above is.
     'e\u03011m80',
     'e\u03015ft11',
     '١1m80',
@@ -242,8 +231,6 @@ describe('compact units and metric height shorthand', () => {
     expect(parseMeasurement('175 cmsx', { fuzzy })).toBeNull();
   });
 
-  // Composition with the merged spoken-decimal and numeric-range rules. Expectations use
-  // meters × 100 + centimeters, feet × 12 + inches, and explicit suffix/field ownership.
   it.each([
     ['1 m eighty point five', { normalizedUnit: 'cm' }, 180.5, 'cm'],
     ['one meter eighty point five', { normalizedUnit: 'cm' }, 180.5, 'cm'],
@@ -258,24 +245,20 @@ describe('compact units and metric height shorthand', () => {
     }
   );
 
-  // AFA-250 approved policy: range cannot reconstruct a height. Original literals/results are archived.
   it.each(['6 1-2ft3in'])('rejects %s: range cannot reconstruct a height', raw => {
     expect(parseMeasurement(raw)).toBeNull();
     expect(parseMeasurement(raw, { type: 'height', normalizedUnit: 'cm' })).toBeNull();
     expect(parseMeasurement(raw, { type: 'weight' })).toBeNull();
   });
 
-  // AFA-250 approved policy: fractional larger part with a bare zero. Original literals/results are archived.
   it.each(['½ft0', '1½ft0', '1½m0'])('rejects %s: fractional larger part with a bare zero', raw => {
     expect(parseMeasurement(raw)).toBeNull();
   });
 
-  // AFA-250 approved policy: unrelated prose. Original literals/results are archived.
   it.each(['5G phone, 180 lbs'])('rejects %s: unrelated prose', raw => {
     expect(parseMeasurement(raw)).toBeNull();
   });
 
-  // AFA-250 approved policy: range fragments. Original literals/results are archived.
   it.each(['6ft1-2in', '6 1-2 ft 3 in'])('rejects %s: range fragments', raw => {
     expect(parseMeasurement(raw)).toBeNull();
   });

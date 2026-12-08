@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement, type ParseOptions } from '../src';
 
-// README's 6 ft result and main's absent-field behavior, independently specified.
 describe('runtime null option sentinels', () => {
   it.each([{ type: null }, { normalizedUnit: null }])('treats %o as absent', options => {
     expect(parseMeasurement('6 ft', options as unknown as ParseOptions)).toEqual({
@@ -13,7 +12,6 @@ describe('runtime null option sentinels', () => {
     });
   });
 
-  // The approved options-shape revision is distinct from null fields in a valid object.
   it.each([null, [], 'x', 5, true].map(options => ({ options })))(
     'keeps rejecting options container %j',
     ({ options }) => {

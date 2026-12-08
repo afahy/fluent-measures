@@ -1,6 +1,5 @@
 branch="$(git rev-parse --abbrev-ref HEAD)"
 
-# Skip for main, master, or when amending/rebasing
 if [ "$branch" = "main" ] || [ "$branch" = "master" ] || [ -n "$HUSKY_SKIP_HOOKS" ]; then
   exit 0
 fi

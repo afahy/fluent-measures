@@ -1,5 +1,3 @@
-// Project only audited irrelevant inputs out of the incremental cache key. Unknown fields,
-// scripts and workflow structures stay in the key rather than risk reusing stale results.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const manifest = JSON.parse(readFileSync('package.json', 'utf8'));
@@ -13,8 +11,6 @@ const releaseOnly = new Set([
   'release:validate',
   'release:version',
 ]);
-// Keep lifecycle/runner scripts and any release command reachable from a retained script,
-// including transitive references. Dynamic shell commands make reachability uncertain.
 let changed;
 do {
   changed = false;
@@ -32,10 +28,6 @@ do {
 for (const name of releaseOnly) delete manifest.scripts?.[name];
 
 function workflowInputs(source) {
-  // This is a conservative text projection, not a YAML parser. Only drop the four known
-  // unrelated jobs in the current block layout. The changes job only decides whether the
-  // mutation jobs run, so they may depend on it. Anchors/aliases can couple otherwise unrelated
-  // jobs; unfamiliar layouts/dependencies keep the entire workflow. Shared settings stay too.
   if (/(?:^|[\s[{,])[*&][\w-]+|^ *\t/m.test(source)) return source;
   const sections = source.split(/(?=^\S)/m);
   const jobs = sections.filter(section => section.startsWith('jobs:\n'));

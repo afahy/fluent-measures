@@ -19,14 +19,8 @@ function fixture(name: string): Snapshot {
   return JSON.parse(readFileSync(`tests/fixtures/pr-status/${name}.json`, 'utf8'));
 }
 
-/** An error answer for one request, with its status and headers. */
 type Failure = { status: number; headers?: Record<string, string> };
 
-/**
- * Serves a PR's responses the way GitHub's REST API does. `snapshots` gives the answer to each
- * poll in turn; the last one repeats. `failures` answers the first requests for the PR instead,
- * except where it has no entry.
- */
 async function serve(
   snapshots: Snapshot[],
   failures: (Failure | undefined)[] = []
@@ -79,7 +73,6 @@ async function serve(
   };
 }
 
-/** Runs pr-status.mjs against a fake API, without the proxy that cloud sessions set. */
 function run(
   apiUrl: string,
   args: string[]
@@ -94,7 +87,6 @@ function run(
   });
 }
 
-/** #43 at 18:10 on 2026-10-05, with its two threads answered, so only the merge is left. */
 function answered(): Snapshot {
   const snapshot = fixture('pr-43-at-1810');
   for (const id of [4187121862, 4187191635]) {
@@ -117,7 +109,6 @@ describe('pr-status.mjs', () => {
     expect(result.stdout).toContain('#43 needs-agent: fix: read the number after any unit label');
     expect(result.stdout).toContain('  Head 333a541, pushed 2026-10-05T17:51:02Z');
     expect(result.stdout).toContain('  GitHub merge state: clean');
-    // 11 checks, and CodeRabbit's commit status.
     expect(result.stdout).toContain('  CI: 12 passed');
     expect(result.stdout).toContain(
       `    - chatgpt-codex-connector[bot] left a thread with no reply: https://github.com/${repo}/pull/43#discussion_r4187121862`
@@ -163,8 +154,6 @@ describe('pr-status.mjs', () => {
     expect(api.polls()).toBe(1);
   });
 
-  // AFA-147: with --wait, the first request is tried again after an error that can pass, as
-  // later polls are.
   it.each([
     ['a server error', { status: 503 }],
     ['a secondary rate limit', { status: 403, headers: { 'retry-after': '1' } }],
@@ -176,7 +165,6 @@ describe('pr-status.mjs', () => {
     expect(result.stdout).toContain('#43 needs-agent');
   });
 
-  // AFA-147: another try can't find a PR that isn't there, so --wait doesn't make one.
   it('with --wait, exits with 1 at once for a 404', async () => {
     const api = await serve([fixture('pr-43-at-1810')]);
     const result = await run(api.url, ['44', '--wait', '--interval', '1']);
@@ -185,8 +173,6 @@ describe('pr-status.mjs', () => {
     expect(api.hits('/pulls/44')).toBe(1);
   });
 
-  // AFA-147: a Retry-After on a server error doesn't make it a rate limit, so five in a row end
-  // the call. The four waits of --interval take 4 s, so the test gets more than Vitest's 5 s.
   it(
     'with --wait, exits with 1 after five server errors in a row',
     { timeout: 20_000 },
@@ -208,7 +194,6 @@ describe('pr-status.mjs', () => {
     expect(api.hits('/pulls/43')).toBeLessThan(5);
   });
 
-  // AFA-147: a rate limit that ends after --timeout can't be waited out, so the call ends at once.
   it('with --wait, exits with 1 at once for a rate limit that lasts past --timeout', async () => {
     const reset = String(Math.floor(Date.now() / 1000) + 3600);
     const failure = {
@@ -222,8 +207,6 @@ describe('pr-status.mjs', () => {
     expect(api.hits('/pulls/43')).toBe(1);
   });
 
-  // AFA-147, CodeRabbit on #114: a reset time that has passed counts as an error, so five in a row
-  // end the call. Its four waits of --interval take 4 s too.
   it(
     'with --wait, exits with 1 after five rate limits whose reset time has passed',
     { timeout: 20_000 },
@@ -249,7 +232,6 @@ describe('pr-status.mjs', () => {
     expect(api.polls()).toBe(0);
   });
 
-  // AFA-147: another try won't help a refused token, so it gets its own exit code at once.
   it.each([401, 403])(
     'exits with 3 for a %s that refuses the token, even with --wait',
     async status => {
@@ -285,8 +267,6 @@ describe('pr-status.mjs', () => {
     expect(api.hits('/pulls/43')).toBe(2);
   });
 
-  // AFA-148 item 2: after a rate limit ends, the next try still waits --interval. Here a try at
-  // 0 s and one at 2 s fail, and the next would come after the 3 s --timeout.
   it('with --wait, waits at least --interval after a short rate limit', async () => {
     const limit = { status: 429, headers: { 'retry-after': '1' } };
     const api = await serve([fixture('pr-43-at-1810')], Array(10).fill(limit));
@@ -296,8 +276,6 @@ describe('pr-status.mjs', () => {
     expect(api.hits('/pulls/43')).toBe(2);
   });
 
-  // AFA-148 item 9: rate limits count toward the five errors in a row, so a limit that keeps
-  // coming back ends the call. Its four waits of --interval take 4 s.
   it('with --wait, exits with 1 after five rate limits in a row', { timeout: 20_000 }, async () => {
     const limit = { status: 429, headers: { 'retry-after': '1' } };
     const api = await serve([fixture('pr-43-at-1810')], Array(10).fill(limit));
@@ -307,7 +285,6 @@ describe('pr-status.mjs', () => {
     expect(api.hits('/pulls/43')).toBe(5);
   });
 
-  // AFA-148 item 3: another try can't fix a bad URL, so the call ends before its first request.
   it("with --wait, exits with 1 at once for an API URL that isn't a URL", async () => {
     const result = await run('not-a-url', ['43', '--wait', '--interval', '1']);
     expect(result.code).toBe(1);

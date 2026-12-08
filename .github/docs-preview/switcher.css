@@ -1,4 +1,3 @@
-/* Loaded only by the generated local preview. */
 .palette-preview {
   background: var(--surface);
   border-bottom: 1px solid var(--border);
@@ -80,7 +79,6 @@
 .palette-swatches i:nth-child(3) {
   background: var(--tok-string);
 }
-/* These component-local colors otherwise override the page's shared palette tokens. */
 :root[data-palette='original'] .callout:not(.is-caution) {
   --callout-line: var(--original-callout-line);
 }

@@ -2,9 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { parseMeasurement, type ParseOptions, type Unit } from '../src';
 
 type Expected = { value: number; unit: Unit; matches?: { value: number; unit: Unit }[] } | null;
-// AFA-250 with merged AFA-247 (4413548). Expected values are decimal place values and
-// 12 in/ft, 100 cm/m, 0.45359237 kg/lb. Nulls follow the approved complete-entry grammar;
-// original main observations and each rule remain in design/afa-250/decimal-composition.
 const cases: readonly [input: string, options: ParseOptions, expected: Expected][] = [
   ['seventy point five kilograms', {}, { value: 70.5, unit: 'kg' }],
   ['kilograms seventy point five', {}, { value: 70.5, unit: 'kg' }],

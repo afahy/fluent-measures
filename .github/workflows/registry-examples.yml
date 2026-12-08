@@ -1,6 +1,5 @@
 name: Registry examples
 
-# This checks the published release against main, independently of PR required checks.
 on:
   schedule:
     - cron: '31 6 * * 1'

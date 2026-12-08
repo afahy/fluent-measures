@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement, type ParseOptions, type ParsedValue } from '../src';
 
-// AFA-250: frozen approved wrapper/pair routes and independent arithmetic.
-// AFA-277: quotation marks and brackets cannot surround an entry, a measurement of a pair or a
-// number. Each row with such a wrapper expects null.
 const cases: [string, ParseOptions, ParsedValue | null][] = [
   [
     '"5\'11", 70 kg"',
@@ -1323,7 +1320,6 @@ const cases: [string, ParseOptions, ParsedValue | null][] = [
   ],
   ['“72” or 70”', {}, null],
   ['”72” or 70”', {}, null],
-  // An unquoted unit mark plus a second named unit is not one complete scalar.
   ['72’ kg', {}, null],
   ['5½’ ft', {}, null],
 ];

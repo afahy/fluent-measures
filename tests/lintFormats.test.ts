@@ -10,29 +10,21 @@ import { describe, expect, it, vi } from 'vitest';
 import vitestConfig from '../vitest.config';
 import { git, withoutGitRepository } from './gitEnvironment';
 
-// Keep real subprocess behavior while recording the execution budget passed to Node.
 vi.mock('node:child_process', { spy: true });
 
 type ConfigObject = { files?: string[]; plugins?: Record<string, unknown> };
 
-// The repository's own files, wherever Vitest runs from.
 const root = fileURLToPath(new URL('..', import.meta.url));
 const readJson = (file: string): unknown =>
   JSON.parse(readFileSync(new URL(`../${file}`, import.meta.url), 'utf8'));
 
-// The test formats that Vitest runs, from its include pattern. A TypeScript format has "ts" in its
-// name, and the others are JavaScript. A format whose name ends in "x" can hold JSX.
 const formats = (vitestConfig.test?.include ?? []).flatMap(
   pattern => /\.\{([^}]*)\}$/.exec(pattern)?.[1].split(',') ?? []
 );
 const tsFormats = formats.filter(format => format.includes('ts'));
 const jsFormats = formats.filter(format => !format.includes('ts'));
 
-// AFA-68: lint read only .ts tests, so a test in another format that Vitest runs could skip the
-// rule-11 checks. Each format in Vitest's include must match the files of the block that holds
-// the Vitest lint rules.
 it('lints every test format that Vitest runs with the rule-11 checks', async () => {
-  // A file name in a variable keeps TypeScript from looking for types of the plain JS config.
   const path = '../eslint.config.js';
   const { default: eslintConfig } = (await import(path)) as { default: ConfigObject[] };
   const vitestFiles = eslintConfig.find(block => block.plugins?.vitest)?.files ?? [];
@@ -43,22 +35,15 @@ it('lints every test format that Vitest runs with the rule-11 checks', async () 
   expect(unlinted).toEqual([]);
 });
 
-// The lint scripts must read the whole tests/ folder, so the config's patterns decide which files
-// it lints. Another word, such as `--ignore-pattern '**/*.mjs'`, could leave out a format.
 it('lints all of src/ and tests/ in the lint scripts', () => {
   const { scripts } = readJson('package.json') as { scripts: Record<string, string> };
   expect(scripts['lint:eslint'].split(' ')).toEqual(['eslint', 'src', 'tests']);
   expect(scripts['lint:eslint:fix'].split(' ')).toEqual(['eslint', 'src', 'tests', '--fix']);
 });
 
-// The pre-commit hook must run ESLint on each test format too, so a test with no expect fails
-// before CI. lint-staged itself reads the patterns, in a scratch repository with a file of each
-// format staged (AFA-127). The ESLint task records the files that it gets, and runs nothing else.
 it('runs ESLint on every test format in the pre-commit hook', { timeout: 30_000 }, () => {
   const execute = vi.mocked(execFileSync);
   const tasks = readJson('.lintstagedrc') as Record<string, string[]>;
-  // lint-staged gives each path under git's top folder, with symbolic links resolved, as on
-  // macOS, where /var links to /private/var.
   const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'fluent-measures-lint-staged-')));
   try {
     const repository = join(scratch, 'repository');
@@ -94,7 +79,6 @@ it('runs ESLint on every test format in the pre-commit hook', { timeout: 30_000 
       [join(lintStaged, 'bin/lint-staged.js'), '--config', config, '--no-stash', '--quiet'],
       { cwd: repository, env: withoutGitRepository(), stdio: 'pipe', timeout: 20_000 }
     );
-    // A synchronous subprocess must stop before Vitest's 30-second test budget expires.
     const options = execute.mock.lastCall?.[2];
     expect(options?.timeout).toBeGreaterThan(0);
     expect(options?.timeout).toBeLessThanOrEqual(20_000);
@@ -111,15 +95,8 @@ it('runs ESLint on every test format in the pre-commit hook', { timeout: 30_000 
   }
 });
 
-// The final review of #91: each format gets the rule-11 checks, and each TypeScript format gets
-// TypeScript's parser. A JavaScript test imports its globals, so `no-undef` stays on there. In
-// TypeScript, tsc checks each name, so `no-undef` is off (AFA-127).
 describe('the lint config for each test format', () => {
   const eslint = new ESLint({ cwd: root });
-  /**
-   * The test's imports in each format. A .cjs file is CommonJS, so it uses require, and it can't
-   * load Vitest, which is ESM only, so it uses Vitest's globals.
-   */
   const imports = (format: string, vitestNames: string): string =>
     format === 'cjs'
       ? "const { env } = require('node:process');"
@@ -143,8 +120,6 @@ describe('the lint config for each test format', () => {
     expect(result.messages.map(message => message.ruleId)).toEqual(['no-undef']);
   });
 
-  // `console` is a global, so `no-undef` mustn't reject it. Then `no-console` allows warn and
-  // error, and warns about log.
   it.each(jsFormats)('warns only about console.log in a .%s test', async format => {
     const code = `${imports(format, 'expect, it')}\nit('warns', () => {\n  console.warn('w');\n  console.log('l');\n  expect(env.X ?? 'x').toBe('x');\n});\n`;
     const [result] = await eslint.lintText(code, { filePath: `tests/a/x.test.${format}` });
@@ -153,8 +128,6 @@ describe('the lint config for each test format', () => {
     ]);
   });
 
-  // The config doesn't build TypeScript's program, so lint reads TypeScript text as `pnpm lint`
-  // reads a file (AFA-127). A Node global such as process needs no import.
   it.each(tsFormats)('lints a .%s test that runs', async format => {
     const code = `import { expect, it } from 'vitest';\nit('reads X', () => {\n  expect(process.env.X ?? 'x').toBe('x');\n});\n`;
     const [result] = await eslint.lintText(code, { filePath: `tests/a/x.test.${format}` });
@@ -175,8 +148,6 @@ describe('the lint config for each test format', () => {
     ]);
   });
 
-  // The package also runs in a browser, so src/ mustn't use Node's globals, although tsc reads
-  // Node's types for it (AFA-127).
   it('rejects a Node global in src/', async () => {
     const code = `export const debug = (): boolean => process.env.DEBUG === '1';\n`;
     const [result] = await eslint.lintText(code, { filePath: 'src/x.ts' });
@@ -203,8 +174,6 @@ describe('the lint config for each test format', () => {
     expect(config.languageOptions.parserOptions.projectService).toBeUndefined();
   });
 
-  // The ticket's URL and AbortSignal examples are accepted by tsc's DOM library. The iterator
-  // type is declared by DOM.Iterable, so it also needs the explicit parser libraries.
   it.each([
     "export const u = (): URL => new URL('http://a');",
     'export const f = (s: AbortSignal): boolean => s.aborted;',
@@ -260,7 +229,6 @@ describe('the lint config for each test format', () => {
     }
   );
 
-  // TypeScript allows overloads. A repeated var is still an error, because tsc accepts it.
   it('finds a repeated var in src/', async () => {
     const code = `export function f(a: number): number {\n  var x: number = a;\n  var x: number;\n  return x;\n}\n`;
     const [result] = await eslint.lintText(code, { filePath: 'src/x.ts' });
@@ -283,21 +251,18 @@ describe('the lint config for each test format', () => {
     ]);
   });
 
-  // A .cts test is CommonJS, so it loads a module with require.
   it('reads require in a .cts test', async () => {
     const code = `import { expect, it } from 'vitest';\nconst { existsSync } = require('node:fs');\nit('finds the file', () => {\n  expect(existsSync(__filename)).toBe(true);\n});\n`;
     const [result] = await eslint.lintText(code, { filePath: 'tests/a/x.test.cts' });
     expect(result.messages).toEqual([]);
   });
 
-  // Node gives a CommonJS module its file and folder names.
   it('reads __filename and __dirname in a .cjs test', async () => {
     const code = `${imports('cjs', '')}\nit('names the file', () => {\n  expect(__filename.startsWith(__dirname)).toBe(env.X === undefined);\n});\n`;
     const [result] = await eslint.lintText(code, { filePath: 'tests/a/x.test.cjs' });
     expect(result.messages).toEqual([]);
   });
 
-  // Vite reads JSX only in a .jsx or .tsx file, so lint must reject JSX in the other formats.
   it.each(formats.filter(format => !format.endsWith('x')))(
     'rejects JSX in a .%s test',
     async format => {
@@ -307,9 +272,6 @@ describe('the lint config for each test format', () => {
     }
   );
 
-  // Lint reads JSX in a .jsx or .tsx test (AFA-127). To run, such a test also needs React, which
-  // this project doesn't install, because Vite compiles JSX to React.createElement. tsc also needs
-  // the jsx option in tsconfig.json for a .tsx test.
   it.each(formats.filter(format => format.endsWith('x')))(
     'reads JSX in a .%s test',
     async format => {

@@ -1,5 +1,3 @@
-// Audit the actual docs files over HTTP, or the deployed site with --url. Reports retain every
-// run, including failures and axe's manual-review items. Nothing suppresses a failing audit.
 import { createServer } from 'node:http';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { resolve, sep, extname } from 'node:path';
@@ -32,8 +30,6 @@ await mkdir(out, { recursive: true });
 const problems = [];
 const save = (name, data) => writeFile(`${out}/${name}.json`, JSON.stringify(data, null, 2));
 
-// GitHub Pages compresses text. Match that locally rather than measuring an uncompressed
-// development server. Audit the same artifact and project subpath as the Pages deployment.
 const basePath = '/fluent-measures/';
 const mime = {
   '.html': 'text/html',
@@ -81,7 +77,6 @@ async function accessibility() {
     for (const scheme of ['light', 'dark']) {
       for (const width of [320, 390, 768, 1440]) {
         await browser.load(url, { width, height: 900, scale: 1, scheme });
-        // A broken script/CDN must not earn a pass by hiding all the interactive controls.
         const ready = await browser.evaluate(`(() => ({
           main: !!document.querySelector('main h1'),
           tabs: document.querySelectorAll('[role="tablist"]').length,
@@ -91,8 +86,6 @@ async function accessibility() {
         if (!ready.main || ready.tabs !== 3 || !ready.copy || !ready.highlighted) {
           problems.push(`${scheme} ${width}: docs did not initialize: ${JSON.stringify(ready)}`);
         }
-        // The page remembers selected tabs. Reset each group so earlier viewports cannot
-        // leave the first panel untested on later loads.
         await browser.evaluate(`document.querySelectorAll('[role="tablist"]').forEach(list => {
           list.querySelector('[role="tab"]').click();
         })`);
@@ -121,8 +114,6 @@ async function accessibility() {
           document.querySelectorAll('main details').forEach(el => { el.open = true; });
         })()`);
         await scan('expanded');
-        // Visit every tab, including the middle package-manager choice. Selected content is
-        // scanned while visible; hidden panels cannot pass merely because axe ignores them.
         for (const index of [1, 2]) {
           await browser.evaluate(`document.querySelectorAll('[role="tablist"]').forEach(list => {
             const tabs = list.querySelectorAll('[role="tab"]');
@@ -138,8 +129,6 @@ async function accessibility() {
         for (const problem of await checkReadability(browser)) {
           problems.push(`${scheme} ${width} text spacing: ${problem}`);
         }
-        // Script execution is disabled for the navigation, then re-enabled only to inject the
-        // scanner. The page's own scripts were never executed on this load.
         await browser.send('Emulation.setScriptExecutionDisabled', { value: true });
         await browser.load(url, { width, height: 900, scale: 1, scheme });
         await browser.send('Emulation.setScriptExecutionDisabled', { value: false });

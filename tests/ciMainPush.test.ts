@@ -3,13 +3,9 @@ import { readFileSync } from 'node:fs';
 import { env } from 'node:process';
 import { describe, expect, it } from 'vitest';
 
-// A push to main runs only test and package: the changes job tells the mutation and docs jobs to
-// skip. nightly.yml runs all of CI on main, with mutation testing and the docs audit. A pull request
-// runs each of them whose inputs it changes (tests/ciChanges.test.ts).
 const ci = readFileSync('.github/workflows/ci.yml', 'utf8');
 const nightly = readFileSync('.github/workflows/nightly.yml', 'utf8');
 
-/** A job's lines, from its name to the next job. */
 function job(name: string): string {
   const start = ci.indexOf(`\n  ${name}:\n`);
   if (start < 0) throw new Error(`No job ${name}`);
@@ -21,10 +17,6 @@ const jobIf = (name: string): string | undefined => /^ {4}if: (.*)$/m.exec(job(n
 const okStep = job('ci-ok');
 const script = (/^ {8}run: \|\n((?: {10}.*\n?)+)/m.exec(okStep)?.[1] ?? '').replace(/^ {10}/gm, '');
 
-/**
- * Runs ci-ok's script on a push, as GitHub sets NEEDS: the changes job outputs false for both
- * gates, so the mutation and docs jobs skip.
- */
 const ciOkOnPush = (test: string, pkg: string): number | null => {
   const needs = {
     changes: { result: 'success', outputs: { mutation: 'false', docs: 'false' } },

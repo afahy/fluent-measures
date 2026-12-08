@@ -84,11 +84,6 @@ class Group {
   }
 }
 
-/**
- * Execute the actual navigation script with DOM/event stand-ins. The fixture deliberately uses
- * different descendant names/order from the page: folding must follow links, not example titles.
- * Heading positions are inputs to scroll events, never calculated with the navigation code.
- */
 function navigation(hash = '', firstHeading?: string): Navigation {
   const destinations = [
     ['#install', '#quick-start'],
@@ -176,7 +171,6 @@ const active = (groups: Group[]): Link[] =>
   groups.flatMap(group => group.links).filter(link => link.attributes['aria-current'] === 'true');
 
 describe('stable docs navigation', () => {
-  // The ticket's Usage → API → Usage failure, with both reader-selected open and closed groups.
   it.each(['rail', 'menu'] as const)(
     'preserves %s choices when scrolling between groups',
     surface => {
