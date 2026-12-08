@@ -43,12 +43,26 @@ it('lints every test format that Vitest runs with the rule-11 checks', async () 
   expect(unlinted).toEqual([]);
 });
 
-// The lint scripts must read the whole tests/ folder, so the config's patterns decide which files
-// it lints. Another word, such as `--ignore-pattern '**/*.mjs'`, could leave out a format.
-it('lints all of src/ and tests/ in the lint scripts', () => {
+// The lint scripts must read the whole repository, including dot-folders and dot-configs that
+// ESLint skips when given only `.`. Another flag, such as `--ignore-pattern '**/*.mjs'`, could
+// silently leave out a test format or tooling script.
+it('lints src/, tests/, tooling scripts, and root configs in the lint scripts', () => {
   const { scripts } = readJson('package.json') as { scripts: Record<string, string> };
-  expect(scripts['lint:eslint'].split(' ')).toEqual(['eslint', 'src', 'tests']);
-  expect(scripts['lint:eslint:fix'].split(' ')).toEqual(['eslint', 'src', 'tests', '--fix']);
+  expect(scripts['lint:eslint'].split(' ')).toEqual([
+    'eslint',
+    '.',
+    '.github',
+    '.claude',
+    '.size-limit.cjs',
+  ]);
+  expect(scripts['lint:eslint:fix'].split(' ')).toEqual([
+    'eslint',
+    '.',
+    '.github',
+    '.claude',
+    '.size-limit.cjs',
+    '--fix',
+  ]);
 });
 
 // The pre-commit hook must run ESLint on each test format too, so a test with no expect fails
@@ -79,12 +93,26 @@ it('runs ESLint on every test format in the pre-commit hook', { timeout: 30_000 
     );
 
     mkdirSync(join(repository, 'tests', 'a'), { recursive: true });
+    mkdirSync(join(repository, '.github', 'scripts'), { recursive: true });
+    mkdirSync(join(repository, '.github', 'docs-preview'), { recursive: true });
+    mkdirSync(join(repository, '.claude', 'skills', 's'), { recursive: true });
+    mkdirSync(join(repository, 'eslint-rules'), { recursive: true });
+    mkdirSync(join(repository, 'docs'), { recursive: true });
     git(repository, 'init', '--quiet', '--initial-branch', 'main');
     git(repository, 'config', 'user.name', 'Lint Test');
     git(repository, 'config', 'user.email', 'lint-test@example.invalid');
     git(repository, 'config', 'commit.gpgsign', 'false');
     git(repository, 'commit', '--quiet', '--allow-empty', '-m', 'chore: start');
-    const files = formats.flatMap(format => [`tests/x.test.${format}`, `tests/a/x.test.${format}`]);
+    const files = [
+      ...formats.flatMap(format => [`tests/x.test.${format}`, `tests/a/x.test.${format}`]),
+      '.github/scripts/check.mjs',
+      '.github/docs-preview/switcher.js',
+      '.claude/skills/s/grade.mjs',
+      'eslint-rules/rule.js',
+      'docs/tailwind.config.cjs',
+      '.size-limit.cjs',
+      'vitest.config.ts',
+    ];
     for (const file of files) writeFileSync(join(repository, file), '');
     git(repository, 'add', '.');
 
@@ -325,4 +353,31 @@ describe('the lint config for each test format', () => {
     };
     expect(config.languageOptions.parser).toBe(tsParser);
   });
+
+  it.each([
+    '.github/scripts/example.mjs',
+    '.claude/skills/example/grade.mjs',
+    'eslint-rules/example.js',
+    'docs/tailwind.config.cjs',
+    '.size-limit.cjs',
+  ])(
+    'catches undefined globals, unused variables, and useless assignments in %s',
+    async filePath => {
+      const undefCode = filePath.endsWith('.cjs')
+        ? 'module.exports = forgottenName;\n'
+        : 'export const x = forgottenName;\n';
+      const [undef] = await eslint.lintText(undefCode, { filePath });
+      expect(undef.messages.map(message => message.ruleId)).toEqual(['no-undef']);
+      const unusedCode = filePath.endsWith('.cjs')
+        ? 'const unused = 1;\nmodule.exports = {};\n'
+        : 'const unused = 1;\nexport const ok = 2;\n';
+      const [unused] = await eslint.lintText(unusedCode, { filePath });
+      expect(unused.messages.map(message => message.ruleId)).toEqual(['no-unused-vars']);
+      const uselessCode = filePath.endsWith('.cjs')
+        ? 'module.exports = function f() {\n  let v = false;\n  v = true;\n  return v;\n};\n'
+        : 'export function f() {\n  let v = false;\n  v = true;\n  return v;\n}\n';
+      const [useless] = await eslint.lintText(uselessCode, { filePath });
+      expect(useless.messages.map(message => message.ruleId)).toEqual(['no-useless-assignment']);
+    }
+  );
 });

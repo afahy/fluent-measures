@@ -22,14 +22,78 @@ const compilerChecks = Object.fromEntries(
 // parser, and tests/lintFormats.test.ts checks that the two lists cover Vitest's formats.
 const TS_TESTS = 'tests/**/*.{ts,mts,cts,tsx}';
 const JS_TESTS = 'tests/**/*.{js,mjs,cjs,jsx}';
+const ROOT_TS_CONFIGS = '*.ts';
+const NODE_SCRIPTS = [
+  'eslint.config.js',
+  'commitlint*.js',
+  'eslint-rules/**/*.js',
+  '.github/scripts/**/*.mjs',
+  '.claude/skills/**/*.mjs',
+];
+const CDP_BROWSER_SCRIPTS = [
+  '.github/scripts/docs-{controls,focus,menu-focus,no-script-navigation,palettes,sweep}.mjs',
+];
+const CJS_CONFIGS = ['.size-limit.cjs', 'docs/**/*.cjs'];
 // Options that the TypeScript and JavaScript blocks share.
 const UNUSED = { argsIgnorePattern: '^_', varsIgnorePattern: '^_' };
 const CONSOLE = ['warn', { allow: ['warn', 'error'] }];
+const NODE_GLOBALS = {
+  AbortController: 'readonly',
+  AbortSignal: 'readonly',
+  Buffer: 'readonly',
+  clearInterval: 'readonly',
+  clearTimeout: 'readonly',
+  console: 'readonly',
+  fetch: 'readonly',
+  performance: 'readonly',
+  process: 'readonly',
+  setInterval: 'readonly',
+  setTimeout: 'readonly',
+  structuredClone: 'readonly',
+  TextDecoder: 'readonly',
+  TextEncoder: 'readonly',
+  URL: 'readonly',
+  URLSearchParams: 'readonly',
+  WebSocket: 'readonly',
+};
+const CJS_GLOBALS = {
+  __dirname: 'readonly',
+  __filename: 'readonly',
+  console: 'readonly',
+  exports: 'writable',
+  module: 'readonly',
+  process: 'readonly',
+  require: 'readonly',
+};
+const BROWSER_GLOBALS = {
+  document: 'readonly',
+  getComputedStyle: 'readonly',
+  getSelection: 'readonly',
+  innerHeight: 'readonly',
+  innerWidth: 'readonly',
+  location: 'readonly',
+  NodeFilter: 'readonly',
+  requestAnimationFrame: 'readonly',
+  scrollTo: 'readonly',
+  scrollY: 'readonly',
+  window: 'readonly',
+};
 export default [
+  {
+    ignores: [
+      '**/node_modules/**',
+      'dist/**',
+      'build/**',
+      'coverage/**',
+      'reports/**',
+      '.stryker-tmp/**',
+      'docs-shots/**',
+      '.docs-preview/**',
+    ],
+  },
   eslint.configs.recommended,
   {
-    ignores: ['**/node_modules/**', '**/dist/**'],
-    files: ['src/**/*.ts', TS_TESTS],
+    files: ['src/**/*.ts', TS_TESTS, ROOT_TS_CONFIGS],
     // No rule here uses type information, so the parser doesn't build TypeScript's program
     // (AFA-127). Then lint reads the same text as tests/lintFormats.test.ts does.
     languageOptions: {
@@ -63,12 +127,30 @@ export default [
   // typescript-eslint recommends this (AFA-127). src/ keeps no-undef: tsc reads Node's types for
   // it too, but the package also runs in a browser, so it mustn't use Node's globals.
   {
-    files: [TS_TESTS],
+    files: [TS_TESTS, ROOT_TS_CONFIGS],
     rules: { 'no-undef': 'off' },
   },
   {
     files: ['src/**/*.ts'],
     rules: { 'no-undef': 'error' },
+  },
+  {
+    files: NODE_SCRIPTS,
+    languageOptions: { globals: NODE_GLOBALS },
+    rules: { 'no-unused-vars': ['error', UNUSED] },
+  },
+  {
+    files: CDP_BROWSER_SCRIPTS,
+    languageOptions: { globals: BROWSER_GLOBALS },
+  },
+  {
+    files: ['.github/docs-preview/**/*.js'],
+    rules: { 'no-unused-vars': ['error', UNUSED] },
+  },
+  {
+    files: CJS_CONFIGS,
+    languageOptions: { sourceType: 'commonjs', globals: CJS_GLOBALS },
+    rules: { 'no-unused-vars': ['error', UNUSED] },
   },
   {
     files: [JS_TESTS],

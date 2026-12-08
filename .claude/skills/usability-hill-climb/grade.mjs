@@ -230,7 +230,7 @@ if (mode === 'reviewer') {
     const failedRuns = runs.filter(r => !r.ok).length;
     const times = events.map(e => Date.parse(e.t));
     const checks = {};
-    let correct = false;
+    let correct;
     let partial = false;
     const comprehension = {};
 
