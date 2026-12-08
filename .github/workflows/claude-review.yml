@@ -1,11 +1,5 @@
 name: Claude review
 
-# This workflow is disabled in GitHub Actions. Keep it disabled for this repository.
-# Asks Claude for a code review of a PR when it opens or becomes ready for review (AFA-28). It runs
-# on the maintainer's Claude subscription through the CLAUDE_CODE_OAUTH_TOKEN secret, which
-# `claude setup-token` prints and which lasts one year. The agent sessions share that
-# subscription's usage limits, so it doesn't review each push. Claude only posts comments, and a
-# failed review fails no PR.
 on:
   pull_request:
     types: [opened, ready_for_review]
@@ -13,7 +7,6 @@ on:
 permissions:
   contents: read
 
-# A second event for the same PR, such as a quick close and reopen, replaces the first review.
 concurrency:
   group: claude-review-${{ github.event.pull_request.number }}
   cancel-in-progress: true
@@ -21,29 +14,17 @@ concurrency:
 jobs:
   review:
     name: Claude review
-    # A draft gets its review when it becomes ready.
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
-    # A cancelled job fails its check, so the review step has its own, shorter limit.
     timeout-minutes: 30
     permissions:
       contents: read
-      # The last step posts Claude's summary with this job's token.
       pull-requests: write
       issues: read
-      # The action exchanges this for a token of the Claude GitHub App, which posts the inline
-      # comments.
       id-token: write
     env:
-      # A PR from a fork, or from Dependabot, gets no secrets. Without the token, each step is
-      # skipped.
       HAS_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
     steps:
-      # An agent can't fix a failed review, for example at the subscription's usage limit or
-      # after a network error. A failed step leaves the check green.
-      # The base commit, not the PR's, so a PR can't change the AGENTS.md that it's reviewed by.
-      # Each action is pinned to the commit of its tag, because a moved tag could change what
-      # runs in the job that holds the secret.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: env.HAS_TOKEN == 'true'
         continue-on-error: true
@@ -52,7 +33,6 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
-      # Claude reads the PR from these files, so it needs no shell.
       - name: Save the PR for Claude
         if: env.HAS_TOKEN == 'true'
         continue-on-error: true
@@ -65,15 +45,6 @@ jobs:
           gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json title,body \
             --jq '"# " + .title + "\n\n" + .body' > pr-under-review/description.md
 
-      # Text in a PR can tell Claude to post a secret, so Claude must not be able to read one.
-      # The action writes its GitHub token into .git/config, and its environment holds others.
-      # Claude Code runs some read-only shell commands, such as `grep -r`, without an allow
-      # rule, so Claude gets no shell. Grep and Glob apply the denied paths only as far as they
-      # can, so Claude gets neither. It reads files by name with Read, which applies the denied
-      # paths below. The action sets no permission mode, and the default can be auto mode, where
-      # a classifier approves calls. In dontAsk mode, Claude Code denies each call that needs an
-      # approval, such as a read outside the workspace. Claude ignores the repository's Claude
-      # settings. It posts only inline comments, and the last step posts its summary.
       - uses: anthropics/claude-code-action@6fed3ca145920b639991cb756090506e1bcaf515 # v1.0.245
         id: review
         if: env.HAS_TOKEN == 'true'

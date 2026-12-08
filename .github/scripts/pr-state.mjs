@@ -1,32 +1,14 @@
-// Works out what a pull request is waiting on, from GitHub REST API responses. collect() fetches
-// the responses and classify() reads them, so tests can pass recorded responses instead.
-// pr-status.mjs prints the result. GraphQL is blocked in Claude Code cloud sessions, so this
-// uses only the REST API.
-//
-// AGENTS.md defines what blocks a PR. Existing review findings still need an answer, including
-// Claude summaries from earlier pushes. The CI startup timer uses the latest of the head push,
-// the PR's creation and its last move out of draft.
-
-/** The bots whose findings AGENTS.md asks agents to act on. */
 export const CODEX = 'chatgpt-codex-connector[bot]';
 export const CLAUDE = 'claude[bot]';
 const REVIEW_BOTS = new Set([CODEX, CLAUDE]);
-/**
- * The author of the Claude review's summary. claude-review.yml posts it with the job's token, and
- * no other workflow comments on PRs.
- */
 const CLAUDE_SUMMARY = 'github-actions[bot]';
 
-/** The commit status that pr-status.yml sets. It reports this script's answer, so it isn't CI. */
 export const OWN_STATUS = 'pr-status';
-/** pr-status.yml's job, whose check run is on the head commit while it sets that status. */
 export const OWN_CHECK = 'Set the PR status';
 
 const MINUTE = 60 * 1000;
-/** How long CI gets to start before a missing run is reported. */
 export const CI_START_WAIT = 30 * MINUTE;
 
-/** Check run conclusions that fail a PR. The others (success, neutral, skipped) pass. */
 const FAILED_CONCLUSIONS = new Set([
   'failure',
   'timed_out',
@@ -36,7 +18,6 @@ const FAILED_CONCLUSIONS = new Set([
   'stale',
 ]);
 
-/** The states, from most to least urgent, with the exit code pr-status.mjs uses for each. */
 export const STATES = {
   'needs-agent': 10,
   ready: 0,
@@ -46,56 +27,26 @@ export const STATES = {
   waiting: 20,
 };
 
-/**
- * @param {{ user?: { login?: string, type?: string } | null }} item
- * @returns {boolean}
- */
 function byBot(item) {
   return item.user?.type === 'Bot' || (item.user?.login ?? '').endsWith('[bot]');
 }
 
-/**
- * @param {{ user?: { login?: string } | null }} item
- * @returns {boolean}
- */
 function byReviewBot(item) {
   return REVIEW_BOTS.has(item.user?.login ?? '');
 }
 
-/**
- * The login of whoever wrote an item. GitHub gives a deleted account's items a null user.
- *
- * @param {{ user?: { login?: string } | null }} item
- * @returns {string}
- */
 function who(item) {
   return item.user?.login ?? 'a deleted account';
 }
 
-/**
- * @param {string} a
- * @param {string} b
- * @returns {number}
- */
 function byTime(a, b) {
   return Date.parse(a) - Date.parse(b);
 }
 
-/**
- * @param {string[]} times
- * @returns {string}
- */
 function latest(times) {
   return [...times].sort(byTime)[times.length - 1];
 }
 
-/**
- * When the head commit reached GitHub: the push in the branch's activity, else the first check
- * run on the commit, else the commit's own date.
- *
- * @param {import('./pr-state.d.mts').Snapshot} snapshot
- * @returns {string}
- */
 export function pushedAt(snapshot) {
   const head = snapshot.pull.head.sha;
   const push = snapshot.pushes.find(p => p.after === head);
@@ -107,28 +58,11 @@ export function pushedAt(snapshot) {
   return starts[0] ?? snapshot.headCommit.committer.date;
 }
 
-/**
- * When CI could start on the head commit: the latest of the push, the PR's
- * creation, and its last move from draft to ready for review.
- *
- * @param {import('./pr-state.d.mts').Snapshot} snapshot
- * @returns {string}
- */
 export function clockStart(snapshot) {
   const ready = snapshot.events.filter(e => e.event === 'ready_for_review').map(e => e.created_at);
   return latest([pushedAt(snapshot), snapshot.pull.created_at, ...ready]);
 }
 
-/**
- * Sums up CI on the head commit: the latest run of each check, and the latest status for each
- * context. Exclude the PR status and the old Claude review check. A workflow that runs again, for
- * example when the PR's title is edited, starts a new check suite, so a check's latest run is its
- * latest in any suite.
- *
- * @param {import('./pr-state.d.mts').CheckRun[]} checkRuns
- * @param {import('./pr-state.d.mts').CommitStatus[]} statuses
- * @returns {import('./pr-state.d.mts').CiSummary}
- */
 export function ciSummary(checkRuns, statuses) {
   /** @type {Map<string, import('./pr-state.d.mts').CheckRun>} */
   const runs = new Map();
@@ -162,26 +96,12 @@ export function ciSummary(checkRuns, statuses) {
   return summary;
 }
 
-/** A comment that only asks a bot to do something, such as "Agent: @codex review". */
 const BOT_COMMAND = /^\s*(?:agent:\s*)?@codex\s+\S+[\s.]*$/i;
 
-/**
- * The IDs of the review comments that start a thread with a person's reply in it.
- *
- * @param {import('./pr-state.d.mts').ReviewComment[]} comments
- * @returns {Set<number | null | undefined>}
- */
 function repliedThreads(comments) {
   return new Set(comments.filter(c => !byBot(c) && c.in_reply_to_id).map(c => c.in_reply_to_id));
 }
 
-/**
- * Review threads that Codex or Claude started and no person has replied to. AGENTS.md asks
- * agents to reply to each of them.
- *
- * @param {import('./pr-state.d.mts').ReviewComment[]} comments
- * @returns {import('./pr-state.d.mts').ReviewComment[]}
- */
 export function unansweredBotThreads(comments) {
   const answered = repliedThreads(comments);
   return comments
@@ -189,13 +109,6 @@ export function unansweredBotThreads(comments) {
     .sort((a, b) => byTime(a.created_at, b.created_at));
 }
 
-/**
- * Replies from Codex or Claude that came after a person's last reply in the same thread. A bot
- * often answers a fix with a thank-you, so these are worth reading but don't block the PR.
- *
- * @param {import('./pr-state.d.mts').ReviewComment[]} comments
- * @returns {import('./pr-state.d.mts').ReviewComment[]}
- */
 export function botFollowUps(comments) {
   /** @type {Map<number, import('./pr-state.d.mts').ReviewComment[]>} */
   const threads = new Map();
@@ -215,13 +128,6 @@ export function botFollowUps(comments) {
   return followUps.sort((a, b) => byTime(a.created_at, b.created_at));
 }
 
-/**
- * What people said on the PR: their comments and reviews. A comment that is edited counts from
- * its edit. A comment that only asks a bot to review says nothing.
- *
- * @param {import('./pr-state.d.mts').Snapshot} snapshot
- * @returns {{ time: string, body: string }[]}
- */
 function answers(snapshot) {
   return [
     ...snapshot.issueComments
@@ -233,30 +139,11 @@ function answers(snapshot) {
   ];
 }
 
-/**
- * Whether a person answered a bot's output after `time`. An answer links to the output with
- * `anchor`, such as `#pullrequestreview-<id>` (AFA-144). Any other comment can be about something
- * else, so it doesn't answer the output.
- *
- * @param {{ time: string, body: string }[]} said What people said, from answers().
- * @param {string} time
- * @param {string} anchor
- * @returns {boolean}
- */
 function answered(said, time, anchor) {
   const link = new RegExp(`${anchor}(?!\\d)`);
   return said.some(a => byTime(a.time, time) > 0 && link.test(a.body));
 }
 
-/**
- * Codex and Claude reviews since the push that request changes, with no answer from a person.
- * An answer clears it, because the bot may never review again. A person's reply in one of the
- * review's threads answers it too. unansweredBotThreads lists each of the review's threads that
- * has no reply.
- *
- * @param {import('./pr-state.d.mts').Snapshot} snapshot
- * @returns {import('./pr-state.d.mts').Review[]}
- */
 export function botChangeRequests(snapshot) {
   const pushed = pushedAt(snapshot);
   const replied = repliedThreads(snapshot.reviewComments);
@@ -271,14 +158,6 @@ export function botChangeRequests(snapshot) {
   });
 }
 
-/**
- * The Claude review's summaries with no answer from a person. Claude reviews once per PR, so a
- * summary from before the push still counts. An answer is a later comment or review from a
- * person that links to the summary, with `#issuecomment-<id>`.
- *
- * @param {import('./pr-state.d.mts').Snapshot} snapshot
- * @returns {import('./pr-state.d.mts').IssueComment[]}
- */
 export function unansweredClaudeSummaries(snapshot) {
   const said = answers(snapshot);
   return snapshot.issueComments
@@ -289,13 +168,6 @@ export function unansweredClaudeSummaries(snapshot) {
     .sort((a, b) => byTime(a.created_at, b.created_at));
 }
 
-/**
- * Bot output since the push that has no thread to reply in: Codex or Claude comments other than
- * Codex's summary. These are worth reading but don't block the PR.
- *
- * @param {import('./pr-state.d.mts').Snapshot} snapshot
- * @returns {string[]}
- */
 export function botOutputSincePush(snapshot) {
   const pushed = pushedAt(snapshot);
   /** @type {string[]} */
@@ -308,12 +180,6 @@ export function botOutputSincePush(snapshot) {
   return notes;
 }
 
-/**
- * Each person's latest review that requests changes.
- *
- * @param {import('./pr-state.d.mts').Review[]} reviews
- * @returns {import('./pr-state.d.mts').Review[]}
- */
 function changesRequested(reviews) {
   /** @type {Map<string, import('./pr-state.d.mts').Review>} */
   const latestByUser = new Map();
@@ -329,13 +195,6 @@ function changesRequested(reviews) {
   return [...latestByUser.values()].filter(r => r.state === 'CHANGES_REQUESTED');
 }
 
-/**
- * Decides what a PR is waiting on.
- *
- * @param {import('./pr-state.d.mts').Snapshot} snapshot
- * @param {number} [now] Milliseconds since the epoch.
- * @returns {import('./pr-state.d.mts').PrStatus}
- */
 export function classify(snapshot, now = Date.now()) {
   const { pull } = snapshot;
   const head = pull.head.sha;
@@ -362,8 +221,6 @@ export function classify(snapshot, now = Date.now()) {
     ci,
   });
 
-  // A closed PR still lists unanswered threads and summaries, for the final comment check after a
-  // merge.
   for (const thread of unansweredBotThreads(snapshot.reviewComments)) {
     reasons.push(`${who(thread)} left a thread with no reply: ${thread.html_url}`);
   }
@@ -401,7 +258,6 @@ export function classify(snapshot, now = Date.now()) {
     waits.push('GitHub is still working out whether the PR can merge');
   }
   if (reasons.length > 0) return result('needs-agent');
-  // Only a person takes a PR out of draft, so running CI doesn't make a draft wait on the agent.
   if (pull.draft) {
     reasons.push('The PR is a draft');
     return result('waiting-human');
@@ -415,34 +271,16 @@ export function classify(snapshot, now = Date.now()) {
   return result('ready');
 }
 
-/**
- * @param {import('./pr-state.d.mts').PrState[]} states
- * @returns {import('./pr-state.d.mts').PrState}
- */
 export function mostUrgent(states) {
   const order = /** @type {import('./pr-state.d.mts').PrState[]} */ (Object.keys(STATES));
   return order.find(state => states.includes(state)) ?? 'waiting';
 }
 
-/**
- * What --wait compares between polls. It leaves out anything that changes without news, such
- * as how long a bot has been running.
- *
- * @param {import('./pr-state.d.mts').PrStatus} status
- * @returns {string}
- */
 export function digest(status) {
   const { state, head, reasons, notes } = status;
   return JSON.stringify({ state, head, reasons, notes });
 }
 
-/**
- * An error that can pass, such as a network error, so another try can help (AFA-147).
- *
- * @param {string} message
- * @param {unknown} [cause]
- * @returns {import('./pr-state.d.mts').ClientError}
- */
 function passingError(message, cause) {
   return Object.assign(new Error(message, { cause }), {
     retryAt: null,
@@ -451,31 +289,17 @@ function passingError(message, cause) {
   });
 }
 
-/**
- * A small GitHub REST client. It follows every page of a list, and it sends each URL's last
- * ETag, so a poll that finds nothing new gets a 304, which doesn't count against the rate limit.
- * Each error from a request is a ClientError.
- *
- * @param {{ token?: string | null, apiUrl?: string, fetch?: typeof fetch }} [options]
- * @returns {import('./pr-state.d.mts').Client}
- */
 export function createClient({
   token,
   apiUrl = 'https://api.github.com',
   fetch: get = fetch,
 } = {}) {
-  // Another try can't fix a bad URL, so it ends the call before the first request (AFA-148). A
-  // URL without its scheme, such as "localhost:3000", reads as one with the scheme "localhost:".
   if (!/^https?:$/.test(URL.canParse(apiUrl) ? new URL(apiUrl).protocol : '')) {
     throw new Error(`The GitHub API URL isn't an http or https URL: ${apiUrl}`);
   }
   /** @type {Map<string, { etag: string, data: unknown, next: string | null }>} */
   const cache = new Map();
 
-  /**
-   * @param {string} url
-   * @returns {Promise<{ data: unknown, next: string | null }>}
-   */
   async function page(url) {
     /** @type {Record<string, string>} */
     const headers = {
@@ -486,15 +310,6 @@ export function createClient({
     if (token) headers.Authorization = `Bearer ${token}`;
     const cached = cache.get(url);
     if (cached) headers['If-None-Match'] = cached.etag;
-    /**
-     * Runs one step of the request. A network error can pass, so another try can help, also when
-     * the connection drops while the body is read (AFA-147). Node's fetch gives the reason, such
-     * as ECONNRESET or a TLS error, as the cause, so the message keeps it (AFA-148).
-     *
-     * @template T
-     * @param {() => Promise<T>} step
-     * @returns {Promise<T>}
-     */
     async function answer(step) {
       try {
         return await step();
@@ -511,21 +326,14 @@ export function createClient({
     if (response.status === 304 && cached) return cached;
     if (!response.ok) {
       const { status } = response;
-      // A body that stops is a network error, which another try can help (AFA-147). A 401, a 404
-      // or another 4xx still says what is wrong without its body. So a 401 still exits 3, and a
-      // 404 still ends the call (AFA-148). Only a 403's text can tell a rate limit from a
-      // refused token, so a 403, a 429 and a 5xx stay network errors.
       const read =
         [403, 429].includes(status) || status >= 500
           ? answer(() => response.text())
           : response.text().catch(() => '');
       const text = (await read).slice(0, 200);
-      // GitHub sends these headers with every answer, but only a 403 or a 429 is a rate limit.
       const remaining = response.headers.get('x-ratelimit-remaining');
       const reset = response.headers.get('x-ratelimit-reset');
       const limited = (status === 403 || status === 429) && remaining === '0' && reset;
-      // A secondary rate limit is a 429, or a 403 that says so or gives a Retry-After. That header
-      // gives the wait in seconds or as a date. Without it, GitHub's docs say to wait a minute.
       const after = response.headers.get('retry-after');
       const secondary =
         !limited &&
@@ -548,8 +356,6 @@ export function createClient({
           ? `GitHub's rate limit is used up until ${new Date(Number(reset) * 1000).toISOString()}`
           : `GitHub answered ${status} for ${url}: ${text}`
       );
-      // A rate limit or a server error can pass, so another try can help. It can't help a token
-      // that GitHub refuses, a 401 or another 403, or a path that isn't there (AFA-147).
       throw Object.assign(error, {
         status,
         retryAt,
@@ -564,7 +370,6 @@ export function createClient({
     try {
       data = JSON.parse(body);
     } catch (error) {
-      // A proxy can answer with a page that isn't JSON. That can pass too (AFA-148).
       throw passingError(`GitHub's answer for ${url} isn't JSON: ${body.slice(0, 200)}`, error);
     }
     const result = { data, next };
@@ -594,21 +399,12 @@ export function createClient({
   };
 }
 
-/**
- * Fetches everything classify() reads for one PR.
- *
- * @param {import('./pr-state.d.mts').Client} api
- * @param {string} repo "owner/name"
- * @param {number} number
- * @returns {Promise<import('./pr-state.d.mts').Snapshot>}
- */
 export async function collect(api, repo, number) {
   const base = `/repos/${repo}`;
   const pull = /** @type {import('./pr-state.d.mts').Pull} */ (
     await api.get(`${base}/pulls/${number}`)
   );
   const { sha, ref } = pull.head;
-  // The branch's pushes. A deleted fork has no repository to read them from.
   const headRepo = pull.head.repo?.full_name;
   const branch = encodeURIComponent(ref);
   const [headCommit, pushes, events, checkRuns, statuses, issueComments, reviews, reviewComments] =

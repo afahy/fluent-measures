@@ -1,7 +1,3 @@
-// Helpers for the docs page scripts, docs-shot.mjs and docs-sweep.mjs (AFA-186). They drive the
-// system Chrome through the DevTools protocol, so they need no dependency. Device emulation sets
-// the viewport width. Headless Chrome's --window-size can't go below about 500px, so phone widths
-// need emulation.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -11,13 +7,8 @@ import { parseArgs } from 'node:util';
 
 export const DEFAULT_PAGE = 'docs/index.html';
 
-/** Exit code for a usage error or a browser that fails. A sweep that finds problems exits 1. */
 export const EXIT_ERROR = 2;
 
-/**
- * The path of the Chrome binary. `CHROME_PATH` wins. Then the usual install paths for the
- * platform, and on Linux the usual names on `PATH`. Returns null when none exists.
- */
 export function findChrome(env, platform, exists = existsSync) {
   if (env.CHROME_PATH) return env.CHROME_PATH;
   const candidates = [];
@@ -39,10 +30,6 @@ export function findChrome(env, platform, exists = existsSync) {
   return candidates.find(path => exists(path)) ?? null;
 }
 
-/**
- * The URL to load. A `file:`, `http:` or `https:` URL stays as it is. Anything else is a path
- * from `cwd`, and it must be a file.
- */
 export function pageUrl(page, cwd, isFile = path => existsSync(path) && statSync(path).isFile()) {
   if (/^(?:file|https?):/i.test(page)) return page;
   const path = resolve(cwd, page);
@@ -50,7 +37,6 @@ export function pageUrl(page, cwd, isFile = path => existsSync(path) && statSync
   return pathToFileURL(path).href;
 }
 
-/** A whole number from an option, or an error that names the option. */
 function wholeNumber(value, name, min) {
   if (!/^\d+$/.test(value) || +value < min) {
     throw new Error(`--${name} must be a whole number of at least ${min}, not "${value}"`);
@@ -63,7 +49,6 @@ function onePage(positionals) {
   return positionals[0] ?? DEFAULT_PAGE;
 }
 
-/** The options of docs-shot.mjs. Throws on an option that it doesn't know or a bad value. */
 export function shotOptions(args) {
   const { values, positionals } = parseArgs({
     args,
@@ -92,7 +77,6 @@ export function shotOptions(args) {
   };
 }
 
-/** The options of docs-sweep.mjs. Throws on an option that it doesn't know or a bad value. */
 export function sweepOptions(args) {
   const { values, positionals } = parseArgs({
     args,
@@ -111,17 +95,12 @@ export function sweepOptions(args) {
   return { page: onePage(positionals), from, to, step, touch: values.touch };
 }
 
-/** The widths that a sweep visits, from `from` up to `to`, `step` apart. */
 export function sweepWidths(from, to, step) {
   const widths = [];
   for (let width = from; width <= to; width += step) widths.push(width);
   return widths;
 }
 
-/**
- * Where one problem appears, with runs of widths joined: `light 320-340, 400; dark 320`. Each
- * place is `{ scheme, width }`, in the order that the sweep visited them.
- */
 export function formatPlaces(places, step) {
   const runs = [];
   for (const { scheme, width } of places) {
@@ -140,7 +119,6 @@ export function formatPlaces(places, step) {
 
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 
-/** `promise`, or an error with `message` after `ms`. The timer stops when the promise settles. */
 function withTimeout(promise, ms, message) {
   let timer;
   const timeout = new Promise((_, fail) => {
@@ -149,11 +127,6 @@ function withTimeout(promise, ms, message) {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
-/**
- * Starts headless Chrome with a new profile and connects to its page. Returns `send` for a
- * DevTools command, `evaluate` for an expression in the page, `load` to open a URL and `close`,
- * which stops Chrome and removes the profile.
- */
 export async function launchChrome(chrome) {
   const profile = mkdtempSync(join(tmpdir(), 'fm-docs-chrome-'));
   const proc = spawn(
@@ -178,8 +151,6 @@ export async function launchChrome(chrome) {
     try {
       rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
     } catch (error) {
-      // A Chrome helper can still hold a file. A profile left in the temp folder isn't a reason
-      // to fail the run.
       console.warn(`Could not remove ${profile}: ${error.message}`);
     }
   };
@@ -188,8 +159,6 @@ export async function launchChrome(chrome) {
       let output = '';
       proc.once('error', error => fail(new Error(`Could not start Chrome: ${error.message}`)));
       proc.once('exit', code => fail(new Error(`Chrome exited with code ${code}\n${output}`)));
-      // Keep reading stderr after the URL, so that Chrome never blocks on a full pipe. The URL
-      // counts only once its line ends, so a URL split across two chunks is read whole.
       proc.stderr.on('data', chunk => {
         if (output === null) return;
         output += chunk;
@@ -225,7 +194,6 @@ export async function launchChrome(chrome) {
         listeners.delete(message.method);
       }
     });
-    // If Chrome stops, each command that waits for an answer fails, so the script doesn't hang.
     let closed = false;
     socket.addEventListener('close', () => {
       closed = true;
@@ -257,7 +225,6 @@ export async function launchChrome(chrome) {
       }
       return result.result.value;
     };
-    /** Sets the viewport and the color scheme, opens `url` and waits for its load and fonts. */
     const load = async (url, { width, height, scale, scheme, touch = false }) => {
       await send('Emulation.setDeviceMetricsOverride', {
         width,
@@ -276,7 +243,6 @@ export async function launchChrome(chrome) {
       if (errorText) throw new Error(`Could not load ${url}: ${errorText}`);
       await withTimeout(loaded, 30000, `${url} did not load in 30 seconds`);
       await evaluate('document.fonts.ready.then(() => true)');
-      // Scripts on the page, such as the code highlighter, can still change the layout.
       await sleep(500);
     };
     return {
@@ -295,7 +261,6 @@ export async function launchChrome(chrome) {
   }
 }
 
-/** Finds Chrome, or prints how to set CHROME_PATH and exits. */
 export function requireChrome() {
   const chrome = findChrome(process.env, process.platform);
   if (chrome) return chrome;
