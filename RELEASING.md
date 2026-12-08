@@ -33,8 +33,9 @@ to pin the upload to that independent record. No command creates a version PR or
 
 ## 1. Prepare and review a version PR
 
-Start from current main on a branch for the release ticket, following `AGENTS.md`. Substitute
-that ticket's actual branch name below; do not work directly on main.
+Start from current main on a branch for the release ticket, following
+`.claude/skills/pull-request/SKILL.md`. Substitute that ticket's actual branch name below; do not
+work directly on main.
 
 ```bash
 git fetch --no-tags origin main
@@ -51,10 +52,10 @@ changesets and updates versions and changelogs; the install reconciles the lockf
 of those changes, including removed changesets, against the release ticket. Do not hand-edit
 the version or use publication as a way to prepare it. Do not create or push a release tag yet.
 
-Commit the reviewed changes with a Conventional Commit, push only the ticket branch, and open
-a PR using `.github/pull_request_template.md` with the release ticket's `Fixes` line. Follow
-normal reviews and required checks. Merge the PR under `AGENTS.md`; do not bypass protection.
-A green PR run is not the required main run.
+Commit the reviewed changes with a Conventional Commit, push only the ticket branch, and open a PR
+using `.github/pull_request_template.md` with the release ticket's `Fixes` line. Follow normal
+reviews and required checks. Merge the PR under `.claude/skills/steward/SKILL.md`; do not bypass
+protection. A green PR run is not the required main run.
 
 ## 2. Record the merged SHA and verify its main CI
 

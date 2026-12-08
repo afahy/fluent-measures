@@ -19,8 +19,9 @@ async function problems(body: string): Promise<string[]> {
 
 const pass = '() => {\n  expect(1).toBe(1);\n}';
 const constant = 'A constant condition always skips the test or always runs it. Use a real one.';
-const fails = "Don't mark a test as expected to fail or as a todo (AGENTS.md rule 3).";
-const skip = "Don't skip a test (AGENTS.md rule 3).";
+const fails =
+  "Don't mark a test as expected to fail or as a todo (rule 3 in .claude/skills/pull-request/SKILL.md).";
+const skip = "Don't skip a test (rule 3 in .claude/skills/pull-request/SKILL.md).";
 
 describe('the lint for tests that skip or are expected to fail', () => {
   it.each([
@@ -29,7 +30,7 @@ describe('the lint for tests that skip or are expected to fail', () => {
     [`it.skipIf(true)('x', ${pass});`, constant],
     [
       `it('x', () => {\n  expect.assertions(0);\n  expect(1).toBe(1);\n});`,
-      'A test must reach an expect (AGENTS.md rule 10).',
+      'A test must reach an expect (rule 10 in .claude/skills/pull-request/SKILL.md).',
     ],
     [`it.fails.concurrent('x', ${pass});`, fails],
     [`test.fails.sequential('x', ${pass});`, fails],

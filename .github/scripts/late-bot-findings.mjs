@@ -374,7 +374,7 @@ export function recordEntry(finding) {
 
 export function recordBody(finding) {
   return [
-    `Codex or Claude posted findings on [#${finding.pr}](${finding.prUrl}) (${finding.title}) after it ${finding.closed}, so no agent was watching. Judge each one as AGENTS.md "Handle findings and CI" says.`,
+    `Codex or Claude posted findings on [#${finding.pr}](${finding.prUrl}) (${finding.title}) after it ${finding.closed}, so no agent was watching. Judge each one as .claude/skills/handle-findings/SKILL.md says.`,
     '',
     recordEntry(finding),
   ].join('\n');
