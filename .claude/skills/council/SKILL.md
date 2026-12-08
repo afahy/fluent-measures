@@ -20,7 +20,6 @@ This workflow draws on the [council and sol-loop skills](https://github.com/t3do
   and ask whether to use a smaller panel.
 - Default to at most 3 rounds. A round is one panel assessment of a frozen candidate. A fresh
   assessment after fixes consumes another round. Extend only when the maintainer requests it.
-  This budget is separate from, and does not reset, the PR bot-review budget in `AGENTS.md`.
 - State the request, constraints and exclusions in a short brief. For code, record the base
   SHA, candidate SHA and scoped paths after fetching the base branch. Include scoped uncommitted
   and untracked files, if any; preserve unrelated work. Use the same base throughout the review.

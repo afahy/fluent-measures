@@ -33,8 +33,8 @@ input reaches.
 Aim the inputs at the changed lines:
 
 - Each way to reach the feature that the feature file lists, and each option that changes it.
-- The limits of each changed condition, for example 11 and 12 inches, 1% agreement, a unit name
-  of three characters, or a comma group of two and of three digits.
+- The limits of each changed condition, for example 11 and 12 inches, a unit name of three
+  characters, or a comma group of two and of three digits.
 - The same input in other forms: digits and words, a space and no space, marks and unit names.
 - Words that people write around a measurement, such as `I'm`, `about` or `tall`, and words
   that are near a unit name.
