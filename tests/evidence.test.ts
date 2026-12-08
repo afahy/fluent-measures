@@ -450,7 +450,11 @@ describe('listsChangedResults', () => {
 });
 
 describe('changedResults', () => {
-  const outcome = (id: string) => ({ id, before: 'wrong: 5.11 ft (height)', after: 'agree' });
+  const outcome = (id: string): { id: string; before: string; after: string } => ({
+    id,
+    before: 'wrong: 5.11 ft (height)',
+    after: 'agree',
+  });
 
   it('counts the changed snapshot lines and the outcomes of entries that the PR keeps', () => {
     const changed = [{ input: '5 ft', options: '-', before: '5 ft height', after: '60 in height' }];

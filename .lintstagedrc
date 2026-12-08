@@ -1,6 +1,6 @@
 {
-  "*.{js,jsx,ts,tsx}": ["prettier --write", "eslint --fix"],
-  "tests/**/*.{mjs,cjs,mts,cts}": ["prettier --write", "eslint --fix"],
+  "*.{js,jsx,ts,tsx}": ["prettier --write", "eslint --fix --max-warnings 0"],
+  "tests/**/*.{mjs,cjs,mts,cts}": ["prettier --write", "eslint --fix --max-warnings 0"],
   "*.{json,yml,yaml}": ["prettier --write"],
   "*.md": ["prettier --write", "cspell --no-must-find-files"],
   "*.github/**/*.md": ["prettier --write", "cspell --no-must-find-files"],

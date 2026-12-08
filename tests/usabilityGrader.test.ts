@@ -17,7 +17,7 @@ const prediction = {
   },
 };
 let dir: string;
-const writeKey = (predict1_8: unknown) =>
+const writeKey = (predict1_8: unknown): void =>
   writeFileSync(
     join(dir, 'key.json'),
     JSON.stringify({
@@ -26,7 +26,7 @@ const writeKey = (predict1_8: unknown) =>
       },
     })
   );
-const run = (mode = 'reviewer') =>
+const run = (mode = 'reviewer'): ReturnType<typeof spawnSync> =>
   spawnSync(
     process.execPath,
     [grader, mode, '--key', join(dir, 'key.json'), '--dir', dir, '--sandbox', join(dir, 'sandbox')],

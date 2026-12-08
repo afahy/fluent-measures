@@ -89,7 +89,7 @@ describe('header menu focus', () => {
       menu.events.focusout?.({ relatedTarget: null });
       expect(menu.open).toBe(true);
       events.pointerup?.({});
-      menu.child.closest = () => menu.child;
+      menu.child.closest = (): Target => menu.child;
       menu.events.click({ target: menu.child });
       expect(menu.open).toBe(false);
     }

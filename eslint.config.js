@@ -129,8 +129,7 @@ export default [
         'error',
         { onlyFunctionsWithExpectInLoop: true, onlyFunctionsWithExpectInCallback: true },
       ],
-      // The preset only warns, and lint passes with warnings. AGENTS.md rule 3 forbids skipping a
-      // test to make CI pass (AFA-70).
+      // The preset only warns. AGENTS.md rule 3 forbids skipping a test to make CI pass (AFA-70).
       'vitest/no-disabled-tests': 'error',
       // Other ways to skip a test or to mark it as expected to fail, which rule 3 forbids too.
       // no-disabled-tests finds direct .skip calls, including named import aliases and chains

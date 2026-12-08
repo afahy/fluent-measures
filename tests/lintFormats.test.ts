@@ -1,6 +1,6 @@
 import tsParser from '@typescript-eslint/parser';
 import { ESLint } from 'eslint';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -44,11 +44,47 @@ it('lints every test format that Vitest runs with the rule-11 checks', async () 
 });
 
 // The lint scripts must read the whole tests/ folder, so the config's patterns decide which files
-// it lints. Another word, such as `--ignore-pattern '**/*.mjs'`, could leave out a format.
-it('lints all of src/ and tests/ in the lint scripts', () => {
+// it lints. Another word, such as `--ignore-pattern '**/*.mjs'`, could leave out a format. They
+// also pass `--max-warnings 0`, so warning-severity rules cannot accumulate silently in CI.
+it('lints all of src/ and tests/ with zero allowed warnings in the lint scripts', () => {
   const { scripts } = readJson('package.json') as { scripts: Record<string, string> };
-  expect(scripts['lint:eslint'].split(' ')).toEqual(['eslint', 'src', 'tests']);
-  expect(scripts['lint:eslint:fix'].split(' ')).toEqual(['eslint', 'src', 'tests', '--fix']);
+  expect(scripts['lint:eslint'].split(' ')).toEqual([
+    'eslint',
+    '--max-warnings',
+    '0',
+    'src',
+    'tests',
+  ]);
+  expect(scripts['lint:eslint:fix'].split(' ')).toEqual([
+    'eslint',
+    '--max-warnings',
+    '0',
+    'src',
+    'tests',
+    '--fix',
+  ]);
+});
+
+it('exits non-zero when lint:eslint encounters an ESLint warning', () => {
+  const { scripts } = readJson('package.json') as { scripts: Record<string, string> };
+  const args = scripts['lint:eslint'].split(' ').slice(1, -2);
+  const eslintBin = join(
+    dirname(createRequire(import.meta.url).resolve('eslint/package.json')),
+    'bin/eslint.js'
+  );
+  const result = spawnSync(
+    process.execPath,
+    [eslintBin, ...args, '--stdin', '--stdin-filename', 'tests/warning.test.ts'],
+    {
+      cwd: root,
+      input: 'export const warn = () => 1;\n',
+      encoding: 'utf8',
+      timeout: 20_000,
+    }
+  );
+  expect(result.status).toBe(1);
+  expect(result.stdout).toContain('@typescript-eslint/explicit-function-return-type');
+  expect(result.stderr).toContain('ESLint found too many warnings (maximum: 0)');
 });
 
 // The pre-commit hook must run ESLint on each test format too, so a test with no expect fails
@@ -70,7 +106,9 @@ it('runs ESLint on every test format in the pre-commit hook', { timeout: 30_000 
     );
     writeFileSync(log, '');
     const config = join(scratch, 'lint-staged.json');
-    const eslintGlobs = Object.keys(tasks).filter(glob => tasks[glob].includes('eslint --fix'));
+    const eslintGlobs = Object.keys(tasks).filter(glob =>
+      tasks[glob].includes('eslint --fix --max-warnings 0')
+    );
     writeFileSync(
       config,
       JSON.stringify(
