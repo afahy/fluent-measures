@@ -55,17 +55,8 @@
       crossorigin
     />
 
-    <!--
-      The page's styles. tailwind.config.cjs builds this file from site.css; CONTRIBUTING.md says
-      how to build it again (AFA-97).
-    -->
     <link href="tailwind.css" rel="stylesheet" />
 
-    <!--
-      Dark theme. Without JavaScript it follows the system setting. The script below points
-      its media query at "all" or "not all" when the reader picks a theme, so the dark palette
-      is written once.
-    -->
     <style media="(prefers-color-scheme: dark)" data-dark-theme>
       :root {
         color-scheme: dark;
@@ -130,7 +121,6 @@
     </style>
 
     <script>
-      // Runs before first paint, so a saved theme never flashes the other one.
       (() => {
         const root = document.documentElement;
         const query = matchMedia('(prefers-color-scheme: dark)');
@@ -138,9 +128,7 @@
         let saved = null;
         try {
           saved = localStorage.getItem('fluent-measures:theme');
-        } catch {
-          // Storage can be unavailable, for example in private browsing.
-        }
+        } catch {}
         root.dataset.js = '';
         root.dataset.themePref = saved === 'light' || saved === 'dark' ? saved : 'system';
         const apply = () => {
@@ -2060,7 +2048,6 @@ const strict = parseMeasurement(
       </div>
     </footer>
 
-    <!-- Copy feedback. The copy button shows "Copied"; a failed copy shows the error toast. -->
     <p
       class="visually-hidden"
       id="success-toast"
@@ -2085,10 +2072,6 @@ const strict = parseMeasurement(
     </p>
 
     <script>
-      // Returns comments keep complete results checked by tests/docsExamples.test.ts and
-      // readable without JavaScript. Before highlighting, remove them from the runnable code;
-      // Quick start reveals the full object beside its module tabs, and later lessons use
-      // short summaries to focus on the behavior they teach.
       document.querySelectorAll('pre[data-returns] > code').forEach(code => {
         const results = [];
         code.textContent = code.textContent.replace(
@@ -2137,8 +2120,6 @@ const strict = parseMeasurement(
       referrerpolicy="no-referrer"
     ></script>
     <script>
-      // Copy actions stay hidden and disabled until the library and feedback handlers are ready.
-      // Failed copy attempts still explain how to select and copy the code manually.
       document.addEventListener('DOMContentLoaded', () => {
         const successToast = document.getElementById('success-toast');
         const errorToast = document.getElementById('error-toast');
@@ -2167,7 +2148,6 @@ const strict = parseMeasurement(
           return;
         }
 
-        // The text to copy: a one-line command, or the code on screen in the button's block.
         function copyText(button) {
           const target = button.dataset.copy;
           if (target) {
@@ -2175,7 +2155,6 @@ const strict = parseMeasurement(
           }
           const block = button.closest('.code');
           const panel = block.querySelector('[role="tabpanel"]:not([hidden])') || block;
-          // Some snippets have a wide and a narrow layout; copy the one on screen.
           const snippets = [...panel.querySelectorAll('pre code')].filter(
             code => !code.closest('.returns')
           );
@@ -2212,21 +2191,15 @@ const strict = parseMeasurement(
           set(key, value) {
             try {
               localStorage.setItem(key, value);
-            } catch {
-              // Storage can be unavailable, for example in private browsing.
-            }
+            } catch {}
           },
           remove(key) {
             try {
               localStorage.removeItem(key);
-            } catch {
-              // As above.
-            }
+            } catch {}
           },
         };
 
-        // Text spacing and zoom can wrap the header. Anchor targets and the side rail must
-        // clear its actual height, rather than assuming it always occupies one row.
         const measuredHeader = document.querySelector('.site-header');
         const measureHeader = () => {
           document.documentElement.style.setProperty(
@@ -2237,13 +2210,10 @@ const strict = parseMeasurement(
         new ResizeObserver(measureHeader).observe(measuredHeader);
         measureHeader();
 
-        // Fade the right edge of a scroller while content is hidden past it.
         function markOverflow(el) {
           const more = el.scrollWidth - el.clientWidth - el.scrollLeft > 2;
           el.classList.toggle('has-more', more);
           el.classList.toggle('has-less', el.scrollLeft > 2);
-          // Tab-panel text needs a content entry; ordinary examples need focus only to scroll.
-          // Keep tabindex="0" in the markup so the no-script page stays keyboard scrollable.
           const scrollable = el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight;
           el.tabIndex = scrollable || el.closest('[role="tabpanel"]') ? 0 : -1;
         }
@@ -2260,7 +2230,6 @@ const strict = parseMeasurement(
           codeObserver.observe(el);
         });
 
-        // Four curated examples at every width; append the remaining four on request.
         const demo = document.querySelector('[data-demo]');
         const demoMore = demo?.querySelector('[data-demo-more]');
         if (demoMore) {
@@ -2271,8 +2240,6 @@ const strict = parseMeasurement(
             demoMore.querySelector('[data-demo-more-label]').textContent = expanded
               ? 'Show fewer examples'
               : 'Show all 8 examples';
-            // The new rows precede the focused control in reading order. Announce their location
-            // without moving focus or asking a reader to listen to all eight examples again.
             demo.querySelector('[data-demo-status]').textContent = expanded
               ? 'All 8 examples are shown above. The 4 additional examples start with 150 lbs.'
               : 'Showing the first 4 examples.';
@@ -2288,14 +2255,12 @@ const strict = parseMeasurement(
           });
         }
 
-        // The hero box keeps the package name on one line, so only the verb changes.
         const PM_VERBS = {
           npm: 'npm install',
           yarn: 'yarn add',
           pnpm: 'pnpm add',
         };
 
-        // Tabs: every tab list in a group shares one selection.
         const PERSISTED_GROUPS = ['pm', 'module'];
         const tabLists = [...document.querySelectorAll('[data-tab-group]')];
 
@@ -2312,7 +2277,6 @@ const strict = parseMeasurement(
                 if (panel && selected) updateOverflow(panel);
               });
             });
-          // Content outside the tab panels that describes the selected tab, such as option chips.
           document.querySelectorAll(`[data-follows="${group}"]`).forEach(el => {
             el.hidden = el.dataset.value !== value;
           });
@@ -2346,7 +2310,6 @@ const strict = parseMeasurement(
             selectTab(group, tabs[next].dataset.value);
             tabs[next].focus();
           });
-          // Keep labeled static groups until both interaction handlers are attached.
           list.setAttribute('role', 'tablist');
           tabs.forEach(tab => {
             tab.setAttribute('role', 'tab');
@@ -2368,7 +2331,6 @@ const strict = parseMeasurement(
           if (saved && exists) selectTab(group, saved, { save: false });
         });
 
-        // Rule tables are laid out as grids. Explicit roles keep them announced as tables.
         document.querySelectorAll('table.cases').forEach(table => {
           table.setAttribute('role', 'table');
           const roles = [
@@ -2383,13 +2345,10 @@ const strict = parseMeasurement(
           });
         });
 
-        // The "On this page" menu closes after a choice, on Escape, or when focus or a click
-        // moves outside.
         const menus = [...document.querySelectorAll('[data-page-menu]')];
         const pageMenu = document.querySelector('[data-page-menu]');
         const scrim = document.querySelector('[data-page-scrim]');
         let pressedMenu = null;
-        // Some browsers clear focus on a pointer press without focusing the clicked choice.
         document.addEventListener('pointerdown', event => {
           pressedMenu = menus.find(menu => menu.contains(event.target));
         });
@@ -2418,18 +2377,15 @@ const strict = parseMeasurement(
             open.querySelector('summary').focus();
           }
         });
-        // A tap on the scrim lands outside every menu, so this closes the page menu too.
         document.addEventListener('click', event => {
           menus.forEach(menu => {
             if (menu.open && !menu.contains(event.target)) menu.open = false;
           });
         });
-        // The panel only exists below 1024px; widening the window with it open drops the scrim.
         matchMedia('(min-width: 1024px)').addEventListener('change', event => {
           if (event.matches && pageMenu) pageMenu.open = false;
         });
 
-        // Theme: light, dark, or the system setting (the default). The head script applies it.
         const root = document.documentElement;
         const themeButton = document.querySelector('.theme-toggle');
         const themes = [
@@ -2463,7 +2419,6 @@ const strict = parseMeasurement(
         showThemeChoice();
         themeButton.hidden = false;
 
-        // Latest npm release, read from the registry so it never goes stale.
         const versionPills = [...document.querySelectorAll('[data-npm-version]')];
         if (versionPills.length && window.fetch) {
           fetch('https://registry.npmjs.org/@afahy%2ffluent-measures/latest', {
@@ -2479,51 +2434,44 @@ const strict = parseMeasurement(
                 pill.hidden = false;
               });
             })
-            .catch(() => {
-              // Offline or blocked: the header simply shows no version.
-            });
+            .catch(() => {});
         }
 
-        // Docs for each verified version, read from the site's version ledger. If the
-        // ledger can't load, the static link to it stays.
-        const docVersions = document.querySelector('[data-doc-versions]');
-        if (docVersions && window.fetch) {
-          const site = 'https://afahy.github.io/fluent-measures/';
-          const stable = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
-          const parts = version => version.split('.').map(Number);
-          fetch(site + 'versions.json', { signal: AbortSignal.timeout?.(5000) })
-            .then(response => (response.ok ? response.json() : null))
-            .then(index => {
-              const versions = Object.keys(index?.releases ?? {})
-                .filter(version => stable.test(version))
-                .sort((a, b) => {
-                  const [x, y] = [parts(a), parts(b)];
-                  return y[0] - x[0] || y[1] - x[1] || y[2] - x[2];
-                });
-              if (!versions.length) return;
-              docVersions.replaceChildren(
-                ...versions.map(version => {
-                  const item = document.createElement('li');
-                  const link = document.createElement('a');
-                  link.href = `${site}versions/${version}/`;
-                  link.textContent = version;
-                  item.append(link);
-                  if (version === index.current) item.append(' (latest)');
-                  return item;
-                })
-              );
-              docVersions.hidden = false;
-              document.querySelector('[data-doc-versions-fallback]').hidden = true;
-            })
-            .catch(() => {
-              // Offline or blocked: the link to the version list stays.
-            });
-        }
-        // End of docs for each verified version.
+        const showDocVersions = () => {
+          const docVersions = document.querySelector('[data-doc-versions]');
+          if (docVersions && window.fetch) {
+            const site = 'https://afahy.github.io/fluent-measures/';
+            const stable = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+            const parts = version => version.split('.').map(Number);
+            fetch(site + 'versions.json', { signal: AbortSignal.timeout?.(5000) })
+              .then(response => (response.ok ? response.json() : null))
+              .then(index => {
+                const versions = Object.keys(index?.releases ?? {})
+                  .filter(version => stable.test(version))
+                  .sort((a, b) => {
+                    const [x, y] = [parts(a), parts(b)];
+                    return y[0] - x[0] || y[1] - x[1] || y[2] - x[2];
+                  });
+                if (!versions.length) return;
+                docVersions.replaceChildren(
+                  ...versions.map(version => {
+                    const item = document.createElement('li');
+                    const link = document.createElement('a');
+                    link.href = `${site}versions/${version}/`;
+                    link.textContent = version;
+                    item.append(link);
+                    if (version === index.current) item.append(' (latest)');
+                    return item;
+                  })
+                );
+                docVersions.hidden = false;
+                document.querySelector('[data-doc-versions-fallback]').hidden = true;
+              })
+              .catch(() => {});
+          }
+        };
+        showDocVersions();
 
-        // A tab stop can be inside the viewport but covered by the sticky header. Scroll
-        // spacing alone doesn't make browsers reveal it. Wait for native focus scrolling,
-        // then leave room for the outline without changing anchor offsets or animating focus.
         document.addEventListener('focusin', event => {
           const target = event.target;
           requestAnimationFrame(() => {
@@ -2539,8 +2487,6 @@ const strict = parseMeasurement(
           });
         });
 
-        // Start compact, then let the reader choose which groups stay open. Only an explicit
-        // anchor jump (including the initial hash) reveals its group; scrolling never folds it.
         const tocGroups = [...document.querySelectorAll('.toc-group')];
 
         function setGroup(group, open) {
@@ -2565,7 +2511,6 @@ const strict = parseMeasurement(
           });
         }
 
-        // Highlight the current section in the navigation.
         const tocLinks = [...document.querySelectorAll('.toc a, [data-section-nav] a')];
         const ids = [...new Set(tocLinks.map(a => a.getAttribute('href').slice(1)))];
         const headings = ids
@@ -2577,7 +2522,6 @@ const strict = parseMeasurement(
         const sideToc = document.querySelector('.toc-col .toc');
         let lastHref;
 
-        // Scroll the side rail so the current link stays visible.
         function reveal(container, link) {
           if (!container || !link || container.offsetParent === null) return;
           const box = container.getBoundingClientRect();
@@ -2587,8 +2531,6 @@ const strict = parseMeasurement(
           }
         }
 
-        // A heading the reader just jumped to stays current while it is on screen, even when
-        // a short section puts the next heading above the line too.
         let jumpTarget = null;
         let jumpSeen = false;
 
@@ -2599,7 +2541,6 @@ const strict = parseMeasurement(
           if (jumpTarget) revealGroup('#' + jumpTarget.id);
         }
 
-        // Clicking the link of the current hash again fires no hashchange, so clicks count too.
         document.addEventListener('click', event => {
           const link = event.target.closest('a[href^="#"]');
           if (link) {
@@ -2608,8 +2549,6 @@ const strict = parseMeasurement(
           }
         });
 
-        // A section becomes current once its heading passes 35% of the viewport height. At the
-        // bottom of the page, the last section is current.
         function updateCurrent() {
           const line = window.innerHeight * 0.35;
           let current = null;
@@ -2638,7 +2577,6 @@ const strict = parseMeasurement(
           tocLinks.forEach(link => {
             const href = link.getAttribute('href');
             const inSiteNav = link.closest('[data-section-nav]');
-            // Keep the current section visible even when its nested link is folded away.
             const collapsed = link.closest('.toc-group')?.dataset.open === 'false';
             const active = inSiteNav || collapsed ? href === currentSection : href === currentHref;
             if (active) link.setAttribute('aria-current', 'true');
