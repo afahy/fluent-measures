@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement, type ParseOptions, type ParsedValue } from '../src';
 
-// AFA-265: ticket arithmetic and one balanced entry wrapper; raw and written parts stay truthful.
-// AFA-277: quotation marks and brackets cannot surround an entry, a measurement of a pair or a
-// number. Each row with such a wrapper expects null.
 const cases: [string, ParseOptions, ParsedValue | null][] = [
   ['“5’11””', {}, null],
   ['„5’11””', {}, null],

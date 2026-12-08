@@ -8,7 +8,6 @@ const script = page.slice(
   page.indexOf('function updateOverflow(')
 );
 
-// AFA-229: expected focusability comes from the ticket's keyboard tasks, not current output.
 type Snippet = {
   clientWidth: number;
   scrollWidth: number;
@@ -49,14 +48,11 @@ describe('docs keyboard focus order', () => {
     expect(page).toMatch(/<nav\b[^>]*id="page-navigation"[^>]*tabindex="-1"/);
   });
 
-  // AFA-269: the ticket sets this source order. The links that leave the page come first,
-  // and the theme button comes last.
   it('orders the header controls: version, GitHub, page menu, theme', () => {
     const actions = page.slice(
       page.indexOf('<div class="header-actions">'),
       page.indexOf('</header>')
     );
-    // Leave out the menu panel, so only the controls in the header bar remain.
     const panelStart = actions.indexOf('<div class="page-menu-panel">');
     const panelEnd = actions.lastIndexOf('</details>');
     expect(panelStart).toBeGreaterThan(-1);

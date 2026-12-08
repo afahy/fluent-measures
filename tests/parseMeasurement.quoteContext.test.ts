@@ -1,11 +1,6 @@
-// AFA-250: recovery expectations now follow the approved complete-entry contract in PARSING.md.
-// Earlier ticket rationales below describe their historical extraction contract; original
-// assertions are retained separately under design/afa-250.
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement } from '../src';
 
-// AFA-78's description and comments supply these inputs and expected units. Compound heights
-// are hand calculated: 5 × 12 + 11 = 71 and 5 × 12 + 10 = 70.
 describe('quotation context and spaced unit marks', () => {
   it.each([
     'he said “about 180” lbs',
@@ -32,8 +27,6 @@ describe('quotation context and spaced unit marks', () => {
     expect(parseMeasurement(raw)).toMatchObject({ value, unit });
   });
 
-  // The comments require the spaced pair to be a quotation like the unspaced pair, whose
-  // existing null result is explicitly preserved. Ordinary inch marks still work.
   it.each([`the '' 5'' kg`, `the ''5'' kg bag`, '“72”', 'he is “72” tall'])(
     'keeps %s as a quotation',
     raw => {
@@ -41,7 +34,6 @@ describe('quotation context and spaced unit marks', () => {
     }
   );
 
-  // Quoted number phrases remain quotations, as in AFA-93's ASCII preservation cases.
   it.each(['“twenty five”', '‘twenty five’', 'he said “about ten”', '“six and a half”'])(
     'does not give a unit to %s',
     raw => {
@@ -72,7 +64,6 @@ describe('quotation context and spaced unit marks', () => {
     expect(parseMeasurement(raw)).toMatchObject({ value, unit });
   });
 
-  // Spaces, case, fractions and mixed number words keep their normal numeric meaning.
   it.each(["the '5 1/2' ft board", 'tone’ 5 ft', 'one’s 180 lbs', "12kilo 6 'foot"])(
     'rejects the complete entry %s (AFA-250 policy revision)',
     raw => {
@@ -112,11 +103,9 @@ describe('quotation context and spaced unit marks', () => {
     expect(parseMeasurement('"seventy” kilograms')).toBeNull();
   });
 
-  // Case never changes a unit.
   it.each(['70” KG'])('rejects the complete entry %s (AFA-250 policy revision)', raw => {
     expect(parseMeasurement(raw)).toBeNull();
   });
-  // AFA-250: quoting two readings does not make them one measurement.
   it.each(['"70" kg; "154" lbs', '“about 70” kg; “about 154” lbs'])(
     'rejects duplicate quoted weights in %s',
     raw => {
@@ -124,7 +113,6 @@ describe('quotation context and spaced unit marks', () => {
     }
   );
 
-  // A separate number is not an inches component of a quoted quantity (Codex round 2).
   it.each(['“72” 180 cm', '‘5’ 180 cm', '“seventy two” 180 cm'])(
     'rejects the complete entry %s (AFA-250 policy revision)',
     raw => {
@@ -143,7 +131,6 @@ describe('quotation context and spaced unit marks', () => {
     expect(parseMeasurement('he said ‘it’s five’ and weighs 180 lbs')).toBeNull();
   });
 
-  // "In" is prose after an existing feet mark, as for ASCII apostrophes and primes.
   it.each(['he is 6’ in height', '6’ in shoes', 'six’ in height', '6’ IN shoes'])(
     'rejects the complete entry %s (AFA-250 policy revision)',
     raw => {
@@ -151,15 +138,12 @@ describe('quotation context and spaced unit marks', () => {
     }
   );
 
-  // A genuine quoted quantity still takes the following named inch unit.
   it.each(['‘it’s six’ in', "'it’s six’ in"])(
     'rejects the complete entry %s (AFA-250 policy revision)',
     raw => {
       expect(parseMeasurement(raw)).toBeNull();
     }
   );
-  // A completed quotation cannot hide a later unit mark. The ticket's number-word marks
-  // represent the same six feet or inches as numeric marks.
   it.each(['‘hello’ six’', '“hello” six”'])(
     'rejects the complete entry %s (AFA-250 policy revision)',
     raw => {
@@ -167,8 +151,6 @@ describe('quotation context and spaced unit marks', () => {
     }
   );
 
-  // AFA-277: quotation marks cannot surround a number, so a quoted number before its unit, or
-  // quoted feet before inches, returns null.
   it.each([
     '„180” lbs',
     '”180” lbs',
@@ -206,8 +188,6 @@ describe('quotation context and spaced unit marks', () => {
     expect(parseMeasurement('“72” 60 inches')).toBeNull();
   });
 
-  // Preserve the existing adjacent-digit rule. 72 inches is 182.88 cm, not 180 cm, so the
-  // two explicit heights conflict under PARSING.md's multiple-measurement rule.
   it('preserves the compact adjacent-digit interpretation of a double mark', () => {
     expect(parseMeasurement('“72”180 cm')).toBeNull();
   });

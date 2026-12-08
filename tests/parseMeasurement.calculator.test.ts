@@ -12,8 +12,6 @@ interface Entry {
   basis: string;
 }
 
-// These authored cases assert the calculator contract, not a measured rate of user success.
-// Each basis names a public rule or hand calculation; the corpus remains separate evidence.
 const cases = JSON.parse(
   readFileSync(new URL('./fixtures/calculator/current.json', import.meta.url), 'utf8')
 ) as Entry[];

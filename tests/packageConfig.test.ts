@@ -12,8 +12,6 @@ afterEach(() => {
     rmSync(directory, { recursive: true, force: true });
 });
 
-// The two package layouts: 0.1.1 has string exports and no package.json subpath; the current
-// build has conditional exports. The chosen entries are fixture inputs, not code-derived results.
 describe('package test configuration', () => {
   it.each([
     { label: '0.1.1', entry: './dist/index.mjs', exports: { '.': { import: './dist/index.mjs' } } },

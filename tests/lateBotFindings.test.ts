@@ -13,11 +13,9 @@ import {
   type Finding,
 } from '../.github/scripts/late-bot-findings.mjs';
 
-// Real Codex and CodeRabbit comments and reviews from PRs in this repo (#22, #43, #57, #67, #71).
 const bot = JSON.parse(readFileSync('tests/fixtures/late-bot-findings/comments.json', 'utf8'));
 
 const claude = { login: 'claude[bot]', type: 'Bot' };
-/** A review from Claude. Each test sets its body. */
 const claudeReview = {
   id: 1,
   user: claude,
@@ -27,10 +25,8 @@ const claudeReview = {
   submitted_at: '2026-10-05T20:10:00Z',
 };
 
-// CodeRabbit's collapsed section with a prompt for AI agents, which a record leaves out.
 const PROMPT =
   '<details>\n<summary>🤖 Prompt for AI Agents</summary>\n\nagent instructions\n\n</details>';
-// CodeRabbit's collapsed section with the review's settings, which a record leaves out.
 const SETTINGS =
   '<details>\n<summary>📜 Review details</summary>\n\n**Configuration used**: CodeRabbit UI\n\n</details>';
 
@@ -41,7 +37,6 @@ const merged43 = {
   state: 'closed',
   merged_at: '2026-10-05T20:05:22Z',
 };
-// An issue_comment event describes the PR as an issue.
 const mergedIssue43 = {
   number: 43,
   title: merged43.title,
@@ -68,7 +63,6 @@ describe('lateFinding', () => {
     });
   });
 
-  // AFA-118: Claude posts its findings as review comments from the Claude GitHub App.
   it('reports a Claude review comment that starts a thread, and says closed for a closed PR', () => {
     const finding = lateFinding('pull_request_review_comment', {
       pull_request: { ...merged43, merged_at: null },
@@ -117,7 +111,6 @@ describe('lateFinding', () => {
     expect(finding?.excerpt).toBe('> Outside diff range comments (1)\n> Keep this');
   });
 
-  // AFA-109: CodeRabbit puts its review's settings in a collapsed section after the findings.
   it('quotes only the sections of findings, not the collapsed sections after them', () => {
     const findings =
       '<details>\n<summary>⚠️ Outside diff range comments (1)</summary><blockquote>\n\nKeep this\n\n</blockquote></details>';
@@ -151,7 +144,6 @@ describe('lateFinding', () => {
   });
 
   it('lets no stray backtick hide the end of a section of findings', () => {
-    // The stray backtick would pair with the one in the settings, across blank lines.
     const body =
       '<details>\n<summary>⚠️ Outside diff range comments (1)</summary><blockquote>\n\nThe foot mark ` is read as an apostrophe.\n\n<details>\n<summary>🤖 Prompt for AI Agents</summary>\n\nagent text\n\n</details>\n\n</blockquote></details>\n\n<details>\n<summary>📜 Review details</summary>\n\n- **Run ID**: `26b2`\n\n</details>';
     const finding = lateFinding('pull_request_review', {
@@ -163,8 +155,6 @@ describe('lateFinding', () => {
     );
   });
 
-  // AFA-123: a <details> inside an HTML comment counted toward the depth, so the quote ran on
-  // into the review's settings.
   it('reads no section tags inside HTML comments', () => {
     const body = `<details>\n<summary>⚠️ Outside diff range comments (1)</summary><blockquote>\n\nKeep this\n\n<!-- <details> -->\n\n</blockquote></details>\n\n${SETTINGS}`;
     const finding = lateFinding('pull_request_review', {
@@ -174,7 +164,6 @@ describe('lateFinding', () => {
     expect(finding?.excerpt).toBe('> Outside diff range comments (1)\n>\n> Keep this');
   });
 
-  // AFA-123: a title in plain bold never closed its section, so the quote ran to the end.
   it('ends a section whose title is not collapsed at the next collapsed section', () => {
     const body = `**⚠️ Outside diff range comments (1)**\n\nKeep this\n\n${SETTINGS}`;
     const finding = lateFinding('pull_request_review', {
@@ -185,7 +174,6 @@ describe('lateFinding', () => {
     expect(finding?.excerpt).not.toContain('Configuration used');
   });
 
-  // AFA-123: the sections of files and the prompts after a bold title belong to its section.
   it.each([
     [
       'a section of a file',
@@ -203,8 +191,6 @@ describe('lateFinding', () => {
     expect(finding?.excerpt).not.toContain('Configuration used');
   });
 
-  // AFA-123: a line of three backticks in a suggested diff closes its fence, as on GitHub. The
-  // fence after it isn't closed, so it isn't code, and the next file's section stays.
   it('keeps the sections after a suggestion whose fence closes early', () => {
     const body =
       "<details>\n<summary>⚠️ Outside diff range comments (2)</summary><blockquote>\n\n<details>\n<summary>README.md (1)</summary><blockquote>\n\n`10-12`: **Fix the example.**\n\n```diff\n ```js\n-parse('1 m')\n+parseMeasurement('1 m')\n ```\n```\n\n</blockquote></details>\n<details>\n<summary>src/b.ts (1)</summary><blockquote>\n\n`5`: **Finding B**\n\n</blockquote></details>\n\n</blockquote></details>";
@@ -216,8 +202,6 @@ describe('lateFinding', () => {
     expect(finding?.excerpt).not.toContain('</blockquote>');
   });
 
-  // AFA-123: CodeRabbit's prompt holds a fence. A fence that a finding leaves open paired with
-  // it, so the prompt's <details> read as code, and its </details> ended the file's section.
   it.each([
     ['an unclosed fence', '```js\nx();'],
     [
@@ -237,8 +221,6 @@ describe('lateFinding', () => {
     expect(finding?.excerpt).not.toContain('Configuration used');
   });
 
-  // AFA-145: a closed fence can hold the lines that start or end the bots' sections, as HTML
-  // code. They stay code, and the next file's section stays.
   it.each([
     ['an end line', '</blockquote></details>'],
     [
@@ -256,10 +238,6 @@ describe('lateFinding', () => {
     expect(finding?.excerpt).not.toContain('Configuration used');
   });
 
-  // AFA-145: a fence that a finding leaves open ends at the start of each of the bots' own
-  // subsections, not only a prompt, or it would pair with the subsection's fence, and the
-  // subsection's </details> would end the file's section. It also stops at the next section line,
-  // or a stray fence would pair with the fence in the next file's section.
   it.each([
     [
       'a suggested fix after a diff whose fence closes early',
@@ -292,9 +270,6 @@ describe('lateFinding', () => {
     expect(finding?.excerpt).not.toContain('Configuration used');
   });
 
-  // AFA-145 review: the look-ahead for a closing line reads lines as the fence does. A backtick
-  // line indented four columns is code in the fence, not its closing line, and a line outside the
-  // fence's quote ends it.
   it('reads the closing line of a fence with its indent and its quote', () => {
     const indented = `<details>\n<summary>⚠️ Outside diff range comments (3)</summary><blockquote>\n\n<details>\n<summary>README.md (2)</summary><blockquote>\n\nFinding A1\n\n\`\`\`js\n\n<details>\n<summary>More</summary>\n\n    \`\`\`\n    x\n    \`\`\`\n\n</details>\n\n---\n\nFinding A2\n\n<details>\n<summary>🔧 Suggested fix</summary>\n\n\`\`\`diff\n-c\n+d\n\`\`\`\n\n</details>\n\n</blockquote></details>\n<details>\n<summary>src/b.ts (1)</summary><blockquote>\n\nFinding B\n\n</blockquote></details>\n\n</blockquote></details>\n\n${SETTINGS}`;
     const review = (body: string): Finding | null =>
@@ -311,8 +286,6 @@ describe('lateFinding', () => {
     expect(finding?.excerpt).not.toContain('Configuration used');
   });
 
-  // AFA-145 review: only a file's section belongs to a bold title's section. The bots' other
-  // sections with a count, such as "🔇 Additional comments (3)", end it.
   it("ends a bold title's section at another section with a count", () => {
     const body = `**⚠️ Outside diff range comments (1)**\n\n<details>\n<summary>src/a.ts (1)</summary><blockquote>\n\nKeep this\n\n</blockquote></details>\n\n<details>\n<summary>🔇 Additional comments (3)</summary><blockquote>\n\nLGTM stuff\n\n</blockquote></details>\n\n${SETTINGS}`;
     const finding = lateFinding('pull_request_review', {
@@ -323,8 +296,6 @@ describe('lateFinding', () => {
     expect(finding?.excerpt).not.toContain('LGTM stuff');
   });
 
-  // AFA-145: after a bold title, a file's section in a Markdown quote, or one whose path has a
-  // space, belongs to the title's section.
   it.each([
     [
       'in a Markdown quote',
@@ -347,8 +318,6 @@ describe('lateFinding', () => {
     expect(finding?.excerpt).not.toContain('Configuration used');
   });
 
-  // AFA-123: a prompt's tag in an HTML comment paired with a real </details> and took the
-  // finding between them.
   it("removes HTML comments before a prompt's tag can pair with a real end tag", () => {
     const body =
       '<details>\n<summary>⚠️ Outside diff range comments (1)</summary>\n<details>\n<summary>src/a.ts (1)</summary>\n<!-- <details><summary>Prompt for AI Agents</summary> -->\nKeep this\n</details>\n</details>';
@@ -359,7 +328,6 @@ describe('lateFinding', () => {
     expect(finding?.excerpt).toContain('Keep this');
   });
 
-  // AFA-123: a title that doesn't start its line is text that a finding quotes, not a section.
   it('counts a title that is not collapsed only at the start of its line', () => {
     const body = `**⚠️ Outside diff range comments (1)**\n\nThe title Outside diff range comments (1) here\n\n${SETTINGS}`;
     const finding = lateFinding('pull_request_review', {
@@ -370,8 +338,6 @@ describe('lateFinding', () => {
     expect(finding?.excerpt).toContain('The title Outside diff range comments (1) here');
   });
 
-  // AFA-123: a title in a tag inside its <summary> is still collapsed, so its section keeps the
-  // collapsed sections of files inside it.
   it('reads a title in a tag inside its summary as collapsed', () => {
     const body = `<details>\n<summary><b>⚠️ Outside diff range comments (1)</b></summary><blockquote>\n\n<details>\n<summary>src/a.ts (1)</summary><blockquote>\n\nKeep this\n\n</blockquote></details>\n\n</blockquote></details>\n\n${SETTINGS}`;
     const finding = lateFinding('pull_request_review', {
@@ -383,7 +349,6 @@ describe('lateFinding', () => {
     );
   });
 
-  // AFA-123: the summary counted a title that a finding quotes.
   it('counts only the titles of the sections that it quotes', () => {
     const body =
       '<details>\n<summary>⚠️ Outside diff range comments (2)</summary><blockquote>\n\nThe title Outside diff range comments (2) is counted twice.\n\n</blockquote></details>';
@@ -394,7 +359,6 @@ describe('lateFinding', () => {
     expect(finding?.summary).toBe('a review with 2 outside diff range comments');
   });
 
-  // AFA-123: CodeRabbit can write a section in a Markdown quote, with `> ` before each line.
   it('drops a prompt section inside a Markdown quote', () => {
     const body =
       '> <details>\n> <summary>⚠️ Outside diff range comments (1)</summary>\n> \n> Keep this\n> \n> <details>\n> <summary>🤖 Prompt for AI Agents</summary>\n> \n> agent instructions\n> \n> </details>\n> \n> </details>';
@@ -465,8 +429,6 @@ describe('lateFinding', () => {
         comment: { ...bot.coderabbitThreadReply, user: claude },
       })
     ).toBeNull();
-    // Real review bodies with no section of findings: CodeRabbit's, with Claude's login, and
-    // Codex's.
     for (const review of [{ ...bot.coderabbitReview, user: claude }, bot.codexReview]) {
       expect(lateFinding('pull_request_review', { pull_request: merged43, review })).toBeNull();
     }
@@ -524,7 +486,6 @@ describe('excerpt', () => {
     expect(excerpt(`${'a'.repeat(599)}🧹 tail`)).toBe(`> ${'a'.repeat(599)}🧹…`);
   });
 
-  // A code span ends at a blank line, as in CommonMark, so this backtick masks nothing.
   it('removes a collapsed section after a stray backtick', () => {
     const body =
       'it`s broken\n\n<details><summary>Prompt</summary>agent instructions</details>\n\nsee `x`';
@@ -539,8 +500,6 @@ describe('excerpt', () => {
     expect(excerpt('a\n\nb\n\n\nc\n \n\nd\n\n \ne')).toBe('> a\n>\n> b\n>\n> c\n>\n> d\n>\n> e');
   });
 
-  // AFA-123: the backticks inside the string closed the fence, so the real closing fence paired
-  // with the next fence and hid the prompt between them.
   it('closes a fence only at a line of backticks', () => {
     const body =
       'Fix it.\n\n```js\nconst f = "```";\n```\n\n<details>\n<summary>🤖 Prompt for AI Agents</summary>\n\nagent instructions\n\n</details>\n\n```js\nok();\n```';
@@ -549,7 +508,6 @@ describe('excerpt', () => {
     );
   });
 
-  // AFA-123: reading code by lines removes the prompt in these inputs.
   it.each([
     [
       'with \\r\\n line breaks',
@@ -580,8 +538,6 @@ describe('excerpt', () => {
     expect(excerpt(body)).toBe(expected);
   });
 
-  // AFA-123: a cut inside a code span left the HTML in it live. The span gets its closing
-  // backticks, so the HTML stays code.
   it.each([
     [
       'closes a code span that the cut splits',
@@ -599,7 +555,6 @@ describe('excerpt', () => {
   });
 
   it('removes an HTML comment that is left behind when an inner one is removed', () => {
-    // Removing `<!---->` from `<!<!---->--` leaves `<!--` (CodeQL alert 9).
     expect(excerpt('<!<!---->-- hidden -->Shown')).toBe('> Shown');
   });
 });
@@ -615,7 +570,6 @@ describe('plainText', () => {
     expect(plainText('a\n\nb\n\n\nc\n \n\nd\n\n \ne')).toBe('a\n\nb\n\nc\n\nd\n\ne');
   });
 
-  // AFA-109: a nitpick quoted `Promise<string>` as `Promise`.
   it('keeps code and placeholders that look like tags', () => {
     const code = 'Use `Promise<string>` and `function f<T>(a: Array<T>) {}`, then check `<sha>`.';
     expect(plainText(code)).toBe(code);
@@ -628,7 +582,6 @@ describe('plainText', () => {
     expect(plainText('```html\n<details><summary>x</summary></details>\n```\n<b>bold</b>')).toBe(
       '```html\n<details><summary>x</summary></details>\n```\nbold'
     );
-    // A run of backticks with no closing run of the same length starts no code span.
     expect(plainText('it`s <b>bold</b>')).toBe('it`s bold');
     expect(plainText('`` x ` <i>y</i>')).toBe('`` x ` y');
   });
@@ -637,14 +590,11 @@ describe('plainText', () => {
     expect(plainText('Use \\`<b>x</b>\\` here')).toBe('Use \\`x\\` here');
     const fence = '```html\n<b>a</b>\n\n<i>b</i>\n```';
     expect(plainText(`${fence}\n<b>c</b>`)).toBe(`${fence}\nc`);
-    // A fence can start after up to three spaces.
     const indented = '   ```html\n   <b>a</b>\n\n   <i>b</i>\n   ```';
     expect(plainText(`x\n${indented}\n<b>c</b>`)).toBe(`x\n${indented}\nc`);
-    // Two backslashes are one plain backslash, so the backtick after them opens a span.
     expect(plainText('a \\\\`<b>x</b>` b')).toBe('a \\\\`<b>x</b>` b');
   });
 
-  // AFA-123: the tags in these code blocks were stripped.
   it.each([
     ['an indented code block', 'Example:\n\n    <b>x</b>'],
     [
@@ -659,15 +609,12 @@ describe('plainText', () => {
       'Code:\n\n  ```\n     ```\n<b>x</b>\n  ```',
     ],
     ['an indented block right after a fence', '```\na\n```\n    <b>x</b>'],
-    // AFA-145: a shorter run, or a run of the other mark, doesn't close a fence.
     ['a fence of four backticks with a line of three in it', '````md\n```\n<b>x</b>\n````'],
     ['a tilde fence with a line of backticks in it', '~~~md\n```\n<b>x</b>\n~~~'],
   ])('keeps the tags in %s', (_name, code) => {
     expect(plainText(code)).toBe(code);
   });
 
-  // AFA-123: a bot that doesn't close a fence more likely broke its Markdown than put the rest of
-  // its comment in code, so the fence is text, as on main.
   it('reads an unclosed fence as text', () => {
     expect(plainText('```html\n<b>a</b>\n\n<i>b</i>')).toBe('```html\na\n\nb');
   });
@@ -694,7 +641,6 @@ describe('plainText', () => {
       '```\n<b>a</b>\n```\t\n<i>b</i>',
       '```\n<b>a</b>\n```\t\nb',
     ],
-    // AFA-145: a line without the fence's quote marks ends the quote and the fence.
     [
       'a line without the quote marks of a quoted fence',
       '> ```\n> <b>a</b>\n```\n<i>b</i>',
@@ -718,8 +664,6 @@ describe('plainText', () => {
   });
 
   it('removes tags and comments that are left behind when inner ones are removed', () => {
-    // CodeQL alerts 8 and 10: removing `<b>` from `<<b>i>` leaves `<i>`, and removing `<b>`
-    // from `<!<b>-- -->` leaves an HTML comment.
     expect(plainText('<<b>i>Shown')).toBe('Shown');
     expect(plainText('<!<b>-- hidden -->Shown')).toBe('Shown');
     expect(plainText('<!<!---->-- hidden -->Shown')).toBe('Shown');
@@ -792,7 +736,6 @@ describe('records', () => {
       'POST https://api.test/repos/o/r/issues',
       'GET https://api.test/repos/o/r/issues?labels=late-bot-finding&state=open&per_page=100',
     ]);
-    // The headers GitHub's REST API asks for.
     expect(created.calls[0].init.headers).toEqual({
       Accept: 'application/vnd.github+json',
       Authorization: 'Bearer t',
@@ -851,7 +794,6 @@ describe('records', () => {
       'POST https://api.test/repos/o/r/issues/7/comments',
       'PATCH https://api.test/repos/o/r/issues/8',
     ]);
-    // GitHub needs the older issue's ID, not its number, to close ours as its duplicate.
     expect(JSON.parse(calls[5].init.body ?? '')).toEqual({
       state: 'closed',
       state_reason: 'duplicate',
@@ -927,7 +869,6 @@ describe('records', () => {
       Authorization: 'k',
       'Content-Type': 'application/json',
     });
-    // Only open records count.
     expect(JSON.parse(created.calls[0].init.body ?? '').query).toContain(
       'state: { type: { nin: ["completed", "canceled"] } }'
     );
@@ -1008,7 +949,6 @@ describe('records', () => {
   });
 });
 
-// AFA-118: the workflow and the script file a record for the same bots, Codex and Claude.
 describe('late-bot-findings workflow', () => {
   it('runs only for the bots whose findings the script files', () => {
     const workflow = readFileSync('.github/workflows/late-bot-findings.yml', 'utf8');

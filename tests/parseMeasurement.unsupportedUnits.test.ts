@@ -1,6 +1,3 @@
-// AFA-250: recovery expectations now follow the approved complete-entry contract in PARSING.md.
-// Earlier ticket rationales below describe their historical extraction contract; original
-// assertions are retained separately under design/afa-250.
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement } from '../src';
 
@@ -26,11 +23,9 @@ describe('unsupported weight units', () => {
     '12st; 4lb',
     '12 st 4;lb',
     'baby: 7 lb 8 oz',
-    // Decimal stones, which can't be ordinals
     '10.1st 4lb',
     '1.1st 4lb',
     '111st 4lb',
-    // Units written before their number
     'stone 12, 4 lb',
     'oz 8, 7 lb',
     'kg 3, 400 g',
@@ -97,8 +92,6 @@ describe('unsupported weight units', () => {
     expect(parseMeasurement('180 cm, 7 lb 8 oz')).toBeNull();
   });
 
-  // AFA-103: after a feet part, a number with a stone, ounce or gram unit isn't inches. It is an
-  // unrelated amount, as PARSING.md says for "I drink 8 oz of water, weight 180 lbs".
   it.each([
     '5 ft 8 oz',
     "5' 8 oz",
@@ -118,21 +111,15 @@ describe('unsupported weight units', () => {
     expect(parseMeasurement(raw)).toMatchObject({ value, unit });
   });
 
-  // An amount with an unsupported unit acts as a supported weight does after feet. So
-  // `5 ft 8 lbs 3 in` gives 5 × 12 + 3 = 63 in, and `5 ft 8 kg 11 in` gives 71 in.
   it.each(['5 ft 8 oz 3 in', '5 ft 8 g 11 in'])('rejects the complete entry %s (AFA-250)', raw => {
     expect(parseMeasurement(raw)).toBeNull();
   });
 
-  // The only height left is a zero, which doesn't count. And 5 ft and 68 in are two heights that
-  // disagree, as in `5 ft 8 lbs; 68 in`.
   it.each(['0 ft 8 oz', '5 ft 8 oz; 68 in', '5 ft 8 grams, 68 in'])('returns null for %s', raw => {
     expect(parseMeasurement(raw)).toBeNull();
   });
 });
 
-// AFA-165: PARSING.md gives null for a weight that has a part in grams or ounces, as in
-// `kg 3, 400 g`. A half in the first part doesn't change that.
 describe('a weight with a half before a part in an unsupported unit', () => {
   it.each(['kg 3 and a half, 400 g', 'lb 7 and a half, 8 oz'])('returns null for %s', raw => {
     expect(parseMeasurement(raw)).toBeNull();

@@ -52,8 +52,6 @@ function run(events: readonly ReviewEvent[]): ReviewModel {
   return model;
 }
 
-// Every command is executable: the prefix creates the referenced reviews, summaries and
-// threads. Slots let commands edit/delete answers. No fc.pre/check can discard a transition.
 const setup: ReviewEvent[] = [
   review(),
   review('claude'),
@@ -112,7 +110,7 @@ describe('review obligation sequences (AFA-199)', () => {
     model.step(say(1));
     check(model);
     expect(botChangeRequests(model.snapshot()).map(r => r.id)).toEqual([1]);
-    model.step({ kind: 'edit', slot: 0, to: 'review', target: 0 }); // #12 is no longer answered.
+    model.step({ kind: 'edit', slot: 0, to: 'review', target: 0 });
     check(model);
     expect(botChangeRequests(model.snapshot()).map(r => r.id)).toEqual([12]);
     model.step({ kind: 'delete', slot: 0 });
@@ -183,7 +181,6 @@ describe('review obligation sequences (AFA-199)', () => {
 
   it('keeps late review findings and Claude summaries until they are answered', () => {
     const model = run([review(), { kind: 'summary' }, { kind: 'push' }, review('codex', true)]);
-    // The old-head request submitted after the push still needs an answer.
     expect(model.expected()).toMatchObject({ reviews: [12], summaries: [1], state: 'needs-agent' });
     model.step(say(1));
     check(model);
@@ -208,8 +205,6 @@ describe('review obligation sequences (AFA-199)', () => {
       }),
       RUNS
     );
-    // These count executed transitions, including real edits/deletions, not generated commands
-    // whose preconditions might skip them. The fixed seed must continue to exercise all of them.
     expect(transitions).toBeGreaterThanOrEqual(RUNS.numRuns);
     expect([...executed].sort()).toEqual([
       'age',

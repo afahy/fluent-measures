@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement, type ParseOptions, type Unit } from '../src';
 
-// The size of each unit in centimeters or kilograms, from 1 in = 2.54 cm and 1 lb = 0.45359237 kg.
 const SIZES: Array<Partial<Record<Unit, number>>> = [
   { ft: 30.48, in: 2.54, cm: 1, m: 100 },
   { lb: 0.45359237, kg: 1 },
@@ -12,11 +11,10 @@ const PAIRS = SIZES.flatMap(sizes =>
   )
 );
 
-// Inputs and results from AFA-6.
 describe('unit conversions', () => {
   it.each([
-    ['6 ft', { normalizedUnit: 'm' }, 1.8288, 'm'], // 72 × 0.0254
-    ['5\' 11"', { normalizedUnit: 'm' }, 1.8034, 'm'], // 71 × 0.0254
+    ['6 ft', { normalizedUnit: 'm' }, 1.8288, 'm'],
+    ['5\' 11"', { normalizedUnit: 'm' }, 1.8034, 'm'],
     ['1.8 m', { normalizedUnit: 'in' }, 180 / 2.54, 'in'],
     ['1 m 80 cm', {}, 180, 'cm'],
   ] as const)('reads %s with %o as %s %s', (raw, options, value, unit) => {
@@ -31,7 +29,6 @@ describe('unit conversions', () => {
     expect(result?.value).toBeCloseTo(factor, 10);
   });
 
-  // A measurement with several parts keeps the unit system of its parts.
   it.each([
     ['2 meters 5 centimeters', 205, 'cm'],
     ['5 ft 11 in', 71, 'in'],
@@ -40,7 +37,6 @@ describe('unit conversions', () => {
     expect(parseMeasurement(raw)).toMatchObject({ value, unit, type: 'height' });
   });
 
-  // normalizedUnit selects the type, so an input without that type has no measurement.
   it.each([
     ['6 ft', 'kg'],
     ['180 lbs', 'cm'],
@@ -51,15 +47,14 @@ describe('unit conversions', () => {
 
   it.each([
     ['6 ft, 80 kg', 'kg', 80, 'weight'],
-    ['6 ft, 180 lbs', 'kg', 81.6466266, 'weight'], // 180 × 0.45359237
-    ['80 kg, 6 ft', 'cm', 182.88, 'height'], // 72 × 2.54
+    ['6 ft, 180 lbs', 'kg', 81.6466266, 'weight'],
+    ['80 kg, 6 ft', 'cm', 182.88, 'height'],
   ] as const)('reads %s with normalizedUnit %s as %s', (raw, normalizedUnit, value, type) => {
     const result = parseMeasurement(raw, { normalizedUnit });
     expect(result).toMatchObject({ unit: normalizedUnit, type });
     expect(result?.value).toBeCloseTo(value, 10);
   });
 
-  // AFA-251 / AFA-178: contradictory options throw before reading any string input.
   it.each([
     ['6 ft', { type: 'height', normalizedUnit: 'kg' }, 'normalizedUnit kg is not a height unit'],
     ['hello', { type: 'height', normalizedUnit: 'kg' }, 'normalizedUnit kg is not a height unit'],
@@ -68,7 +63,6 @@ describe('unit conversions', () => {
     expect(() => parseMeasurement(raw, options)).toThrow(message);
   });
 
-  // AFA-251: retired options reject with a migration error, even without a type.
   it.each([
     ['hello', { allowUnqualified: true }],
     ['72', { allowUnqualified: true, normalizedUnit: 'cm' }],
@@ -80,7 +74,6 @@ describe('unit conversions', () => {
     expect(() => parseMeasurement(raw, options as unknown as ParseOptions)).toThrow(/defaultUnit/);
   });
 
-  // AFA-251 / AFA-178: validate options before all string content.
   it('reports contradicting options when the complete-entry stream retains a comma', () => {
     expect(() => parseMeasurement(',', { type: 'height', normalizedUnit: 'kg' })).toThrow(
       'normalizedUnit kg is not a height unit'
@@ -97,7 +90,6 @@ describe('unit conversions', () => {
     );
   });
 
-  // JavaScript callers can pass values that TypeScript rejects.
   it('rejects an unselected pair when type is empty', () => {
     const options = { type: '', normalizedUnit: 'kg' } as unknown as ParseOptions;
     expect(parseMeasurement('6 ft', options)).toBeNull();

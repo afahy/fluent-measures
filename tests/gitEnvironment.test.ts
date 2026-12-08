@@ -11,8 +11,6 @@ vi.mock('node:child_process', { spy: true });
 const directories: string[] = [];
 const vitest = fileURLToPath(new URL('../node_modules/vitest/vitest.mjs', import.meta.url));
 
-// Every other test file that starts a child process. Any of them can run git, so the nested run
-// below includes them all, and a new file is checked without a change here.
 const childProcessTests = readdirSync('tests')
   .filter(
     file =>
@@ -22,8 +20,6 @@ const childProcessTests = readdirSync('tests')
   )
   .map(file => `tests/${file}`);
 
-// Both config scopes point at a real rejecting hook. Their marker settings also prove that
-// ordinary config reads, not just commits, are isolated from the developer's configuration.
 function developerGitEnvironment(): Record<string, string> {
   const directory = mkdtempSync(resolve(tmpdir(), 'fluent-measures-git-config-'));
   directories.push(directory);
@@ -45,7 +41,6 @@ function developerGitEnvironment(): Record<string, string> {
   };
 }
 
-// Verify the real nested suite, or exercise its failure path with an injected spawn result.
 function verifyGitIsolation(): void {
   const sentinel = mkdtempSync(resolve(tmpdir(), 'fluent-measures-sentinel-'));
   directories.push(sentinel);
@@ -54,7 +49,6 @@ function verifyGitIsolation(): void {
   const before = readFileSync(config, 'utf8');
 
   const started = performance.now();
-  // Use this worker's Node binary, rather than whichever Node a package-manager shim finds.
   const result = spawnSync(process.execPath, [vitest, 'run', ...childProcessTests], {
     encoding: 'utf8',
     env: {
@@ -65,8 +59,6 @@ function verifyGitIsolation(): void {
     timeout: 180_000,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  // A null status alone hid the cause of the 90-second failure on main (AFA-204). Print a
-  // compact summary on success too, so hosted timings and the runtime remain observable.
   const diagnostic = JSON.stringify({
     node: process.version,
     execPath: process.execPath,
@@ -172,18 +164,11 @@ describe('withoutGitRepository', () => {
     );
   });
 
-  // A linked worktree's pre-push hook runs the tests with GIT_DIR set. The tests that start git
-  // must pass and must not change the repository that GIT_DIR names.
-  // Hosted Node 24 needed 84s and Node 22 hit the 90s child bound with a suite still running.
-  // Allow a bounded completion measurement; the parent test leaves 60s for teardown.
   it('keeps the tests that run git off the repository in GIT_DIR', { timeout: 240_000 }, () => {
     verifyGitIsolation();
     expect(vi.mocked(spawnSync).mock.lastCall?.[0]).toBe(process.execPath);
   });
 
-  // Reproduce main's null-status/90,074ms failure shape without another nested suite or a
-  // 90-second wait. The final case is the observed hosted diagnostic; the other signals are
-  // injected failure cases, not claims about the original run.
   it.each([
     { status: null, signal: 'SIGTERM', code: 'ETIMEDOUT', elapsedMs: 90_074 },
     { status: null, signal: 'SIGKILL', code: null, elapsedMs: 90_074 },

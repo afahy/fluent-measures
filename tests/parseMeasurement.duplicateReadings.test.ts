@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement, type ParseOptions } from '../src';
 
-// AFA-250 approval: two independent readings of one dimension reject, regardless of
-// agreement. These expectations come from the approved policy, not the old parser's result.
 describe('duplicate reading policy', () => {
   it.each([
     ['70 kg (154 lbs)', {}],
@@ -21,8 +19,6 @@ describe('duplicate reading policy', () => {
     expect(parseMeasurement(raw, options)).toBeNull();
   });
 
-  // The fixed result corpus exposed these additional old successes. Independently, each
-  // violates AFA-250: duplicate heights, an ineligible compound, or a standalone zero part.
   it.each([
     '¼kg-72," 72.5,"',
     '1,8feet – 0inches',
@@ -79,12 +75,10 @@ describe('duplicate reading policy', () => {
       ],
     ],
   ] as const)('preserves the complete measurement %s', (raw, value, unit, type, matches) => {
-    // Identity; 5 × 12 + 11; 100 + 80; 0 × 12 + 11; 5 × 12 + 0.
     expect(parseMeasurement(raw)).toEqual({ value, unit, type, matches, raw });
   });
 
   it('converts one compound without comparing another reading', () => {
-    // (5 × 12 + 11) × 2.54 = 180.34 cm.
     expect(parseMeasurement('5 ft 11 in', { normalizedUnit: 'cm' })).toEqual({
       value: 180.34,
       unit: 'cm',

@@ -13,8 +13,6 @@ import { dirname, join, matchesGlob, normalize } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { git, withoutGitRepository } from './gitEnvironment';
 
-// On a pull request, CI's changes job skips the mutation and docs jobs when their inputs didn't
-// change. GitHub runs it only in CI, so these tests read the workflow and run its scripts.
 const ci = readFileSync('.github/workflows/ci.yml', 'utf8');
 const jobBlock = (name: string): string => {
   const start = ci.indexOf(`\n  ${name}:\n`);
@@ -42,10 +40,6 @@ const temporary = (): string => {
   return directory;
 };
 
-/**
- * The files of the checkout at `root`, without dependencies, build output and reports. Paths are
- * relative to `root`.
- */
 function repositoryFiles(directory = '.', root = '.'): string[] {
   const ignored = new Set([
     'node_modules',
@@ -58,7 +52,6 @@ function repositoryFiles(directory = '.', root = '.'): string[] {
     '.docs-preview',
   ]);
   return readdirSync(join(root, directory), { withFileTypes: true }).flatMap(entry => {
-    // .git is a directory in a standalone clone and a file in a linked worktree.
     if (entry.name === '.git') return [];
     const path = directory === '.' ? entry.name : join(directory, entry.name);
     if (entry.isDirectory()) return ignored.has(entry.name) ? [] : repositoryFiles(path, root);
@@ -66,10 +59,6 @@ function repositoryFiles(directory = '.', root = '.'): string[] {
   });
 }
 
-/**
- * The files of the checkout at `root` that git pathspecs select, from an empty copy of each
- * file.
- */
 function selected(pathspecs: string[], root = '.'): Set<string> {
   const directory = temporary();
   for (const file of repositoryFiles('.', root)) {
@@ -92,8 +81,6 @@ const matching = (files: string[], patterns: string[]): string[] =>
       !patterns.some(pattern => pattern.startsWith('!') && matchesGlob(file, pattern.slice(1)))
   );
 
-// In a standalone clone .git is a directory. In a linked worktree, as `git worktree add` makes it,
-// .git is a file that names the repository. Neither is a file of the checkout.
 describe('the copy of a checkout that selects job inputs', () => {
   const standalone = (): string => {
     const clone = temporary();
@@ -137,15 +124,12 @@ describe('the inputs of the mutation and docs jobs', () => {
     expect(jobBlock('docs')).toMatch(
       /^\n {2}docs:\n {4}needs: changes\n {4}if: needs\.changes\.outputs\.docs == 'true'\n/
     );
-    // The other mutation jobs follow mutation-inventory, so they skip with it.
     expect(jobBlock('mutation')).toContain('\n    needs: mutation-inventory\n');
     expect(jobBlock('mutation-report')).toContain(
       "if: ${{ !cancelled() && needs.mutation-inventory.result == 'success' }}"
     );
   });
 
-  // Each file that mutation-inventory hashes can change mutation results, and so can a test
-  // file, which Stryker compares itself, and the source and build configuration.
   it('includes every file that can change mutation results', () => {
     const inventory = jobBlock('mutation-inventory');
     const hashed = (/hashFiles\(([^)]*)\)/.exec(inventory)?.[1] ?? '')
@@ -192,8 +176,6 @@ describe('the inputs of the mutation and docs jobs', () => {
     expect(covered.has('tests/fixtures/pr-status/pr-43.json')).toBe(false);
   });
 
-  // The docs job runs pnpm scripts. Each script that they import, the files that docs-build.mjs
-  // publishes and the packages can change its result.
   it('includes every file that the docs job reads', () => {
     const docs = jobBlock('docs');
     const manifest = JSON.parse(readFileSync('package.json', 'utf8')) as {
@@ -228,7 +210,6 @@ describe('the inputs of the mutation and docs jobs', () => {
   });
 });
 
-/** Runs the changes step on a pull request's merge commit, as CI checks it out. */
 function changes(
   edit: (repository: string) => void,
   event = 'pull_request'
@@ -262,7 +243,6 @@ function changes(
   git(repository, 'add', '--all');
   git(repository, 'commit', '--quiet', '--allow-empty', '-m', 'pr');
   git(repository, 'switch', '--quiet', 'main');
-  // main moves on after the branch starts. The merge commit's diff from main leaves this out.
   write('src/main.ts', 'main\n');
   git(repository, 'add', '--all');
   git(repository, 'commit', '--quiet', '-m', 'main');
@@ -325,9 +305,6 @@ describe('the changes job', () => {
     }
   );
 
-  // A push to main runs neither job, also when it changes their inputs. nightly.yml calls ci.yml
-  // on a schedule or by hand, and then the event name is the caller's. It runs both jobs, also
-  // when no input changed and with no checkout.
   it('skips both jobs on a push, also when their inputs changed', () => {
     expect(changes(edit('src/parse.ts'), 'push')).toEqual({ mutation: 'false', docs: 'false' });
     expect(changes(edit('README.md'), 'push')).toEqual({ mutation: 'false', docs: 'false' });
@@ -355,7 +332,6 @@ describe('the changes job', () => {
 
 type Result = 'success' | 'failure' | 'cancelled' | 'skipped';
 
-/** Runs ci-ok's check with the given job results, and returns its exit status and output. */
 function ciOk(
   ran: { mutation?: string; docs?: string },
   results: Partial<Record<string, Result>>

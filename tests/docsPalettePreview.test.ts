@@ -36,9 +36,6 @@ function rootTokens(source: string): Record<string, string> {
   );
 }
 
-// Expectations come from the Braun Caliper production design, the preserved Atlas family
-// tokens at ad4c503 (AFA-246), and the former Original teal design. Braun Caliper is canonical
-// in production CSS.
 describe('Braun Caliper production and preview boundary', () => {
   it('keeps every deployed source byte unchanged when generating and regenerating a preview', () => {
     const production = files(join(repository, 'docs'));
@@ -167,7 +164,6 @@ describe('Braun Caliper production and preview boundary', () => {
       const meta = { content: '' };
       const query = { matches: systemDark, addEventListener: vi.fn() };
       const window: { fluentMeasuresTheme?: () => void } = {};
-      // Extract the known bootstrap from our tracked fixture, not arbitrary HTML.
       const scriptStart = page.indexOf('<script>');
       const scriptEnd = page.indexOf('</script>', scriptStart);
       expect(scriptStart).toBeGreaterThan(-1);
@@ -191,7 +187,6 @@ describe('Braun Caliper production and preview boundary', () => {
       expect(darkSheet.media).toBe(media);
       expect(meta.content).toBe(color);
       expect(query.addEventListener).toHaveBeenCalledWith('change', expect.any(Function));
-      // Returning to System follows a live OS change, independent of the earlier saved preference.
       dataset.themePref = 'system';
       query.matches = !systemDark;
       window.fluentMeasuresTheme?.();
@@ -319,9 +314,7 @@ function preview(
       constructor(callback: Callback) {
         observer = callback;
       }
-      observe(): void {
-        /* Tests trigger the browser's notification. */
-      }
+      observe(): void {}
     },
     history: {
       replaceState: (_state: unknown, _title: string, url: URL) => {

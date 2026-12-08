@@ -16,7 +16,6 @@ function createRepository(branch: string): string {
   git(repository, 'init', '--initial-branch', 'main');
   git(repository, 'config', 'user.email', 'test@example.com');
   git(repository, 'config', 'user.name', 'Test');
-  // Don't sign fixture commits with the developer's key, which may prompt for a passphrase.
   git(repository, 'config', 'commit.gpgsign', 'false');
   writeFileSync(resolve(repository, 'example.txt'), 'initial content\n');
   git(repository, 'add', 'example.txt');

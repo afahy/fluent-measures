@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readNumberTokens, wordsToNumber } from '../src/wordsToNumber';
 
-// Private numeric-token coordinates include conjunctions. A null complete value is never
-// replaced by the numeric prefix, even when the grammar uses its boundary for one compound.
 describe('shared complete number reading', () => {
   it.each([
     [['five', 'and', 'eleven'], 2],

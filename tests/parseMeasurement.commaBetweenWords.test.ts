@@ -1,11 +1,7 @@
-// AFA-250: recovery expectations now follow the approved complete-entry contract in PARSING.md.
-// Earlier ticket rationales below describe their historical extraction contract; original
-// assertions are retained separately under design/afa-250.
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement } from '../src';
 
 describe('commas between number words', () => {
-  // AFA-75's three failure inputs and expected values, not the old joined phrases.
   it.each(['my son is two, thirty pounds', 'twenty, one hundred pounds', 'age one, twenty pounds'])(
     'rejects the complete entry %s (AFA-250)',
     raw => {
@@ -20,7 +16,6 @@ describe('commas between number words', () => {
     expect(results).toEqual([null, null, null]);
   });
 
-  // The ticket's independent quote-review finding: opening quotes don't erase a comma.
   it.each([
     'phase twenty, “5” cm',
     'phase twenty, ‘5’ cm',
@@ -32,7 +27,6 @@ describe('commas between number words', () => {
     expect(parseMeasurement(raw)).toBeNull();
   });
 
-  // The ticket's boundary rule also applies without spaces, around multipliers, and in heights.
   it.each([
     'two,thirty pounds',
     'two , thirty pounds',
@@ -54,7 +48,6 @@ describe('commas between number words', () => {
 
   it('rejects comma fragments with fuzzy units and normalization', () => {
     expect(parseMeasurement('two, thirty poundz', { fuzzy: true })).toBeNull();
-    // 30 lb × 0.45359237 kg/lb = 13.6077711 kg.
     const converted = parseMeasurement('two, thirty pounds', { normalizedUnit: 'kg' });
     expect(converted).toBeNull();
     expect(converted).toBeNull();
@@ -87,12 +80,10 @@ describe('commas between number words', () => {
   });
 
   it('rejects separate measurements regardless of agreement', () => {
-    // AFA-250 supersedes the historical first-result policy, preserving both literal inputs.
     expect(parseMeasurement('two, thirty pounds; thirty pounds')).toBeNull();
     expect(parseMeasurement('two, thirty pounds; forty pounds')).toBeNull();
   });
 
-  // Preservation cases come from the ticket, public examples and ordinary number arithmetic.
   it.each(['1,000, kg', 'age=28, in=72', 'twenty,5 kg', 'twenty; five kg'])(
     'rejects the complete entry %s (AFA-250)',
     raw => {
@@ -110,7 +101,6 @@ describe('commas between number words', () => {
   });
 });
 
-// AFA-250: retain every original explicit selector/inference path when recovery becomes null.
 it.each([
   ['my son is two, thirty pounds', { type: 'weight' }],
   ['twenty, one hundred pounds', { type: 'weight' }],
