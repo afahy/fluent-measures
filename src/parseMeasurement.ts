@@ -101,6 +101,15 @@ function unitOption(value: unknown, name: 'defaultUnit' | 'normalizedUnit'): Uni
   return value as Unit;
 }
 
+/**
+ * Reads one height or weight from a string.
+ *
+ * @returns The measurement, or `null` when the text has no valid measurement.
+ * @throws When an option is invalid.
+ * @example
+ * parseMeasurement(`5' 11"`); // { value: 71, unit: 'in', type: 'height', ... }
+ * parseMeasurement('180 lbs', { normalizedUnit: 'kg' }); // { value: 81.6466266, unit: 'kg', ... }
+ */
 export function parseMeasurement(input: string, options: ParseOptions = {}): ParsedValue | null {
   if (typeof input !== 'string') return null;
   if (!options || typeof options !== 'object' || Array.isArray(options)) {

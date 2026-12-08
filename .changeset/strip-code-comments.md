@@ -2,4 +2,4 @@
 '@afahy/fluent-measures': patch
 ---
 
-Remove code comments from the source. The `ParseOptions` declarations no longer carry JSDoc, so editors show no hover text for its properties; README.md and PARSING.md document them. Results are unchanged.
+Shorten the JSDoc on `parseMeasurement` and the exported types, and document each `ParseOptions` and `ParsedValue` property, so editors show brief hover docs. Results are unchanged.
