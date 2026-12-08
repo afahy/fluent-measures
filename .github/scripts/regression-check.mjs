@@ -12,7 +12,7 @@
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { decodeNames } from './changed-lines.mjs';
@@ -162,32 +162,38 @@ const unloadable = new Set(typeErrors.filter(e => IMPORT_ERRORS.has(e.code)).map
 // The default reporter replaces Vitest's GitHub Actions reporter, which would annotate the PR
 // with the failures this check expects.
 const loadablePaths = testPaths.filter(path => !unloadable.has(path));
-const report = join(mkdtempSync(join(tmpdir(), 'regression-check-')), 'vitest.json');
-if (loadablePaths.length > 0) {
-  const vitest = run(
-    'node_modules/vitest/vitest.mjs',
-    [
-      'related',
-      '--run',
-      '--passWithNoTests',
-      '--reporter=default',
-      '--reporter=json',
-      `--outputFile.json=${report}`,
-      ...[...unloadable].map(path => `--exclude=${path}`),
-      ...loadablePaths,
-    ],
-    { stdio: 'inherit' }
-  );
-  if (![0, 1].includes(vitest.status) || !existsSync(report)) {
-    throw new Error(`Vitest exited with status ${vitest.status} and no test report.`);
+const reportDir = mkdtempSync(join(tmpdir(), 'regression-check-'));
+const report = join(reportDir, 'vitest.json');
+let results = [];
+try {
+  if (loadablePaths.length > 0) {
+    const vitest = run(
+      'node_modules/vitest/vitest.mjs',
+      [
+        'related',
+        '--run',
+        '--passWithNoTests',
+        '--reporter=default',
+        '--reporter=json',
+        `--outputFile.json=${report}`,
+        ...[...unloadable].map(path => `--exclude=${path}`),
+        ...loadablePaths,
+      ],
+      { stdio: 'inherit' }
+    );
+    if (![0, 1].includes(vitest.status) || !existsSync(report)) {
+      throw new Error(`Vitest exited with status ${vitest.status} and no test report.`);
+    }
   }
+  results = existsSync(report) ? JSON.parse(readFileSync(report, 'utf8')).testResults : [];
+} finally {
+  rmSync(reportDir, { recursive: true, force: true });
 }
 
 const ran = new Set();
 const caught = [];
 // The first type error in each test file that isn't a type assertion.
 const ignoredTypeErrors = new Map();
-const results = existsSync(report) ? JSON.parse(readFileSync(report, 'utf8')).testResults : [];
 for (const file of results) {
   const path = relative(process.cwd(), file.name);
   if (file.status === 'failed' && file.assertionResults.length === 0) {

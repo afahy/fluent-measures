@@ -4,7 +4,7 @@
 // With --update, it writes the report from the build.
 
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -55,10 +55,15 @@ async function main() {
   for (const [index, report] of reports.entries()) {
     if (report === committed) continue;
     changed = true;
-    const built = join(mkdtempSync(join(tmpdir(), 'api-report-')), REPORT);
-    writeFileSync(built, report);
-    console.log(`The types in ${BUILDS[index]} don't match ${REPORT}:`);
-    spawnSync('git', ['diff', '--no-index', '--no-color', REPORT, built], { stdio: 'inherit' });
+    const scratch = mkdtempSync(join(tmpdir(), 'api-report-'));
+    const built = join(scratch, REPORT);
+    try {
+      writeFileSync(built, report);
+      console.log(`The types in ${BUILDS[index]} don't match ${REPORT}:`);
+      spawnSync('git', ['diff', '--no-index', '--no-color', REPORT, built], { stdio: 'inherit' });
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
   }
   if (!changed) {
     console.log(`The exported types match ${REPORT}.`);
