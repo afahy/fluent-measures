@@ -1,14 +1,3 @@
-// Sets a `pr-status` commit status on a pull request's head commit with what pr-state.mjs
-// decides, so the maintainer and agents can see on the PR what it waits on (AFA-100). Used by
-// .github/workflows/pr-status.yml, which runs on PR, review and comment events, when the CI
-// workflows start or end, and every 30 minutes. A commit status doesn't start it (AFA-143), so a
-// CI that reports with commit statuses shows its end at the next 30-minute run.
-//
-// The status is `success` when the PR is ready, `failure` when it needs the agent, and
-// `pending` while it waits on CI or a mergeability check. When the PR waits only for the
-// maintainer, it's `success` too, with a description that starts "waiting-human:" (AFA-125).
-// This status is informational. The script writes it only when it changes.
-
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { classify, collect, createClient, OWN_STATUS } from './pr-state.mjs';
@@ -21,25 +10,11 @@ export const COMMIT_STATES = {
   'waiting-human': 'success',
 };
 
-/** GitHub keeps a commit status's description to 140 characters. */
 const MAX_DESCRIPTION = 140;
 
-/**
- * GitHub answers 422 ("Description doesn't accept 4-byte Unicode") for a character outside the
- * Basic Multilingual Plane, such as the 👀 in Codex's detail (AFA-108). This matches each one
- * with the joiners and the one space before it, brackets that hold only such characters, and
- * lone surrogates.
- */
 const FOUR_BYTE =
   /\s*\((?:(?:\u200D|\uFE0F|\s)*[\u{10000}-\u{10FFFF}])+(?:\u200D|\uFE0F|\s)*\)|[ \t]?\u200D?[\u{10000}-\u{10FFFF}](?:\u200D|\uFE0F)*|[\uD800-\uDFFF]/gu;
 
-/**
- * The status's one-line description: the state and the first reason or wait, without links,
- * and how many more there are. `pnpm pr:status` gives the whole list.
- *
- * @param {import('./pr-state.d.mts').PrStatus} status
- * @returns {string}
- */
 export function describeStatus(status) {
   const items = status.state === 'waiting' ? status.waits : status.reasons;
   const first = items[0]
@@ -51,19 +26,9 @@ export function describeStatus(status) {
     status.state === 'ready'
       ? 'ready: Maintainer review and merge'
       : `${status.state}${first ? `: ${first}` : ''}${more}`;
-  // Each character that is left is one UTF-16 unit, so the cut can't split one.
   return text.length > MAX_DESCRIPTION ? `${text.slice(0, MAX_DESCRIPTION - 1)}…` : text;
 }
 
-/**
- * The open PRs that an event can change.
- *
- * @param {import('./pr-state.d.mts').Client} api
- * @param {string} repo
- * @param {string} name The event name, as in GITHUB_EVENT_NAME.
- * @param {any} event The event payload.
- * @returns {Promise<number[]>}
- */
 export async function prsForEvent(api, repo, name, event) {
   switch (name) {
     case 'pull_request':
@@ -73,8 +38,6 @@ export async function prsForEvent(api, repo, name, event) {
     case 'issue_comment':
       return event.issue.pull_request ? [event.issue.number] : [];
     case 'workflow_run': {
-      // A run for a fork's PR lists no PRs, and GitHub doesn't find them by the fork's commit
-      // either, so look them up by the fork's owner and branch.
       const run = event.workflow_run;
       const listed = run.pull_requests.map((/** @type {any} */ p) => p.number);
       if (listed.length > 0) return listed;
@@ -84,7 +47,6 @@ export async function prsForEvent(api, repo, name, event) {
       );
       return pulls.map(p => p.number);
     }
-    // A missing CI run sends no event when the startup window ends.
     case 'schedule':
     case 'workflow_dispatch': {
       const pulls = /** @type {{ number: number }[]} */ (
@@ -97,25 +59,13 @@ export async function prsForEvent(api, repo, name, event) {
   }
 }
 
-/**
- * Works out a PR's state and sets its `pr-status` commit status if that changed.
- *
- * @param {import('./pr-state.d.mts').Client} api
- * @param {(path: string, body: unknown) => Promise<unknown>} post
- * @param {string} repo
- * @param {number} number
- * @param {number} [now]
- * @returns {Promise<{ state: string, description: string } | null>} The status it set, or null.
- */
 export async function setStatus(api, post, repo, number, now = Date.now()) {
   const snapshot = await collect(api, repo, number);
   const status = classify(snapshot, now);
-  // A draft can wait for the maintainer while its CI still runs. It stays pending until then.
   const state =
     status.state === 'waiting-human' && status.waits.length > 0
       ? 'pending'
       : COMMIT_STATES[status.state];
-  // A merged or closed PR keeps its last status.
   if (!state) return null;
   const description = describeStatus(status);
   const current = snapshot.statuses
@@ -153,7 +103,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     if (!response.ok) throw new Error(`POST ${path} answered ${response.status}`);
     return response.json();
   };
-  // One PR that fails, for example on a 502, doesn't stop the others. The run still fails.
   for (const number of await prsForEvent(api, repo, name, event)) {
     try {
       const set = await setStatus(api, post, repo, number);

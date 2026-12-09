@@ -14,13 +14,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 const workflow = readFileSync('.github/workflows/registry-examples.yml', 'utf8');
 const directories: string[] = [];
-// AFA-208 requires the installed version and checked-out main SHA, not the dispatch ref's SHA.
 const main = 'c37308d0586332f593aec6df4704d11475e59a42';
 const command =
   /^ {8}run: \|\n((?: {10}.*\n|\n)*)/m.exec(workflow)?.[1].replace(/^ {10}/gm, '') ?? '';
 if (!command) throw new Error('The registry workflow must have an executable check step');
 
-/** Runs the actual workflow shell with offline npm/pnpm/git stand-ins and real Node resolution. */
 function run(
   testStatus = 0,
   installStatus = 0,

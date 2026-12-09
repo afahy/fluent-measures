@@ -16,25 +16,20 @@ import { delimiter, join, matchesGlob, relative, resolve } from 'node:path';
 import { env } from 'node:process';
 import { afterEach, describe, expect, it } from 'vitest';
 
-// AFA-111: CI's mutation jobs reuse Stryker's results from the last run. GitHub runs them only
-// in CI, so these tests read the workflow.
 const ci = readFileSync('.github/workflows/ci.yml', 'utf8');
 const job = ci.slice(ci.indexOf('\n  mutation-inventory:\n'), ci.indexOf('\n  ci-ok:'));
 const hashed = (/hashFiles\(([^)]*)\)/.exec(job)?.[1] ?? '')
   .split(',')
   .map(pattern => pattern.trim().replace(/^'|'$/g, ''));
 
-/** Whether `hashFiles` covers a file: a pattern matches it, and no "!" pattern leaves it out. */
 const isHashed = (file: string): boolean =>
   hashed.some(pattern => !pattern.startsWith('!') && matchesGlob(file, pattern)) &&
   !hashed.some(pattern => pattern.startsWith('!') && matchesGlob(file, pattern.slice(1)));
 
-// The patterns of the second hash, which only the keys of main's own results use (AFA-139).
 const tools = ([...job.matchAll(/hashFiles\(([^)]*)\)/g)][1]?.[1] ?? '')
   .split(',')
   .map(pattern => pattern.trim().replace(/^'|'$/g, ''));
 
-// The job's steps, each from its "- " line to the next one.
 const steps = job.split(/\n(?= {6}- )/).slice(1);
 const cacheSteps = (action: 'restore' | 'save', prefix: string): string[] =>
   steps.filter(
@@ -55,7 +50,6 @@ interface Run {
   stopped?: boolean;
 }
 
-/** A key with the values of one run in place of its expressions. */
 function keyOf(key: string | undefined, run: Run): string {
   if (key === undefined) throw new Error('The step has no key');
   const values: Record<string, string> = {
@@ -76,7 +70,6 @@ function keyOf(key: string | undefined, run: Run): string {
   );
 }
 
-/** Whether a restore step finds a saved key, by its exact key or by its prefix in restore-keys. */
 function finds(step: string | undefined, run: Run, saved: string): boolean {
   const prefix = field(step, 'restore-keys');
   return (
@@ -114,15 +107,11 @@ describe('the mutation job in CI', () => {
     expect(field(saveMain, 'key')).toMatch(
       /^stryker-main-\$\{\{ needs\.mutation-inventory\.outputs\.tools \}\}-\$\{\{ github\.sha \}\}/
     );
-    // A key can't be saved twice, so each run and attempt saves under its own (AFA-139: a
-    // reopened pull request has the same commit as its last run).
     for (const step of [save, saveMain]) {
       expect(field(step, 'key')).toMatch(
         /-\$\{\{ github\.sha \}\}-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}/
       );
     }
-    // Stryker compares source/test files itself. The package projection keeps execution inputs
-    // while the explicit fixture exclusions remove only audited tooling data (AFA-174).
     expect(hashed).toEqual(
       expect.arrayContaining([
         'reports/mutation-cache/package.json',
@@ -148,16 +137,12 @@ describe('the mutation job in CI', () => {
     );
   });
 
-  // AFA-139: when `timeout` stops a full run on main, a later run on main goes on from its
-  // results. It looks for the newest entry of any run on main, because the run before it may not
-  // have saved yet. The runs on main come from nightly.yml, not from a push.
   it('restores the results of any earlier run on main, on the first attempt only', () => {
     expect(field(restoreMain, 'if')).toBe(
       "github.event_name != 'pull_request' && github.run_attempt == 1"
     );
     const next = { sha: 'third' };
     expect(finds(restoreMain, next, keyOf(field(saveMain, 'key'), { sha: 'first' }))).toBe(true);
-    // The results that main saves for pull requests have a different prefix.
     expect(finds(restoreMain, next, keyOf(field(save, 'key'), { sha: 'first' }))).toBe(false);
   });
 
@@ -188,8 +173,6 @@ describe('the mutation job in CI', () => {
     );
   });
 
-  // Main's own results aren't exact, so their key leaves out the files that tests read. A change
-  // to the corpus doesn't stop a later push from going on from them.
   it.each([
     ['reports/mutation-cache/package.json', true],
     ['pnpm-lock.yaml', true],
@@ -201,8 +184,6 @@ describe('the mutation job in CI', () => {
     expect(tools.some(pattern => matchesGlob(file, pattern))).toBe(expected);
   });
 
-  // The step's script, as GitHub runs it with `bash -e`, with a `timeout` stub that exits with
-  // the given status. `timeout` exits with 124 when it stops the command.
   const directories: string[] = [];
   afterEach(() => {
     for (const directory of directories.splice(0)) rmSync(directory, { recursive: true });
@@ -224,7 +205,6 @@ describe('the mutation job in CI', () => {
       `#!/bin/sh\necho "$*" > '${join(bin, 'args')}'\nexit ${timeoutStatus}\n`,
       { mode: 0o755 }
     );
-    // A pgrep stand-in that records its arguments and finds no process, so the wait ends at once.
     writeFileSync(
       join(bin, 'pgrep'),
       `#!/bin/sh\necho "$*" >> '${join(bin, 'pgrep.log')}'\nexit 1\n`,
@@ -255,12 +235,9 @@ describe('the mutation job in CI', () => {
       '--signal=INT 27m pnpm test:mutation .github/scripts/stryker-shard.config.mjs --incremental --mutate src/tokenize.ts\n'
     );
     expect(readFileSync(join(bin, 'output'), 'utf8')).toBe(output);
-    // Only after a stop does the step wait for Stryker to finish writing its results.
     expect(readFileSync(join(bin, 'pgrep.log'), 'utf8')).toBe(output ? '-f stryker\n' : '');
   });
 
-  // A file that a parser test reads must be in the hash, or a change to it would reuse stale
-  // results. Stryker runs only the tests that import src/.
   const parserTests = readdirSync('tests')
     .filter(name => name.endsWith('.test.ts'))
     .map(name => [name, readFileSync(join('tests', name), 'utf8')] as const)
@@ -270,7 +247,6 @@ describe('the mutation job in CI', () => {
       relative('.', join('tests', url))
     ),
     ...(source.includes('toMatchSnapshot(') ? [`tests/__snapshots__/${name}.snap`] : []),
-    // A path in quotes, as in readFileSync('README.md'), is from the repository root.
     ...[...source.matchAll(/readFileSync\('([^']+)'/g)].map(([, file]) => file),
   ]);
 
@@ -285,8 +261,6 @@ describe('the mutation job in CI', () => {
     );
   });
 
-  // The hash covers the corpus, the README and PARSING.md, not a test file, which Stryker compares
-  // itself.
   it.each([
     ['README.md', true],
     ['PARSING.md', true],
@@ -302,8 +276,6 @@ describe('the mutation job in CI', () => {
     expect(isHashed(file)).toBe(true);
   });
 
-  // The changed-lines filter shares the full run's report. Its annotations must still run when
-  // the score fails, while the mutation step's failure must continue to fail the job and ci-ok.
   it('uses one mutation run and keeps it required through ci-ok', () => {
     expect([...ci.matchAll(/pnpm test:mutation/g)]).toHaveLength(1);
     expect(ci).not.toMatch(/^ {2}mutation-changed-lines:/m);
@@ -355,9 +327,6 @@ describe('the mutation job in CI', () => {
   });
 });
 
-// Exercise CI's actual projection command and hash expressions on editable copies. Only the
-// GitHub hashFiles primitive is supplied here: SHA-256 of the sorted matching file digests.
-// This also runs against the old workflow for the regression proof, without a projection step.
 const cacheDirectories: string[] = [];
 afterEach(() => {
   for (const directory of cacheDirectories.splice(0))
@@ -381,8 +350,6 @@ const cacheFiles = [
   ),
 ];
 
-// Manifest and workflow edits need only the two projection inputs and the script CI runs.
-// File-content cases use the complete fixture so their hash comparisons include the other inputs.
 function cacheFixture(
   files = ['package.json', '.github/workflows/ci.yml', '.github/scripts/mutation-cache-inputs.mjs']
 ): string {
@@ -708,7 +675,6 @@ describe('mutation cache key behavior', () => {
   ])('changes the PR key for source-test or execution input %s', file => {
     const directory = cacheFixture(cacheFiles);
     const before = cacheKeys(directory);
-    // A comment also leaves executable scripts valid, so this checks the hash rather than a crash.
     const content = existsSync(join(directory, file))
       ? readFileSync(join(directory, file), 'utf8')
       : '';
@@ -731,8 +697,6 @@ describe('mutation cache key behavior', () => {
   );
 });
 
-// These checks retain the previous cache/timeout contracts above while following the work
-// across prepare, matrix and aggregate jobs (AFA-173).
 describe('parallel mutation workflow', () => {
   it('runs four shards in parallel without cancelling the others on failure', () => {
     expect(ci).toContain('shard: [parse-start, parse-end, tokenize, rest]');
@@ -829,7 +793,6 @@ function mergeFixture(
     JSON.stringify(inventory)
   );
   writeFileSync(join(directory, 'stryker.config.json'), readFileSync('stryker.config.json'));
-  // Sources are the ones recorded by real Stryker, not reconstructed expected mutants.
   for (const [file, result] of Object.entries(bundleFixtures[0].report.testFiles)) {
     mkdirSync(join(directory, file, '..'), { recursive: true });
     writeFileSync(join(directory, file), result.source);
@@ -863,9 +826,6 @@ function allKilled(): Bundle[] {
   return bundles;
 }
 
-// The fixture has boundary mutants on lines 341 and 342, repeated Stryker ids across shards,
-// eight Killed, four Survived, one NoCoverage and one Ignored. The score is 8/13, not an average
-// of the shard scores. See fixtures/mutation/README.md for the real full/reuse probes.
 describe('merged mutation reports', () => {
   it('merges the current complete inventory and checks one aggregate score', () => {
     const result = mergeFixture();
@@ -886,8 +846,6 @@ describe('merged mutation reports', () => {
 
   it('passes when the full score reaches break and remaps shard-local mutant and test ids', () => {
     const bundles = allKilled();
-    // Different shards can use the same test id for different tests. Reorder one shard's ids
-    // and references together; the aggregate must preserve the definitions the references mean.
     const renamed = bundles[1].report;
     for (const result of Object.values(renamed.testFiles))
       for (const test of result.tests) test.id = `other-${test.id}`;
@@ -1117,8 +1075,6 @@ describe('merged mutation reports', () => {
   });
 });
 
-// Run the same prepare command as each matrix leg. This also verifies that a cache is trimmed
-// before Stryker can carry other shards' results into the report.
 describe('mutation shard selection', () => {
   it.each([
     ['parse-start', 'src/parseMeasurement.ts:1-341', 3],

@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement } from '../src';
 
-// AFA-250: preserve these public rejection cases in source and ESM/CJS package suites.
-// Private reader call/character bounds are asserted separately in numberReadingWork.test.ts.
 describe('complete-entry malformed number runs', () => {
   it.each([8, 16, 32])('rejects %i repeated prefix values', count => {
     const raw = `ft ${'1 '.repeat(count)}1`;

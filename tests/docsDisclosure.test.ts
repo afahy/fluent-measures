@@ -3,9 +3,8 @@ import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 
 const page = readFileSync(new URL('../docs/index.html', import.meta.url), 'utf8');
-const script = page.slice(page.indexOf('const demo ='), page.indexOf('// The hero box'));
+const script = page.slice(page.indexOf('const demo ='), page.indexOf('const PM_VERBS ='));
 
-/** Run the real handler with supplied viewport geometry, independent of the page's CSS. */
 function disclosure(
   top = 200,
   bottom = top + 44,
@@ -93,8 +92,6 @@ describe('the hero examples disclosure', () => {
     expect(view.label.textContent).toBe('Show fewer examples');
   });
 
-  // Revised C's reported failure was y=-197 after a phone collapse. Also cover a partly
-  // obscured control, the desktop header, and the lower edge; scrolling must be immediate.
   it.each([
     [-197, -153, 55],
     [66, 110, 55],

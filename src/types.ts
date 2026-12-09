@@ -1,42 +1,50 @@
+/** A supported unit: feet, inches, centimeters, meters, pounds or kilograms. */
 export type Unit = 'ft' | 'in' | 'cm' | 'm' | 'lb' | 'kg';
 
+/** The kind of measurement. */
 export type MeasurementType = 'height' | 'weight';
 
+/** Options for `parseMeasurement`. Invalid values throw. */
 export interface ParseOptions {
   /**
-   * Maximum raw input.length before trimming or parsing; defaults to 1000.
-   * Must be a number of at least 1. Use Infinity for no limit; invalid values throw.
+   * The largest raw `input.length`, checked before trimming. Defaults to 1000.
+   * Use `Infinity` for no limit.
    */
   maxLength?: number;
+  /** The measurement type to return from a valid entry. */
   type?: MeasurementType;
-  /**
-   * Read a unit name with one spelling error, such as "foots" or "ponds". Unit names of four or
-   * more letters only. Without it, unit names must be exact. Must be true or false when supplied.
-   */
+  /** Read a unit name with one spelling error, such as `foots` or `ponds`. */
   fuzzy?: boolean;
   /**
-   * Source unit for one complete unwrapped number. Without it, a bare number is rejected.
-   * Explicit units win. This unit never depends on the number's magnitude or normalizedUnit.
-   * Must match the dimension selected by type or normalizedUnit, if either is supplied.
+   * The unit of a number written without one. Without it, a bare number returns `null`.
+   * Written units win.
    */
   defaultUnit?: Unit;
   /**
-   * The unit to normalize the final value to. It also selects the measurement type, so a weight
-   * unit reads only a weight. A `type` that contradicts it throws an error. Bare shorthand such
-   * as "5-11" still needs type. This option does not supply a unit for a bare number.
+   * The unit of the result. It also selects the measurement type.
+   * It never supplies a unit for a bare number.
    */
   normalizedUnit?: Unit;
 }
 
+/** One part of a measurement, in the unit written in the text. */
 export interface Match {
+  /** The value of this part. */
   value: number;
+  /** The unit of this part. */
   unit: Unit | null;
 }
 
+/** A measurement read from text. */
 export interface ParsedValue {
+  /** The value of the measurement. */
   value: number;
+  /** The unit of `value`. */
   unit: Unit | null;
+  /** The measurement type. */
   type: MeasurementType;
+  /** Each part of the measurement in its written unit, as 5 ft and 11 in for `5' 11"`. */
   matches: Match[];
+  /** The input text. */
   raw: string;
 }

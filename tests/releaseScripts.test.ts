@@ -51,8 +51,6 @@ interface Options {
   candidateEvent?: string;
 }
 
-// No real package manager, GitHub or registry calls. Every Git remote is a temporary local
-// bare repo, and all command stand-ins live outside the checkout so cleanliness is meaningful.
 function fixture(options: Options = {}): {
   repository: string;
   remote: string;
@@ -99,7 +97,6 @@ function fixture(options: Options = {}): {
   git(repository, 'commit', '-m', 'chore: release');
   const revision = git(repository, 'rev-parse', 'HEAD');
   if (options.merged !== false) git(repository, 'push', 'origin', 'main');
-  // Only the legacy-wrapper regression needs a local branch to expose its unsafe push.
   if (options.merged !== false) git(repository, 'checkout', '--detach', revision);
   const other = directory();
   git(other, 'clone', '--quiet', remote, '.');
@@ -107,7 +104,6 @@ function fixture(options: Options = {}): {
   git(other, 'config', 'user.email', 'other-test@example.invalid');
   const bin = directory();
   const log = resolve(bin, 'events');
-  // Give the CLI terminal descriptors in the fixture. The redirected case uses the real pipes.
   const terminal = resolve(bin, 'terminal.mjs');
   writeFileSync(
     terminal,
@@ -249,7 +245,6 @@ afterEach(() => {
 });
 
 describe('guarded release commands', () => {
-  // AFA-264 explicitly replaces the old wrapper's push of an unmerged release commit.
   it('refuses a release commit that exists only locally without publishing or pushing main', () => {
     const test = fixture({ merged: false });
     const result = test.run();

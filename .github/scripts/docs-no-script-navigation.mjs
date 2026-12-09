@@ -1,5 +1,3 @@
-// AFA-220: native navigation must leave its destination readable with scripts disabled.
-// Run by docs:sweep, using the same Chrome connection and the actual keyboard/pointer events.
 import { sleep } from './docs-chrome.mjs';
 
 async function press(browser, key, code, windowsVirtualKeyCode) {
@@ -11,7 +9,6 @@ async function press(browser, key, code, windowsVirtualKeyCode) {
   await browser.send('Input.dispatchKeyEvent', { type: 'keyUp', ...event });
 }
 
-/** Wait for native smooth scrolling to stop before measuring a destination or clicking. */
 async function settled(browser) {
   let last;
   let stable = 0;
@@ -25,7 +22,6 @@ async function settled(browser) {
   throw new Error('Scrolling did not settle');
 }
 
-/** Real Tab traversal verifies that the link/disclosure is reachable without scripting. */
 async function activate(browser, selector, input) {
   const quoted = JSON.stringify(selector);
   if (input === 'keyboard') {
@@ -59,7 +55,6 @@ async function activate(browser, selector, input) {
   }
 }
 
-/** Runs in the page after navigation. Hit-testing catches an overlay even with the right hash. */
 function destinationProblem(id) {
   const target = document.getElementById(id);
   if (location.hash !== '#' + id) return `Expected #${id}, got ${location.hash}`;
@@ -74,7 +69,6 @@ function destinationProblem(id) {
 
 export async function noScriptNavigation(browser, url) {
   const problems = [];
-  // Do this BEFORE loading: removing data-js after load would leave event handlers installed.
   await browser.send('Emulation.setScriptExecutionDisabled', { value: true });
   try {
     for (const scheme of ['light', 'dark']) {
@@ -83,7 +77,6 @@ export async function noScriptNavigation(browser, url) {
         [1440, 900],
       ]) {
         for (const input of ['keyboard', 'pointer']) {
-          // API is the reported failure; a lower section and a nested topic cover both outlines.
           for (const id of ['api', 'troubleshooting', 'parse-options']) {
             try {
               await browser.load(url, { width, height, scale: 1, scheme });

@@ -1,26 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement, type ParseOptions } from '../src';
 
-// AFA-250 option A, approved 2026-11-07. Expected values are identity, 12 in/ft,
-// 100 cm/m, and complete-number arithmetic. Rejections follow complete-entry consumption.
 describe('approved complete-entry contract', () => {
-  // A closing outer quote cannot also close a numeric quotation inside that entry.
-  // Keep the local part limit before result/conversion, including a zero first part.
   it.each(['„0 ft “11”', '‚0 m ‘80’'])(
     'rejects a reused closing quote before conversion in %s',
     raw => {
       expect(parseMeasurement(raw)).toBeNull();
       expect(parseMeasurement(raw, { normalizedUnit: 'cm' })).toBeNull();
       expect(parseMeasurement(raw, { normalizedUnit: 'kg' })).toBeNull();
-      // AFA-178 option B (b9c838a9): reject unsupported normalizedUnit before the text.
-      // Stone support remains AFA-254.
       const options = { normalizedUnit: 'st' } as unknown as ParseOptions;
       expect(() => parseMeasurement(raw, options)).toThrow(TypeError);
       expect(() => parseMeasurement(raw, options)).toThrow(/normalizedUnit/);
     }
   );
 
-  // AFA-277: quotation marks cannot surround a height, alone or in either pair order.
   it.each([
     '"5 ft 11"',
     "'5 ft 11'",
@@ -73,7 +66,6 @@ describe('approved complete-entry contract', () => {
     expect(parseMeasurement(raw, { type: 'weight' })).toBeNull();
   });
 
-  // AFA-277: brackets cannot surround the whole entry or the first measurement of a pair.
   it.each([
     '(5 ft (11 in), 70 kg)',
     '[5 ft [11 in]; 70 kg]',
@@ -108,7 +100,6 @@ describe('approved complete-entry contract', () => {
     }
   );
 
-  // Prefix and suffix orientations share the same compound bounds and sign rules.
   it.each([
     'ft five 0',
     'm: one 0',
@@ -223,7 +214,6 @@ describe('approved complete-entry contract', () => {
     });
   });
 
-  // AFA-277: quotation marks and brackets cannot surround an entry or a number.
   it.each([
     'about (70 kg)',
     "'70 kg'",
@@ -246,8 +236,6 @@ describe('approved complete-entry contract', () => {
     expect(parseMeasurement(raw)).toBeNull();
   });
 
-  // A bracketed second measurement of a pair can end with "tall" when it is a height, and with
-  // one final period (PARSING.md, "Surrounding Words"). The selected height is 180 cm.
   it.each([
     '70 kg (180 cm) tall',
     '70 kg (180 cm) tall.',
@@ -263,7 +251,6 @@ describe('approved complete-entry contract', () => {
     });
   });
 
-  // A bracketed second measurement can hold a bracketed smaller part: 5 × 12 + 11 = 71.
   it.each(['180 lbs (5 ft (11 in))', '180 lbs [5 ft [11 in]]'])(
     'reads the nested brackets in %s',
     raw => {
@@ -287,7 +274,6 @@ describe('approved complete-entry contract', () => {
     }
   );
 
-  // "tall" after a weight, a second "tall", a period before "tall" and two periods reject.
   it.each([
     ['180 cm (70 kg) tall', 'weight'],
     ['180 cm (70 kg) tall', 'height'],
@@ -300,7 +286,6 @@ describe('approved complete-entry contract', () => {
     expect(parseMeasurement(raw, { type })).toBeNull();
   });
 
-  // A bracketed unit label can still come before the smaller part: 5 × 12 + 11 = 71.
   it('reads a bracketed unit label before the smaller part in 5 ft (in) 11', () => {
     expect(parseMeasurement('5 ft (in) 11')).toEqual({
       value: 71,
@@ -335,7 +320,6 @@ describe('approved complete-entry contract', () => {
     expect(parseMeasurement(raw)).toBeNull();
   });
 
-  // A leading decimal point is part of the number, independent of the one final period.
   it.each([
     ['.5 in .', 'in', 'height'],
     ['kg .5 .', 'kg', 'weight'],
@@ -349,8 +333,6 @@ describe('approved complete-entry contract', () => {
     });
   });
 
-  // One balanced wrapper is permitted; mismatched/nested wrappers and incomplete fixed
-  // introductions are not complete expressions, regardless of the selected dimension.
   it.each(['(kg]70', '70 (kg]', '((70 kg)), 180 cm', 'weigh in 180 lbs', 'weigh-in 180 lbs'])(
     'rejects the malformed wrapper or introduction %s',
     raw => {
@@ -578,8 +560,6 @@ describe('approved complete-entry contract', () => {
   });
 });
 
-// Positive counterparts to retired metadata/ownership cases. Both orders and each selector
-// must select the same complete component; no invalid other expression may be hidden.
 describe('complete-entry selection symmetry', () => {
   const selectors = [
     [{ type: 'height' }, 71, 'in'],
@@ -625,7 +605,6 @@ describe('complete-entry selection symmetry', () => {
 
 it('checks a complete compound in the requested finite target unit', () => {
   const raw = `1${'0'.repeat(308)} ft 1 in`;
-  // 1e308 + 1/12 rounds to 1e308 feet; the inch total would overflow.
   expect(parseMeasurement(raw, { normalizedUnit: 'ft' })).toMatchObject({
     value: 1e308,
     unit: 'ft',
@@ -637,7 +616,6 @@ it('checks a complete compound in the requested finite target unit', () => {
   expect(parseMeasurement(raw)).toBeNull();
 });
 
-// Main 70f3169 / #242 late evidence: historical failures remain recorded as unfixed there.
 describe('current-main composition controls', () => {
   it.each([
     [

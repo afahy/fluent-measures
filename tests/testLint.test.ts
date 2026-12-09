@@ -2,16 +2,12 @@ import { ESLint } from 'eslint';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-// AFA-70 and AFA-150: lint fails a test that skips itself, or that is marked as expected to fail or
-// as a todo (AGENTS.md rule 3). These tests lint text in memory, so no such test is committed.
 const eslint = new ESLint({ cwd: fileURLToPath(new URL('..', import.meta.url)) });
 
-/** The problems in a test file with this body. Each is a rule, or the message of a syntax rule. */
 async function problems(body: string): Promise<string[]> {
   const names = ['describe', 'expect', 'it', 'test'].filter(name =>
     new RegExp(`\\b${name}\\b`).test(body)
   );
-  // A body that starts with its own import, or that requires vitest, gets no other.
   const code = /^import |require\('vitest'\)/.test(body)
     ? `${body}\n`
     : `import { ${names.join(', ')} } from 'vitest';\n\n${body}\n`;
@@ -23,20 +19,19 @@ async function problems(body: string): Promise<string[]> {
 
 const pass = '() => {\n  expect(1).toBe(1);\n}';
 const constant = 'A constant condition always skips the test or always runs it. Use a real one.';
-const fails = "Don't mark a test as expected to fail or as a todo (AGENTS.md rule 3).";
-const skip = "Don't skip a test (AGENTS.md rule 3).";
+const fails =
+  "Don't mark a test as expected to fail or as a todo (rule 3 in .claude/skills/pull-request/SKILL.md).";
+const skip = "Don't skip a test (rule 3 in .claude/skills/pull-request/SKILL.md).";
 
 describe('the lint for tests that skip or are expected to fail', () => {
   it.each([
-    // The AFA-70 forms.
     [`it.skip('x', ${pass});`, 'vitest/no-disabled-tests'],
     [`it.fails('x', ${pass});`, fails],
     [`it.skipIf(true)('x', ${pass});`, constant],
     [
       `it('x', () => {\n  expect.assertions(0);\n  expect(1).toBe(1);\n});`,
-      'A test must reach an expect (AGENTS.md rule 10).',
+      'A test must reach an expect (rule 10 in .claude/skills/pull-request/SKILL.md).',
     ],
-    // AFA-150 item 1: other forms of .fails and .todo.
     [`it.fails.concurrent('x', ${pass});`, fails],
     [`test.fails.sequential('x', ${pass});`, fails],
     [`it.fails.skipIf(Date.now() < 0)('x', ${pass});`, fails],
@@ -48,7 +43,6 @@ describe('the lint for tests that skip or are expected to fail', () => {
     [`it('x', { 'fails': true }, ${pass});`, fails],
     [`it.skipIf(Date.now() < 0).concurrent('x', { todo: true }, ${pass});`, fails],
     [`it('x', { todo: 'false' }, ${pass});`, fails],
-    // Item 2: a skip from the test's context.
     [`it('x', ({ skip }) => {\n  skip();\n  expect(1).toBe(1);\n});`, skip],
     [`it.concurrent('x', ({ skip }) => {\n  skip();\n  expect(1).toBe(1);\n});`, skip],
     [`it.skipIf(Date.now() < 0)('x', ({ skip }) => {\n  skip();\n  expect(1).toBe(1);\n});`, skip],
@@ -61,12 +55,10 @@ describe('the lint for tests that skip or are expected to fail', () => {
       `it.skipIf(Date.now() < 0).for([1])('x', (n, { skip }) => {\n  skip();\n  expect(n).toBe(1);\n});`,
       skip,
     ],
-    // Item 3: constant conditions that aren't literals.
     [`it.runIf(undefined)('x', ${pass});`, constant],
     [`it.runIf(void 0)('x', ${pass});`, constant],
     [`it.skipIf(!0)('x', ${pass});`, constant],
     [`it.skipIf(\`x\`)('x', ${pass});`, constant],
-    // AFA-172: the local rule follows each chain to its Vitest import, at any depth.
     [
       `it.skipIf(Date.now() < 0).concurrent.each([1])('x', { todo: true }, n => {\n  expect(n).toBe(1);\n});`,
       fails,
@@ -104,7 +96,6 @@ describe('the lint for tests that skip or are expected to fail', () => {
     ],
     [`it('x', { fails: !NaN }, ${pass});`, fails],
     [`it('x', { fails: !(1 - 1) }, ${pass});`, fails],
-    // ctx.skip() on a chain or an alias, which vitest/no-disabled-tests doesn't see.
     [`it.concurrent('x', ctx => {\n  ctx.skip();\n  expect(1).toBe(1);\n});`, skip],
     [`it.skipIf(Date.now() < 0)('x', ctx => {\n  ctx.skip();\n  expect(1).toBe(1);\n});`, skip],
     [
@@ -115,10 +106,8 @@ describe('the lint for tests that skip or are expected to fail', () => {
       `const myTest = test.extend({ a: 1 });\nmyTest('x', ctx => {\n  ctx.skip();\n  expect(1).toBe(1);\n});`,
       skip,
     ],
-    // TypeScript's as and satisfies don't hide the chain.
     [`(it as typeof it).fails('x', ${pass});`, fails],
     [`(it satisfies typeof it).todo('x');`, fails],
-    // A root that can't be resolved counts for a call to .fails or .todo, as before AFA-172.
     [
       `import { expect } from 'vitest';\nimport { myTest } from './fixtures';\n\nmyTest.fails('x', () => {\n  expect(1).toBe(1);\n});`,
       fails,
@@ -130,7 +119,6 @@ describe('the lint for tests that skip or are expected to fail', () => {
     [`function run(t: typeof it): void {\n  t.fails('x', ${pass});\n}\nrun(it);`, fails],
     [`let t: typeof it;\nt = it;\nt.fails('x', ${pass});`, fails],
     [`const { it, expect } = require('vitest');\nit.fails('x', ${pass});`, fails],
-    // A table, a destructured alias, and an option that throws when it's evaluated.
     [
       `it.each\`\n  a\n  \${1}\n\`('x', { todo: true }, ({ a }) => {\n  expect(a).toBe(1);\n});`,
       fails,
@@ -140,8 +128,6 @@ describe('the lint for tests that skip or are expected to fail', () => {
       skip,
     ],
     [`it('x', { fails: +1n }, ${pass});`, fails],
-    // Codex on #168: a name destructured from a namespace, an alias of the context, and .skip or
-    // the skip option on an alias, which vitest/no-disabled-tests doesn't read.
     [
       `import * as v from 'vitest';\n\nconst { it, expect } = v;\nit.fails('x', () => {\n  expect(1).toBe(1);\n});`,
       fails,
@@ -153,7 +139,6 @@ describe('the lint for tests that skip or are expected to fail', () => {
     ],
     [`const t = it;\nt.skip('x', ${pass});`, skip],
     [`const t = it;\nt('x', { skip: true }, ${pass});`, skip],
-    // TypeScript's import-equals form is a namespace import.
     [
       `import vitest = require('vitest');\n\nvitest.it.fails('x', () => {\n  vitest.expect(1).toBe(1);\n});`,
       fails,
@@ -170,40 +155,29 @@ describe('the lint for tests that skip or are expected to fail', () => {
     `it('x', { todo: false }, ${pass});`,
     `it('x', { timeout: 1000 }, ${pass});`,
     `it('x', ({ task }) => {\n  expect(task.name).toBe('x');\n});`,
-    // In .each and .for, the first parameter is a case, and its skip field doesn't skip the test.
     `it.each([{ skip: false }])('x', ({ skip }) => {\n  expect(skip).toBe(false);\n});`,
     `it.for([{ skip: false }])('x', ({ skip }) => {\n  expect(skip).toBe(false);\n});`,
-    // test.extend takes fixtures, which can have any name, and a skipIf on another object isn't
-    // Vitest's.
     'export const custom = test.extend({ todo: true });',
     `const service = { runIf: (value: unknown): unknown => value };\nit('x', () => {\n  expect(service.runIf(undefined)).toBeUndefined();\n});`,
     `describe.each([{ skip: false }])('x', ({ skip }) => {\n  it('y', () => {\n    expect(skip).toBe(false);\n  });\n});`,
-    // AFA-172: a local name that shadows Vitest's isn't a test function.
     `it.each([{ todo: true }])('x', it => {\n  expect(it.todo).toBe(true);\n});`,
     `import { expect, it } from 'vitest';\n\nit('x', () => {\n  const test = { todo: true };\n  expect(test.todo).toBe(true);\n});`,
-    // Fixtures and options whose value is false.
     'export const custom = test.override({ todo: 2 });',
     'export const custom = test.extend({ a: 1 }).extend({ todo: 2 });',
     `it('x', { fails: 0 }, ${pass});`,
     `it('x', { todo: undefined }, ${pass});`,
     `it('x', { fails: !1 }, ${pass});`,
     `it.for([1])('x', (n, ctx) => {\n  expect(ctx.task.name).toBe('x');\n  expect(n).toBe(1);\n});`,
-    // A real condition, also with typeof or an array, isn't constant.
     `it.skipIf(typeof window !== 'undefined')('x', ${pass});`,
     `it.skipIf(+[process.env.N])('x', ${pass});`,
-    // An alias of .each passes a case, not the context.
-    // The Vitest plugin doesn't see the alias as a test, so this body has no expect.
     `const e = it.each;\ne([{ skip: 1 }])('x', ({ skip }) => {\n  void skip;\n});`,
     `it('x', { todo: \`\` }, ${pass});`,
-    // A destructured .each passes a case, and a destructured extend takes fixtures.
     `const { each: e } = it;\ne([{ skip: 1 }])('x', ({ skip }) => {\n  void skip;\n});`,
     `const { extend } = test;\nexport const my = extend({ todo: 2 });`,
   ])('allows %s', async body => {
     expect(await problems(body)).toEqual([]);
   });
 
-  // vitest/no-disabled-tests reads .skip and the skip option on it or test by name, so the local
-  // rule doesn't report them a second time.
   it.each([`it.skip('x', ${pass});`, `it('x', { skip: true }, ${pass});`])(
     'reports %s once',
     async body => {
@@ -211,8 +185,6 @@ describe('the lint for tests that skip or are expected to fail', () => {
     }
   );
 
-  // vitest/no-disabled-tests reports ctx.skip() on the first parameter, so the local rule doesn't
-  // report it a second time.
   it('reports ctx.skip() once', async () => {
     expect(await problems(`it('x', ctx => {\n  ctx.skip();\n  expect(1).toBe(1);\n});`)).toEqual([
       'vitest/no-disabled-tests',
@@ -220,10 +192,7 @@ describe('the lint for tests that skip or are expected to fail', () => {
   });
 });
 
-// AFA-180: stored members, aliases and constant expressions must enforce the same policy as
-// direct Vitest calls. These expectations follow rule 3, not the rule's previous output.
 describe('the additional Vitest chain forms', () => {
-  // Mutation can add keys that are absent from the initializer, including an empty object.
   it.each([
     'const update = {};\nObject.assign(update, { fails: true });',
     'const update = {};\nupdate.fails = true;',
@@ -275,7 +244,6 @@ describe('the additional Vitest chain forms', () => {
     }
   );
 
-  // Reassignment must not erase policy enforcement before the write or on another test alias.
   it.each([
     ["t.skip('x', () => {});", skip],
     ["t('x', { fails: true }, () => {});", fails],
@@ -296,7 +264,6 @@ describe('the additional Vitest chain forms', () => {
     expect(await problems('let t = it;\nvoid t;\nt = test;\n' + use)).toEqual([diagnostic]);
   });
 
-  // Reassigned calls and inherited getters can mutate an otherwise inactive option.
   it.each([
     'let invoke = it;\nvoid invoke;\ninvoke = (target): void => { target.fails = true; };\ninvoke(options);',
     'let invoke = it;\nconst alias = invoke;\nvoid invoke;\ninvoke = (target): void => { target.fails = true; };\ninvoke(options);\nvoid alias;',
@@ -362,7 +329,6 @@ describe('the additional Vitest chain forms', () => {
     ).not.toContain(fails);
   });
 
-  // Custom prototypes can supply getters, and iterable spreads run iterator methods.
   it.each([
     'const options = { __proto__: { get activate(): boolean { this.fails = true; return true; } }, fails: false };\nvoid options.activate;',
     'const parent = { get activate(): boolean { this.fails = true; return true; } };\nconst options = { __proto__: parent, fails: false };\nvoid options.activate;',
@@ -380,9 +346,7 @@ describe('the additional Vitest chain forms', () => {
   it.each([
     'const options = { metadata: { get activate(): boolean { this.fails = true; return true; } }, fails: false };',
     'const options = { __proto__: null, fails: false };',
-    // A primitive prototype setter value is ignored by JavaScript.
     'const options = { __proto__: 1, fails: false };',
-    // Computed keys, methods and accessors named __proto__ are ordinary own properties.
     'const options = { ["__proto__"]: { get activate(): boolean { this.fails = true; return true; } }, fails: false };',
     'const options = { __proto__(): void { this.fails = true; }, fails: false };',
     'const options = { get __proto__(): number { return 1; }, fails: false };',
@@ -402,7 +366,6 @@ describe('the additional Vitest chain forms', () => {
     ).toEqual([]);
   });
 
-  // Converting an options object can invoke user code that reactivates a test flag.
   it.each(['+options', '-options', '~options', 'options + 1', 'options < 2', 'options == 1'])(
     'keeps coercive numeric reads uncertain in %s',
     async expression => {
@@ -471,7 +434,6 @@ describe('the additional Vitest chain forms', () => {
     ).toEqual([]);
   });
 
-  // A later spread, computed key or getter can reactivate a known false option.
   it.each([
     'const options = { fails: false };\n' +
       'const runtime = JSON.parse(\'{"fails":true}\') as { fails: boolean };\n' +
@@ -544,7 +506,6 @@ describe('the additional Vitest chain forms', () => {
     expect(await problems(body)).toEqual([]);
   });
 
-  // AFA-180 re-review: these all write the same object used by the false spread override.
   it.each([
     'const alias = options || {}; alias.fails = true;',
     'const alias = process.env.CI && options; alias.fails = true;',
@@ -578,7 +539,6 @@ describe('the additional Vitest chain forms', () => {
     ).toEqual([]);
   });
 
-  // AFA-180 review: a falsy value can be nullish, and a const object can still change.
   it.each([
     "it('x', { fails: (process.env.CI && false) ?? true }, " + pass + ');',
     "it('x', { todo: (process.env.CI && 0) ?? true }, " + pass + ');',
@@ -636,12 +596,10 @@ describe('the additional Vitest chain forms', () => {
   });
 
   it('does not mark a known non-nullish false option as active', async () => {
-    // The core lint rule can reject redundant coalescing; this flag is still inactive.
     expect(await problems("it('x', { fails: false ?? true }, " + pass + ');')).not.toContain(fails);
   });
 
   it.each([
-    // 1–3: stored skip, namespace aliases and context aliases through TypeScript wrappers.
     [`const skipped = it.skip;\nskipped('x', ${pass});`, skip],
     [
       `import * as v from 'vitest';\n\nconst w = v;\nw.it.skip('x', () => {\n  v.expect(1).toBe(1);\n});`,
@@ -666,34 +624,28 @@ describe('the additional Vitest chain forms', () => {
       skip,
     ],
     [`it('x', ctx => {\n  (ctx satisfies typeof ctx).skip();\n  expect(1).toBe(1);\n});`, skip],
-    // 4: the right operand decides truthiness even when the left operand is unknown.
     [`it.skipIf(process.env.CI || true)('x', ${pass});`, constant],
     [`it.runIf(process.env.CI && false)('x', ${pass});`, constant],
     [`it.skipIf(process.env.CI || [])('x', ${pass});`, constant],
     [`it.runIf(process.env.CI && 0)('x', ${pass});`, constant],
     [`it.skipIf(true || process.env.CI)('x', ${pass});`, constant],
     [`it.runIf(false && process.env.CI)('x', ${pass});`, constant],
-    // 5–6: static template keys and options stored in local const objects.
     [`it[\`fails\`]('x', ${pass});`, fails],
     [`it('x', { [\`todo\`]: true }, ${pass});`, fails],
     [`const options = { fails: true };\nit('x', options, ${pass});`, fails],
     [`const options = { todo: true };\nconst alias = options;\nit('x', alias, ${pass});`, fails],
     [`const options = { skip: true };\nit('x', options as typeof options, ${pass});`, skip],
-    // 7: unresolved imports, factory returns and object members can still be test functions.
     [`import { test, expect } from '@/fixtures';\n\ntest.fails('x', ${pass});`, fails],
     [`const make = () => it;\nconst t = make();\nt.fails('x', ${pass});`, fails],
     [`const h = { t: it };\nh.t.fails('x', ${pass});`, fails],
     [`import { test, expect } from 'test-utils';\n\ntest('x', { todo: true }, ${pass});`, fails],
-    // 8: fixture imports aren't necessarily read by the plugin.
     [`import { test, expect } from './fixtures';\n\ntest.skip('x', ${pass});`, skip],
     [`import { test, expect } from './fixtures';\n\ntest('x', { skip: true }, ${pass});`, skip],
-    // 9–11: truthy skip options, third-argument options, default context and destructured skip.
     [`it('x', { skip: 1 }, ${pass});`, skip],
     [`it('x', { skip: !0 }, ${pass});`, skip],
     [`it('x', ${pass}, { skip: true });`, skip],
     [`it('x', (ctx = {} as never) => {\n  ctx.skip();\n  expect(1).toBe(1);\n});`, skip],
     [`const { skip } = it;\nskip('x', ${pass});`, skip],
-    // 12: constants and options spread from const objects, including nested aliases.
     [`const c = true;\nit.skipIf(c)('x', ${pass});`, constant],
     [`const c = false;\nconst alias = c;\nit.runIf(alias)('x', ${pass});`, constant],
     [`const c = 1;\nit.skipIf(c === 1)('x', ${pass});`, constant],
@@ -704,7 +656,6 @@ describe('the additional Vitest chain forms', () => {
     [`const o = { todo: true };\nit('x', { ...o }, ${pass});`, fails],
     [`const o = { skip: true };\nconst options = { ...o };\nit('x', options, ${pass});`, skip],
     [`const o = { fails: true };\nit('x', { fails: false, ...o }, ${pass});`, fails],
-    // Read a const initializer in its own scope, even when its use shadows a name.
     [
       `const c = true;\nconst options = { fails: c };\nfunction run(c: boolean): void {\n  it('x', options, ${pass});\n  void c;\n}\nrun(false);`,
       fails,
@@ -719,7 +670,6 @@ describe('the additional Vitest chain forms', () => {
     `it.runIf(process.env.CI && true)('x', ${pass});`,
     `it.skipIf(process.env.CI ?? true)('x', ${pass});`,
     `const c = Boolean(process.env.CI);\nconst alias = c;\nit.skipIf(alias)('x', ${pass});`,
-    // Don't infer const values from mutable or shadowed bindings.
     `let c = true;\nc = c && Boolean(process.env.CI);\nit.skipIf(c)('x', ${pass});`,
     `const c = true;\nfunction run(c: boolean): void {\n  it.skipIf(c)('x', ${pass});\n}\nrun(c);`,
     `const options = { todo: false };\nit('x', options, ${pass});`,
@@ -732,15 +682,12 @@ describe('the additional Vitest chain forms', () => {
     `let options = { todo: true };\noptions = { todo: !options.todo };\nit('x', options, ${pass});`,
     `import * as v from 'vitest';\n\nconst w = v;\nw.expect(1).toBe(1);`,
     `it('x', ctx => {\n  const other = ctx as typeof ctx;\n  expect(other.task.name).toBe('x');\n});`,
-    // Custom matcher names aren't test modifiers on Vitest's known expect export.
     `it('x', () => {\n  expect(1).fails();\n});`,
     `it('x', () => {\n  expect(1).todo();\n});`,
   ])('allows the dynamic or inactive form %s', async body => {
     expect(await problems(body)).toEqual([]);
   });
 
-  // Invalid cyclic initializers can have other lint errors; this rule must terminate without
-  // inventing a constant condition or a marked test from an unresolved cycle.
   it.each([
     [`const a = b;\nconst b = a;\nit.skipIf(a)('x', ${pass});`, constant],
     [`const a = { ...b };\nconst b = { ...a };\nit('x', a, ${pass});`, fails],
@@ -748,7 +695,6 @@ describe('the additional Vitest chain forms', () => {
     expect(await problems(body)).not.toContain(problem);
   });
 
-  // 8: use the installed plugin's report, including import aliases, without adding a second one.
   it.each([
     `it.skip('x', ${pass});`,
     `it('x', { skip: true }, ${pass});`,

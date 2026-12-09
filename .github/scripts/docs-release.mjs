@@ -1,5 +1,3 @@
-// Verify a published package against a reproducible release build before making any Pages files.
-// No publish command belongs here. The network/command boundary is injectable for offline tests.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import {
@@ -27,7 +25,6 @@ const references = ['README.md', 'PARSING.md'];
 export const documents = ['index.html', ...references, 'llms.txt'];
 
 export function releaseVersion(version) {
-  // Stable releases only. No dist-tags, ranges, shell syntax, paths, or ambiguous leading zeros.
   if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version ?? '')) {
     throw new Error('Select an exact stable npm version (for example 0.2.0)');
   }
@@ -52,8 +49,6 @@ export function fileList(directory) {
     .sort();
 }
 
-// pnpm removes development-only metadata and lifecycle hooks when packing. Compare every
-// remaining field, including exports and dependencies, and every published file byte-for-byte.
 export function verifyPackage(source, installed, version, metadata, revision) {
   releaseVersion(version);
   const manifest = JSON.parse(readFileSync(join(source, 'package.json'), 'utf8'));
@@ -142,12 +137,10 @@ export function buildReleaseDocs(source, output, binding) {
     .replace(`rel="canonical" href="${site}"`, `rel="canonical" href="${base}"`)
     .replace(`property="og:url" content="${site}"`, `property="og:url" content="${base}"`)
     .replaceAll(`content="${site}og.png"`, `content="${base}og.png"`)
-    // Installation must select the documented version, even if npm's latest has moved on.
     .replace(
       /((?:npm install|pnpm add|yarn add) @afahy\/fluent-measures)(?![\w@-])/g,
       `$1@${version}`
     );
-  // The npm badge still labels the latest registry version separately from the documented one.
   mkdirSync(output, { recursive: true });
   cpSync(join(source, 'docs'), output, { recursive: true });
   writeFileSync(join(output, 'index.html'), page);
@@ -188,7 +181,6 @@ ${releaseGuidance(version)}
 `
   );
   writeFileSync(join(output, 'release.json'), JSON.stringify(binding, null, 2) + '\n');
-  // This validates local content/links before any archive mutation or deployment.
   readDocsArtifact(output);
 }
 
@@ -219,7 +211,6 @@ export function verifyRelease(
     const manifest = JSON.parse(readFileSync(join(source, 'package.json'), 'utf8'));
     assert.equal(manifest.name, packageName, 'Tag package name mismatch');
     assert.equal(manifest.version, version, 'Tag package version mismatch');
-    // Never run publication or lifecycle hooks from the release. Build with its frozen lockfile.
     run('pnpm', ['install', '--frozen-lockfile', '--ignore-scripts'], { cwd: source });
     run('pnpm', ['build'], { cwd: source });
     writeFileSync(join(consumer, 'package.json'), '{"private":true}');
@@ -245,7 +236,6 @@ export function verifyRelease(
     );
     verifyPackage(source, installed, version, metadata, revision);
     const env = { ...process.env, FLUENT_MEASURES_PACKAGE_DIR: consumer };
-    // Reuse the registry-example machinery, with the RELEASE tests/specification, in ESM + CJS.
     run('pnpm', ['test:package', 'tests/readme.test.ts', 'tests/docsExamples.test.ts'], {
       cwd: source,
       env,
@@ -278,14 +268,11 @@ export function verifyRelease(
     };
     const candidate = join(temp, 'candidate');
     buildReleaseDocs(source, candidate, binding);
-    // Keep expectations release-owned even if main adds unreleased examples later. The legacy
-    // presentation migration includes its extra compact-row checks. Test the rendered page.
     cpSync(join(candidate, 'index.html'), join(source, 'docs/index.html'));
     run('pnpm', ['test:package', 'tests/docsExamples.test.ts'], {
       cwd: source,
       env,
     });
-    // Publish the local candidate only after all checks succeed; a failure keeps prior output.
     rmSync(output, { recursive: true, force: true });
     cpSync(candidate, output, { recursive: true });
     console.log(`Verified ${packageName}@${version}, source ${revision}, ${binding.integrity}`);

@@ -1,13 +1,7 @@
-// AFA-250 approved policy revision of main c670d12. Original inputs, assertions and
-// AFA-202/247/248 rationale are archived in main-migration-preparation/main-original.
-// Historical comments below describe the earlier contract; the migrated null cases
-// reject the whole entry under the rule named by their test and exact ledger row.
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement } from '../src';
 
 describe('worded range boundaries', () => {
-  // AFA-248 leaves number-word endpoints outside its numeric-range grammar.
-  // Preserve the complete supported number: 2*100, 2*100+50, 2*1000, or 2+1/2.
   it.each([
     ['1 to 2 hundred lbs'],
     ['between 1 and 2 hundred lbs'],
@@ -26,8 +20,6 @@ describe('worded range boundaries', () => {
     expect(parseMeasurement(raw)).toBeNull();
   });
 
-  // The slash after an implied inch component separates the weight field, as in
-  // the existing dash-range contract. Height is 5*12+10, never only five feet.
   it.each([
     "5'10/180 to 200 lbs",
     "5'10/180 to 200 lbs, 70 in",
@@ -68,8 +60,6 @@ describe('worded range boundaries', () => {
     }
   );
 
-  // Two slash separators are not one fraction. Keep both conflicting inch readings
-  // visible rather than discarding the ten and accepting 5*12+11.
   it.each(['5 ft 10/180/200 to 20 11 in', "5'10/180/200 to 3/4 11 in"])(
     'does not consume another slash-separated field in %s',
     raw => {

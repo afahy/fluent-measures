@@ -1,11 +1,7 @@
-// AFA-250: recovery expectations now follow the approved complete-entry contract in PARSING.md.
-// Earlier ticket rationales below describe their historical extraction contract; original
-// assertions are retained separately under design/afa-250.
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement } from '../src';
 import { parseWithin, underStryker } from './timing';
 
-// Inputs and results from AFA-59, which come from the AFA-41 corpus.
 describe('fractions', () => {
   it.each([
     ['150 1/2 lbs', 150.5, 'lb'],
@@ -37,8 +33,6 @@ describe('fractions', () => {
     }
   );
 
-  // These have no plain decimal value: a decimal in the fraction or before it, and results that
-  // String() writes with an exponent (5e-7 and 1e+21).
   it.each([
     '5.25 1/2 ft',
     'feet 5.25 1/2',
@@ -70,7 +64,6 @@ describe('fractions', () => {
     }
   );
 
-  // A slash after a number that follows a unit or quote mark separates two measurements.
   it.each([
     ["5'10/180", {}],
     ['5 ft 10/180 lbs', {}],
@@ -88,14 +81,10 @@ describe('fractions', () => {
     expect(parseMeasurement(raw, options)).toMatchObject({ value, unit });
   });
 
-  // A measurement can't be negative, so the minus must stay with the fraction.
   it('returns null for a negative Unicode fraction', () => {
     expect(parseMeasurement('-½ lb')).toBeNull();
   });
 
-  // 1 followed by 100,000 zeros is too large to represent, so the result is null. The fraction
-  // pattern must still fail on it quickly. Keep the existing 1000 ms limit, measured as CPU
-  // time; parseWithin reports the time in CI. Large-input timing is excluded under Stryker.
   it.skipIf(underStryker)('rejects a very long number in under a second', () => {
     expect(parseWithin(`1${'0'.repeat(100_000)} lbs`, 1000, { maxLength: Infinity })).toBeNull();
   });

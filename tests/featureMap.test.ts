@@ -1,8 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-// The feature map in features/ tells an agent each way to reach a feature and the tests that check
-// it. These tests keep the map complete and correct: features/README.md gives the rules.
 const HEADINGS = [
   '## What it does',
   '## How a user reaches it',
@@ -15,13 +13,11 @@ const features = readdirSync('features')
   .map(name => ({ name, text: readFileSync(`features/${name}`, 'utf8') }));
 const all = features.map(({ text }) => text).join('\n');
 
-/** The names in backticks on each line that starts with a label, such as "- Corpus categories:". */
 function listed(text: string, label: string): string[] {
   const lines = text.split('\n');
   const names: string[] = [];
   for (let at = 0; at < lines.length; at++) {
     if (!lines[at].startsWith(`- ${label}:`)) continue;
-    // A list can go on over indented lines.
     let item = lines[at];
     while (lines[at + 1]?.startsWith('  ')) item += lines[++at];
     names.push(...[...item.matchAll(/`([^`]+)`/g)].map(([, name]) => name));
@@ -29,7 +25,6 @@ function listed(text: string, label: string): string[] {
   return names;
 }
 
-/** The "## " and "### " headings of a Markdown file. */
 function headings(path: string): string[] {
   return [...readFileSync(path, 'utf8').matchAll(/^#{2,3} (.+)$/gm)].map(([, heading]) => heading);
 }

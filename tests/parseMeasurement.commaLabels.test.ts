@@ -1,7 +1,3 @@
-// AFA-250: recovery expectations now follow the approved complete-entry contract in PARSING.md.
-// Earlier ticket rationales below describe their historical extraction contract; original
-// assertions are retained separately under design/afa-250.
-// AFA-250: generated arbitrary labels remain in these tests and now reject the whole entry.
 import { describe, it, expect } from 'vitest';
 import { parseMeasurement } from '../src';
 import { tokenize } from '../src/tokenize';
@@ -56,8 +52,6 @@ describe('commas separating labels from measurements', () => {
   });
 });
 
-// Historical AFA-165/179 cases remain here. AFA-250 now rejects the entire unrelated label;
-// original recovery expectations are preserved in the migration artifacts.
 describe('a label that ends in a number word', () => {
   it('rejects an unrelated label before the comma', () => {
     expect(parseMeasurement('phase twenty, 10 cm')).toBeNull();

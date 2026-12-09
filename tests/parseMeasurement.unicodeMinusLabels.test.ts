@@ -1,14 +1,6 @@
-// AFA-250 approved policy revision of main c670d12. Original inputs, assertions and
-// AFA-202/247/248 rationale are archived in main-migration-preparation/main-original.
-// Historical comments below describe the earlier contract; the migrated null cases
-// reject the whole entry under the rule named by their test and exact ledger row.
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement } from '../src';
 
-// AFA-202: a comma separates the numeric label from the negative measurement.
-// The same normalization guard must respect a semicolon after a numeric label too.
-// Expected rejections follow the ticket and the negative-number rule; preservation values
-// follow PARSING.md's numbers, ranges and multipart rules, with 5 * 12 + 11 = 71 inches.
 describe('Unicode minus signs after numeric labels', () => {
   describe.each(['−', '﹣'])('minus %s', sign => {
     it.each([
@@ -21,7 +13,6 @@ describe('Unicode minus signs after numeric labels', () => {
       ['phase twenty  , SIGN5 cm', {}],
       ['phase twenty; SIGN5 cm', {}],
       ['phase 20; SIGN5 cm', {}],
-      // AFA-80's merged decision explicitly keeps '-0 kg, 70 kg' null: -0 counts as signed.
       ['phase 20, SIGN0 kg, 80 lb', { type: 'weight' }],
       ['phase20,SIGN5 cm', {}],
       ['phase ２０， SIGN５ ㎝', {}],
@@ -144,7 +135,6 @@ describe('Unicode minus signs after numeric labels', () => {
     'kg−70.5',
     'phase 20, -0 kg, 80 lb',
     '−0 kg, 80 lb',
-    // Exact AFA-80 merged decisions and their Unicode forms, independent of label handling.
     '-0 kg, 70 kg',
     '−0 kg, 70 kg',
     '﹣0 kg, 70 kg',

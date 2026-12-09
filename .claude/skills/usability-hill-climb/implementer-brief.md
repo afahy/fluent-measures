@@ -47,8 +47,8 @@ or took wrong turns, at the places listed below. Your job is to remove those cau
 
 When you finish, run each gate in "2. Gates" of `.claude/skills/design-hill-climb/SKILL.md`, in
 `{REPO}`. Each one must pass. Don't change a test, a lint rule or the spell checker's word list to
-make a gate pass (AGENTS.md pull request rule 3). Reword the page instead. If `pnpm` isn't on
-PATH, follow `CONTRIBUTING.md`, and never use `--no-verify`.
+make a gate pass (pull request rule 3 in `.claude/skills/pull-request/SKILL.md`). Reword the page
+instead. If `pnpm` isn't on PATH, follow `CONTRIBUTING.md`, and never use `--no-verify`.
 
 ## Look at it
 

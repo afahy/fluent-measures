@@ -1,30 +1,17 @@
 name: PR status
 
-# Sets the `pr-status` commit status on a PR's head commit: what the PR waits on, from
-# .github/scripts/pr-state.mjs. It's informational, not a required check. Events other than
-# pull_request, pull_request_review and pull_request_review_comment run this file from main, so
-# changes here take effect for them once they merge.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   pull_request_review:
     types: [submitted, dismissed]
-  # A deleted reply can leave a bot's thread with no reply again.
   pull_request_review_comment:
     types: [created, deleted]
   issue_comment:
     types: [created, edited, deleted]
-  # No status events (AFA-143). A CI that reports with a commit status shows at the next
-  # scheduled run.
-  # GitHub doesn't send check_suite events for suites that Actions creates, so follow the
-  # workflows that a PR's checks come from. They can start again without a push, for example
-  # after a title edit or a re-run, so a start counts as well as the end. GitHub sends
-  # `requested` only for new runs, but `in_progress` for re-runs too.
   workflow_run:
     workflows: [CI, Commitlint, Regression test, Evidence]
     types: [in_progress, completed]
-  # A missing CI run sends no event when the startup window ends. Check each open PR on a
-  # schedule to report that case and refresh commit statuses.
   schedule:
     - cron: '*/30 * * * *'
   workflow_dispatch:
@@ -32,10 +19,6 @@ on:
 permissions:
   contents: read
 
-# Runs for the same PR take turns, so an older answer can't overwrite a newer one. A run that is
-# already going finishes; a newer one only replaces a run that is still queued, and it reads the
-# PR again anyway. A workflow run for a fork's PR lists no PRs, so its group is the fork's
-# repository and branch.
 concurrency:
   group: pr-status-${{ github.event.pull_request.number || github.event.issue.number || github.event.workflow_run.pull_requests[0].number || (github.event.workflow_run && format('{0}:{1}', github.event.workflow_run.head_repository.full_name, github.event.workflow_run.head_branch)) || github.event_name }}
   cancel-in-progress: false
@@ -43,8 +26,6 @@ concurrency:
 jobs:
   status:
     name: Set the PR status
-    # Skips comments on issues that aren't PRs, and PR events from forks, whose token can't set a
-    # status.
     if: >-
       (github.event_name != 'issue_comment' || github.event.issue.pull_request) &&
       (!github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository)

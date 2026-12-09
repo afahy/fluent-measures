@@ -4,13 +4,7 @@ import { tokenize } from '../src/tokenize';
 const tokens = (input: string): [string, number, number][] =>
   tokenize(input).map(({ text, start, end }) => [text, start, end]);
 
-// AFA-88: cases for each rule that the single scan decides. Tokens have no public specification,
-// and the ticket asks this refactor to keep every result. So each row is what main's tokenizer at
-// f85a98d gave for its input, as a characterization of the passes that the scan replaced. A
-// differential comparison of main and the branch over millions of inputs, in the PR, checks the
-// rest.
 describe('tokenize: the single scan', () => {
-  // A unit right before digits ends its word, but only after a number that starts a word (AFA-62).
   it.each([
     [
       '5ft6',
@@ -200,7 +194,6 @@ describe('tokenize: the single scan', () => {
     expect(tokens(input)).toEqual(expected);
   });
 
-  // "I’m" is one word, also before digits, which a space separates from its unit "m".
   it.each([
     [
       "I'm5",
@@ -323,7 +316,6 @@ describe('tokenize: the single scan', () => {
     expect(tokens(input)).toEqual(expected);
   });
 
-  // A letter and numerals before a comma own it, and a run after a letter or quote mark keeps that context.
   it.each([
     [
       'phase2,180',
@@ -433,7 +425,6 @@ describe('tokenize: the single scan', () => {
     expect(tokens(input)).toEqual(expected);
   });
 
-  // A minus sign is a sign only when no number or number word comes before it.
   it.each([
     [
       'kg −−5',
@@ -502,7 +493,6 @@ describe('tokenize: the single scan', () => {
     expect(tokens(input)).toEqual(expected);
   });
 
-  // A curly quote after a number, a number word or "and a half" is a mark.
   it.each([
     [
       'five’',
@@ -652,7 +642,6 @@ describe('tokenize: the single scan', () => {
     expect(tokens(input)).toEqual(expected);
   });
 
-  // Two marks right after a number are an inch mark, but a third keeps them.
   it.each([
     [
       "5''",
@@ -745,7 +734,6 @@ describe('tokenize: the single scan', () => {
     expect(tokens(input)).toEqual(expected);
   });
 
-  // Long runs and other spaces read like short ones, with the same places.
   it.each([
     [
       'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa5',
@@ -794,7 +782,6 @@ describe('tokenize: the single scan', () => {
     expect(tokens(input)).toEqual(expected);
   });
 
-  // Other characters, the character table, lowercase forms, two fractions in a run, and a comma group that rejects the input.
   it.each([
     [
       '70kg😀',

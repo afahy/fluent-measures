@@ -3,7 +3,10 @@ import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 
 const page = readFileSync(new URL('../docs/index.html', import.meta.url), 'utf8');
-const script = page.slice(page.indexOf('const menus ='), page.indexOf('// The panel only exists'));
+const script = page.slice(
+  page.indexOf('const menus ='),
+  page.indexOf("matchMedia('(min-width: 1024px)')")
+);
 type Target = { closest: (selector: string) => Target | null };
 type Event = { relatedTarget?: Target | null; target?: Target; key?: string };
 
@@ -52,7 +55,6 @@ function headerMenus(): {
 }
 
 describe('header menu focus', () => {
-  // AFA-219: Tab reaches the theme control and then Copy; Shift+Tab reaches the brand.
   it('dismisses the phone overlay without returning focus when focus leaves it', () => {
     const { menus, scrim } = headerMenus();
     menus[0].events.focusout?.({ relatedTarget: { closest: () => null } });

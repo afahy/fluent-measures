@@ -1,17 +1,12 @@
-// Records failures as evidence instead of hiding a failed install/build behind `|| true`.
-// Each invocation uses the pnpm that the workflow set up from this revision's package.json.
 import { spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 
 const [directory, diagnosticsPath, sizePath, setup, requireInstall] = process.argv.slice(2);
-// The old head setup step failed the job on setup/install failure. Base failures, builds and
-// measurements remain informational, as in the old size step. Always write diagnostics first.
 const installationFailure = () => {
   if (requireInstall === '--require-install') process.exitCode = 1;
 };
 const diagnostics = [];
 
-/** @param {string[]} args @param {boolean} capture */
 function run(args, capture = false) {
   return spawnSync('pnpm', args, {
     cwd: directory,
@@ -21,7 +16,6 @@ function run(args, capture = false) {
   });
 }
 
-/** @param {ReturnType<typeof run>} result */
 function failure(result) {
   return result.error?.message ?? `exit ${result.status} (${result.signal ?? 'no signal'})`;
 }
@@ -46,9 +40,8 @@ if (setup !== 'success') {
       );
     } else {
       const measure = run(['exec', 'size-limit', '--json'], true);
-      // Going over a budget exits nonzero but still supplies usable measurements.
       writeFileSync(sizePath, measure.stdout ?? '');
-      let valid = false;
+      let valid;
       try {
         const sizes = JSON.parse(measure.stdout);
         valid =
@@ -56,7 +49,7 @@ if (setup !== 'success') {
           sizes.length > 0 &&
           sizes.every(entry => typeof entry.name === 'string' && Number.isFinite(entry.size));
       } catch {
-        // The diagnostic below makes missing or malformed output explicit in the summary.
+        valid = false;
       }
       if (!valid)
         diagnostics.push(

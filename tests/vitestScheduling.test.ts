@@ -24,11 +24,6 @@ afterEach(() => {
 });
 
 describe('Vitest file scheduling', () => {
-  // AFA-210: outer process-heavy files can overlap each other, and the Git-isolation file can
-  // start a second worker pool alongside them. Exercise the real config at both levels. The
-  // fixtures take exclusive slots, so overlap fails without deliberately causing a five-second
-  // timeout. This detects scheduling, not CPU exhaustion. Check the nested selection separately
-  // too, so a competing outer file cannot prevent us from testing the second worker pool.
   it.each([
     {
       selection: 'outer',
@@ -72,8 +67,6 @@ describe('Vitest file scheduling', () => {
         join(root, 'tests', 'outer', 'gitEnvironment.test.ts')
       );
 
-      // The default CI invocation has no worker override. A cap inherited from the developer's
-      // shell would hide this regression on main (and its nested runner would inherit it too).
       const env = withoutGitRepository();
       delete env.VITEST_MAX_WORKERS;
       const result = spawnSync(
@@ -88,8 +81,6 @@ describe('Vitest file scheduling', () => {
       const output = `${result.stdout}${result.stderr}`;
       expect(result.error, output).toBeUndefined();
       expect(result.status, output).toBe(0);
-      // Every outer file and both nested files must actually finish; an empty selection cannot
-      // satisfy the scheduling assertion by doing no work.
       expect(readdirSync(join(root, 'completed')).sort()).toEqual(completed);
     }
   );

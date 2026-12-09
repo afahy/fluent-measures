@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement, type ParseOptions } from '../src';
 
-// AFA-183: reject runtime inputs before reading options or processing text. The public parameter
-// stays string; assertions deliberately pass values that JavaScript and unvalidated JSON can send.
 describe('measurement input limits', () => {
   it.each([
     { input: ['6 ft'] },
@@ -33,8 +31,6 @@ describe('measurement input limits', () => {
     expect(parseMeasurement(72 as unknown as string, null as unknown as ParseOptions)).toBeNull();
   });
 
-  // These exact inputs and expected results come from the ticket. The length includes trailing
-  // spaces, even though the parser trims them before looking for measurements.
   it('returns null for 1001 raw characters before trimming', () => {
     expect(parseMeasurement('5 ft' + ' '.repeat(997))).toBeNull();
   });
@@ -76,7 +72,6 @@ describe('measurement input limits', () => {
   });
 
   it('checks raw length before normalization but after option validation', () => {
-    // Two UTF-16 code units, though normalization expands ½ to three characters (1/2).
     expect(parseMeasurement('½m', { maxLength: 2 })).toMatchObject({ value: 0.5, unit: 'm' });
     expect(() =>
       parseMeasurement('5 ft', { maxLength: 3, allowUnqualified: true } as unknown as ParseOptions)

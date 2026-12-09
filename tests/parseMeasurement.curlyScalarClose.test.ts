@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement, type ParseOptions, type ParsedValue } from '../src';
 
-// AFA-266 owns selected curly pairs; the two pair controls preserve main null here.
-// AFA-265 probe: a numeric feet mark and a distinct closing quote remain separate.
-// AFA-277: quotation marks and brackets cannot surround an entry, a measurement of a pair or a
-// number. Each row with such a wrapper expects null.
 const cases: [string, ParseOptions, ParsedValue | null][] = [
   ['‘6’’', {}, null],
   ['‘5.5’’', {}, null],

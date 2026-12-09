@@ -1,53 +1,24 @@
-// Files a record when Codex or Claude posts a finding on a pull request that has already merged
-// or closed, because no agent watches a closed PR (AFA-101). Used by
-// .github/workflows/late-bot-findings.yml.
-//
-// It reads the event from GITHUB_EVENT_PATH. With LINEAR_API_KEY set, it files a Linear issue
-// in LINEAR_PROJECT_ID's project for LINEAR_TEAM_ID. Without it, it opens a GitHub issue
-// labeled `late-bot-finding`, using GITHUB_TOKEN. A later finding on the same PR becomes a
-// comment on that record. Comment text is only ever data here: it's quoted into the record,
-// never run.
-//
-// One review can send several events at once, one for each of its comments, and each run
-// files the finding in its own job. Two runs that find no record can both open one, so after
-// opening a record, a run looks again, and if an older record for the PR exists, it moves its
-// finding there and removes its own.
-
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 export const BOTS = new Set(['chatgpt-codex-connector[bot]', 'claude[bot]']);
 export const LABEL = 'late-bot-finding';
 
-/**
- * Codex comments that hold no finding, by how they start: its summary, and its notes that it
- * found nothing or ran out of reviews. A finding that only mentions these words still counts.
- */
 const ROUTINE =
   /^\s*(?:<!-- codex-pull-request-review-summary -->|Codex Review: Didn't find any major issues|You have reached your Codex usage limits)/i;
 
-/** Codex's reply when it finishes a task that someone asked it for: a summary and a link. */
 const CODEX_TASK = /^\s*### Summary\b[\s\S]*\[View task →\]\(https:\/\/chatgpt\.com\/[^\s)]*\)\s*$/;
 
-/** Sections of a review body that hold findings outside its review threads. */
 const BODY_FINDINGS = /(outside diff range) comments \((\d+)\)/gi;
 
-/** How much of a bot's text a record quotes. */
 const EXCERPT_LENGTH = 600;
 
 const HTML_COMMENT = /<!--[\s\S]*?-->/g;
-/**
- * A tag that the bots write, in lower case, with attributes in HTML form. Text such as
- * `Promise<string>`, `f<T>(a: Array<T>)` or the placeholder `<sha>` isn't a tag.
- */
 const TAG =
   /<\/?(?:a|b|blockquote|br|code|details|em|hr|i|img|li|ol|p|pre|relative-time|strong|sub|summary|sup|table|tbody|td|th|thead|tr|ul)(?:\s+[\w:.-]+(?:=(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*\s*\/?>/g;
-/** Three or more line breaks with only spaces between them. The next line keeps its indent. */
 const BLANK_LINES = /\n(?:[^\S\n]*\n){2,}/g;
-/** A collapsed section with no section inside it. */
 const INNERMOST_DETAILS = /<details\b[^>]*>(?:(?!<details\b)[\s\S])*?<\/details>/gi;
 
-/** The columns that a line's leading spaces and tabs take, with a tab stop every 4 columns. */
 function indentOf(line) {
   let columns = 0;
   for (const character of /^[ \t]*/.exec(line)?.[0] ?? '') {
@@ -56,19 +27,8 @@ function indentOf(line) {
   return columns;
 }
 
-/** A list marker, such as `-` or `1.`, with the spaces after it. */
 const LIST_MARKER = /^(?:[-+*]|\d{1,9}[.)])(?: {1,4}|$)/;
 
-/**
- * Whether a line, without its quote marks, starts or ends one of the bots' collapsed sections:
- * `<details>` alone on its line with a `<summary>` on the next line, or a line that starts with
- * `</blockquote></details>`. HTML code usually puts a `<summary>` on the same line, as in
- * `<details><summary>x</summary></details>`, but it can hold such lines too (AFA-145).
- *
- * @param {string} line
- * @param {string} next The next line, without its quote marks.
- * @returns {boolean}
- */
 function sectionLine(line, next) {
   return (
     /^<\/blockquote><\/details>/.test(line) ||
@@ -76,40 +36,11 @@ function sectionLine(line, next) {
   );
 }
 
-/**
- * The run of marks that opens a fence at the start of a line's text, or null. A backtick fence
- * has no backtick after its run.
- *
- * @param {string} words
- * @returns {string | null}
- */
 function fenceRun(words) {
   const open = /^(`{3,}|~{3,})(.*)$/.exec(words);
   return open && !(open[1][0] === '`' && open[2].includes('`')) ? open[1] : null;
 }
 
-/**
- * The code blocks in Markdown text, read line by line as CommonMark reads them. A line break can
- * be `\n` or `\r\n`. A line can start with `>` marks, which put it in a quote, and with a list
- * marker, which starts a list item. Indents count from the text of the list item.
- * - A fence is three or more backticks or tildes, indented at most three columns. A line of at
- *   least as many of the same marks and spaces or tabs closes it. A fence also ends with its quote
- *   or list item. A fence that is still open at the end of the text isn't code: a bot that doesn't
- *   close a fence more likely broke its Markdown than put the rest of its comment in code.
- * - A fence that is open at a line that starts or ends one of the bots' collapsed sections isn't
- *   code either, unless it closes before the next such line. Then the line is HTML code in it
- *   (AFA-145). The start of one of the bots' own subsections, whose summary starts with an emoji,
- *   as in "🤖 Prompt for AI Agents" and "🔧 Suggested fix", always ends an open fence. One case:
- *   a suggested diff for a Markdown file can hold a line of three backticks, which closes its fence
- *   early, and the fence after it would pair with the fence in the next subsection (AFA-123).
- * - The opening line of a fence that isn't code is in `marks`, so its backticks open no code span.
- * - A line indented four columns starts an indented block, but not right after a paragraph line.
- *   The block ends before the next line that has text and a smaller indent.
- *
- * @param {string} text
- * @returns {{ ranges: { start: number, end: number, inline: boolean, marks: number }[],
- *   marks: { start: number, end: number }[] }}
- */
 function codeBlocks(text) {
   /** @type {{ start: number, end: number, inline: boolean, marks: number }[]} */
   const ranges = [];
@@ -119,27 +50,13 @@ function codeBlocks(text) {
   let fence = null;
   let block = -1;
   let blockEnd = 0;
-  /** The columns where the text of each open list item starts, the innermost last. */
   const lists = [];
   let depth = 0;
-  // Whether the line before ends no paragraph: a blank line, the start of the text or of a quote,
-  // or the end of a fence.
   let blank = true;
   let start = 0;
   const lines = text.split('\n');
-  /** The line at `at`, without its `\r` and quote marks. */
   const bare = (/** @type {number} */ at) =>
     (lines[at] ?? '').replace(/\r$/, '').replace(/^(?: {0,3}> ?)*/, '');
-  /**
-   * How the line at `at` stands to the open fence: `close` if it closes the fence, `inside` if it's
-   * in the fence, or `ended` if the fence's quote or list item ended before it. In a fence, only
-   * the fence's own quote marks are marks. A closing line must be in the fence's list item, at most
-   * three columns past its text.
-   *
-   * @param {{ mark: string, length: number, quote: RegExp, list: number }} open
-   * @param {number} at
-   * @returns {'close' | 'inside' | 'ended'}
-   */
   const fenceLine = (open, at) => {
     const line = (lines[at] ?? '').replace(/\r$/, '');
     const quote = open.quote.exec(line);
@@ -158,15 +75,7 @@ function codeBlocks(text) {
     }
     return rest.trim() === '' || indent >= open.list ? 'inside' : 'ended';
   };
-  /**
-   * Whether a fence that is open at the section line at `at` closes before the next section line,
-   * so that the section line is code in it.
-   *
-   * @param {{ mark: string, length: number, quote: RegExp, list: number }} open
-   * @param {number} at
-   */
   const closesInSection = (open, at) => {
-    // The summary's text, without inline tags such as `<b>`.
     const summary = /^<details>[ \t]*$/.test(bare(at))
       ? /^<summary>(.*)$/.exec(bare(at + 1))?.[1].replace(/<[^>]*>/g, '')
       : undefined;
@@ -176,7 +85,6 @@ function codeBlocks(text) {
       const state = fenceLine(open, next);
       if (state !== 'inside') return state === 'close';
     }
-    // The fence never closes, so it isn't code anyway.
     return false;
   };
   for (const [at, raw] of lines.entries()) {
@@ -200,7 +108,6 @@ function codeBlocks(text) {
         start = end + 1;
         continue;
       }
-      // The quote or the list item ended, and the fence with it.
       ranges.push({ start: fence.start, end: start - 1, inline: false, marks: 0 });
       fence = null;
       blank = true;
@@ -212,8 +119,6 @@ function codeBlocks(text) {
     const indent = indentOf(rest);
     const content = rest.trimStart();
     if (lineDepth !== depth) {
-      // A quote starts a new container. A line after a quote, without its marks, can go on with
-      // the quote's paragraph.
       if (block !== -1) ranges.push({ start: block, end: blockEnd, inline: false, marks: 0 });
       block = -1;
       lists.length = 0;
@@ -225,8 +130,6 @@ function codeBlocks(text) {
       start = end + 1;
       continue;
     }
-    // A line with a smaller indent ends the list items that it isn't in, unless it goes on with
-    // their paragraph.
     if (indent < (lists.at(-1) ?? 0) && (blank || fenceRun(content) || LIST_MARKER.test(content))) {
       while (lists.length && indent < (lists.at(-1) ?? 0)) lists.pop();
     }
@@ -266,16 +169,6 @@ function codeBlocks(text) {
   return { ranges, marks };
 }
 
-/**
- * The code in Markdown text: the code blocks that `codeBlocks` finds, and the code spans outside
- * them. Each range runs from `start` to `end`, with its marks, and `inline` is true for a code
- * span, whose run of backticks is `marks` long. A span starts at a run of backticks and ends at
- * the next run of the same length. An odd number of backslashes before a backtick makes it plain
- * text. A span ends at a blank line, so a stray backtick can't hide a collapsed section.
- *
- * @param {string} text
- * @returns {{ start: number, end: number, inline: boolean, marks: number }[]}
- */
 function codeRanges(text) {
   const { ranges, marks } = codeBlocks(text);
   const blocks = mask(text, [...ranges, ...marks]);
@@ -291,7 +184,6 @@ function codeRanges(text) {
     while (blocks[end] === '`') end += 1;
     const run = blocks.slice(at, end);
     let close = blocks.indexOf(run, end);
-    // A run of a different length doesn't close the span.
     while (close !== -1 && (blocks[close - 1] === '`' || blocks[close + run.length] === '`')) {
       close = blocks.indexOf(run, close + 1);
     }
@@ -305,14 +197,6 @@ function codeRanges(text) {
   return ranges;
 }
 
-/**
- * The text with each range blanked out. Line breaks stay, and the length doesn't change, so an
- * index is the same in both.
- *
- * @param {string} text
- * @param {{ start: number, end: number }[]} ranges
- * @returns {string}
- */
 function mask(text, ranges) {
   let masked = text;
   for (const { start, end } of ranges) {
@@ -322,28 +206,15 @@ function mask(text, ranges) {
   return masked;
 }
 
-/**
- * @param {string} text
- * @returns {string}
- */
 function maskCode(text) {
   return mask(text, codeRanges(text));
 }
 
-/**
- * Removes each pattern's matches outside code again and again until none is left. One pass
- * isn't enough: removing `<!---->` from `<!<!---->-- x -->` leaves a new comment behind.
- *
- * @param {string} text
- * @param {RegExp[]} patterns Global patterns, removed in this order on each pass.
- * @returns {string}
- */
 function removeAll(text, patterns) {
   let previous;
   do {
     previous = text;
     for (const pattern of patterns) {
-      // Matches don't overlap, so removing the last one first keeps each index right.
       for (const match of [...maskCode(text).matchAll(pattern)].reverse()) {
         const start = match.index ?? 0;
         text = text.slice(0, start) + text.slice(start + match[0].length);
@@ -353,18 +224,6 @@ function removeAll(text, patterns) {
   return text;
 }
 
-/**
- * @typedef {{ pr: number, title: string, prUrl: string, closed: string, author: string,
- *   url: string, summary: string, excerpt: string }} Finding
- */
-
-/**
- * The PR and comment in a pull_request_review, pull_request_review_comment or issue_comment
- * event, or null for an event this script doesn't handle.
- *
- * @param {string} name The event name, as in GITHUB_EVENT_NAME.
- * @param {any} event The event payload.
- */
 function parts(name, event) {
   if (name === 'issue_comment') {
     if (!event.issue?.pull_request) return null;
@@ -379,14 +238,6 @@ function parts(name, event) {
   return null;
 }
 
-/**
- * The finding in an event, or null if the event isn't a Codex or Claude finding on a closed
- * PR.
- *
- * @param {string} name
- * @param {any} event
- * @returns {Finding | null}
- */
 export function lateFinding(name, event) {
   const found = parts(name, event);
   if (!found || !found.item) return null;
@@ -399,22 +250,15 @@ export function lateFinding(name, event) {
   let summary;
   let text = body;
   if (kind === 'thread') {
-    // A bot's reply in a thread answers a person who is already in that thread.
     if (item.in_reply_to_id) return null;
     summary = `a review comment on \`${item.path}\``;
   } else if (kind === 'review') {
-    // The findings in a review's threads arrive as their own events. A review body can also hold
-    // findings outside the diff, inside collapsed sections.
     const sections = findingSections(body);
     if (sections.titles.length === 0) return null;
     const names = sections.titles.map(
       m => `${m[2]} ${m[1].toLowerCase()} comment${m[2] === '1' ? '' : 's'}`
     );
     summary = `a review with ${names.join(' and ')}`;
-    // Quote only the sections of findings, so the collapsed sections after them, such as the
-    // review's settings, stay out. Drop the prompts for AI agents, which repeat the findings as
-    // instructions. In a Markdown quote, a `>` starts each line between the tags. HTML comments
-    // go first, so a prompt's tag in a comment can't pair with a real `</details>`.
     const prompts =
       /<details\b[^>]*>[\s>]*<summary>[^<]*prompt[^<]*<\/summary>(?:(?!<details\b)[\s\S])*?<\/details>/gi;
     text = plainText(removeAll(sections.text, [HTML_COMMENT, prompts]));
@@ -436,19 +280,6 @@ export function lateFinding(name, event) {
   };
 }
 
-/**
- * The sections of findings in a review body, outside code and HTML comments. A title in a
- * `<summary>` is collapsed, and its section runs to the `</details>` that closes it. Any other
- * title must start its line, after marks such as `**` and an emoji. Its section holds the
- * collapsed sections of files, such as `src/a.ts (1)`, and of prompts. A file's summary starts
- * with a letter, a digit, `.`, `_`, `/` or `-`, and ends with a count. It ends at the next title,
- * at another collapsed section, such as the review's settings, or at a `</details>` that closes
- * one around it. A title inside a section that is already quoted adds nothing, and a section
- * with no end runs to the end of the body.
- *
- * @param {string} body
- * @returns {{ titles: RegExpMatchArray[], text: string }}
- */
 function findingSections(body) {
   const code = maskCode(body);
   const comments = [...code.matchAll(HTML_COMMENT)].map(({ index = 0, 0: comment }) => ({
@@ -457,7 +288,6 @@ function findingSections(body) {
   }));
   const masked = mask(code, comments);
   const summaryTags = [...masked.matchAll(/<(\/?)summary\b[^>]*>/gi)];
-  /** Whether the text at `index` is inside a `<summary>` element. */
   const inSummary = (/** @type {number} */ index) => {
     let open = false;
     for (const tag of summaryTags) {
@@ -481,7 +311,6 @@ function findingSections(body) {
     if (index < end) continue;
     end = collapsed ? body.length : (all[n + 1]?.title.index ?? body.length);
     let depth = collapsed ? 1 : 0;
-    // In a Markdown quote, a `>` starts each line between the tags.
     const tags = /<(\/?)details\b[^>]*>(?:[\s>]*<summary\b[^>]*>([^<]*)<\/summary>)?/gi;
     for (const tag of masked.slice(index, end).matchAll(tags)) {
       const inner =
@@ -505,39 +334,19 @@ function findingSections(body) {
   return { titles, text: parts.join('\n\n') };
 }
 
-/**
- * HTML reduced to its text: the tags that the bots write go, outside code, and so do the blank
- * lines that they leave.
- *
- * @param {string} html
- * @returns {string}
- */
 export function plainText(html) {
   return removeAll(html, [HTML_COMMENT, TAG]).replace(BLANK_LINES, '\n\n').trim();
 }
 
-/**
- * The first part of a bot's comment as a Markdown quote, without HTML comments and collapsed
- * sections. Collapsed sections hold prompts for AI agents, analysis logs and settings, and they
- * can nest.
- *
- * @param {string} body
- * @returns {string}
- */
 export function excerpt(body) {
-  // Innermost sections go first, so a nested section goes with the one around it.
   const text = removeAll(body, [HTML_COMMENT, INNERMOST_DETAILS])
     .replace(BLANK_LINES, '\n\n')
     .trim();
-  // Count characters, not UTF-16 units, so the cut doesn't split an emoji.
   const characters = Array.from(text);
   let short = text;
   if (characters.length > EXCERPT_LENGTH) {
     let cut = characters.slice(0, EXCERPT_LENGTH).join('').length;
     let close = '';
-    // A cut inside a code span would leave the HTML in it live, so the span gets its closing
-    // backticks. A cut in a span's opening backticks moves before the span. A cut fence or
-    // indented block stays code to the end of the quote.
     for (const { start, end, inline, marks } of codeRanges(text)) {
       if (!inline || cut <= start || cut >= end) continue;
       if (cut <= start + marks) cut = start;
@@ -551,20 +360,10 @@ export function excerpt(body) {
     .join('\n');
 }
 
-/**
- * The record's title, which is also how a later finding on the same PR finds it.
- *
- * @param {Finding} finding
- * @returns {string}
- */
 export function recordTitle(finding) {
   return `Bot findings after #${finding.pr} ${finding.closed}`;
 }
 
-/**
- * @param {Finding} finding
- * @returns {string}
- */
 export function recordEntry(finding) {
   return [
     `${finding.author} left ${finding.summary} on [#${finding.pr}](${finding.prUrl}) after it ${finding.closed}: ${finding.url}`,
@@ -573,24 +372,14 @@ export function recordEntry(finding) {
   ].join('\n');
 }
 
-/**
- * @param {Finding} finding
- * @returns {string}
- */
 export function recordBody(finding) {
   return [
-    `Codex or Claude posted findings on [#${finding.pr}](${finding.prUrl}) (${finding.title}) after it ${finding.closed}, so no agent was watching. Judge each one as AGENTS.md "Handle findings and CI" says.`,
+    `Codex or Claude posted findings on [#${finding.pr}](${finding.prUrl}) (${finding.title}) after it ${finding.closed}, so no agent was watching. Judge each one as .claude/skills/handle-findings/SKILL.md says.`,
     '',
     recordEntry(finding),
   ].join('\n');
 }
 
-/**
- * @param {typeof fetch} get
- * @param {string} url
- * @param {RequestInit & { headers: Record<string, string> }} init
- * @param {number[]} [allowed] Statuses besides 2xx that aren't errors.
- */
 async function call(get, url, init, allowed = []) {
   const response = await get(url, init);
   if (!response.ok && !allowed.includes(response.status)) {
@@ -601,13 +390,6 @@ async function call(get, url, init, allowed = []) {
   return { response, data: response.ok ? await response.json() : null };
 }
 
-/**
- * Adds the finding to the open GitHub issue for the PR, or opens one.
- *
- * @param {Finding} finding
- * @param {{ repo: string, token: string, apiUrl?: string, fetch?: typeof fetch }} options
- * @returns {Promise<string>} The issue's URL.
- */
 export async function fileOnGitHub(
   finding,
   { repo, token, apiUrl = 'https://api.github.com', fetch: get = fetch }
@@ -619,10 +401,6 @@ export async function fileOnGitHub(
     'Content-Type': 'application/json',
   };
   const title = recordTitle(finding);
-  /**
-   * @returns {Promise<{ id: number, number: number, html_url: string }[]>} The PR's open records,
-   *   oldest first.
-   */
   const records = async () => {
     /** @type {{ id: number, number: number, title: string, html_url: string }[]} */
     const issues = [];
@@ -635,7 +413,6 @@ export async function fileOnGitHub(
     }
     return issues.filter(i => i.title === title).sort((a, b) => a.number - b.number);
   };
-  /** @param {number} number */
   const comment = async number =>
     call(get, `${apiUrl}/repos/${repo}/issues/${number}/comments`, {
       method: 'POST',
@@ -648,7 +425,6 @@ export async function fileOnGitHub(
     await comment(existing.number);
     return existing.html_url;
   }
-  // Create the label the first time. 422 means it exists already.
   await call(
     get,
     `${apiUrl}/repos/${repo}/labels`,
@@ -668,7 +444,6 @@ export async function fileOnGitHub(
     headers,
     body: JSON.stringify({ title, body: recordBody(finding), labels: [LABEL] }),
   });
-  // Another run may have opened a record for the same PR at the same time.
   const [oldest] = await records();
   if (oldest && oldest.number !== created.number) {
     await comment(oldest.number);
@@ -686,18 +461,7 @@ export async function fileOnGitHub(
   return created.html_url;
 }
 
-/**
- * Adds the finding to the open Linear issue for the PR, or files one.
- *
- * @param {Finding} finding
- * @param {{ apiKey: string, teamId: string, projectId: string, fetch?: typeof fetch }} options
- * @returns {Promise<string>} The issue's URL.
- */
 export async function fileOnLinear(finding, { apiKey, teamId, projectId, fetch: get = fetch }) {
-  /**
-   * @param {string} query
-   * @param {Record<string, unknown>} variables
-   */
   const graphql = async (query, variables) => {
     const { data: result } = await call(get, 'https://api.linear.app/graphql', {
       method: 'POST',
@@ -705,14 +469,12 @@ export async function fileOnLinear(finding, { apiKey, teamId, projectId, fetch: 
       body: JSON.stringify({ query, variables }),
     });
     if (result.errors?.length) throw new Error(`Linear: ${result.errors[0].message}`);
-    // A mutation can fail without an error, with `success: false`.
     for (const [name, value] of Object.entries(result.data ?? {})) {
       if (value?.success === false) throw new Error(`Linear: ${name} did not succeed`);
     }
     return result.data;
   };
   const title = recordTitle(finding);
-  /** @returns {Promise<{ id: string, url: string }[]>} The PR's open records, oldest first. */
   const records = async () => {
     const found = await graphql(
       `
@@ -740,7 +502,6 @@ export async function fileOnLinear(finding, { apiKey, teamId, projectId, fetch: 
       (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)
     );
   };
-  /** @param {string} issueId */
   const comment = async issueId =>
     graphql(
       'mutation Comment($input: CommentCreateInput!) { commentCreate(input: $input) { success } }',
@@ -757,11 +518,9 @@ export async function fileOnLinear(finding, { apiKey, teamId, projectId, fetch: 
     { input: { teamId, projectId, title, description: recordBody(finding) } }
   );
   const issue = created.issueCreate.issue;
-  // Another run may have filed a record for the same PR at the same time.
   const [oldest] = await records();
   if (oldest && oldest.id !== issue.id) {
     await comment(oldest.id);
-    // Deleting moves the issue to Linear's trash, where it can be restored.
     await graphql('mutation Delete($id: String!) { issueDelete(id: $id) { success } }', {
       id: issue.id,
     });

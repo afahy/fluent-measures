@@ -1,6 +1,3 @@
-// AFA-246: real-browser palette behavior, text/token/control contrast and responsive checks.
-// pnpm exec node .github/scripts/docs-palettes.mjs [report.json]
-// Regenerates the isolated preview before checking it; production is checked separately below.
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -35,7 +32,6 @@ function probe() {
   const style = getComputedStyle(document.documentElement);
   const canvas = document.createElement('canvas').getContext('2d');
   const rgb = value => {
-    // Composite translucent tokens over the page, as the browser paints them.
     canvas.fillStyle = style.getPropertyValue('--bg').trim();
     canvas.fillRect(0, 0, 1, 1);
     canvas.fillStyle = value;
@@ -105,8 +101,6 @@ function probe() {
   const result = getComputedStyle(document.querySelector('.result'));
   const tokenCount = document.querySelectorAll('pre .token').length;
   return {
-    // Hero outlines supplement labeled buttons; their external contrast is diagnostic.
-    // WCAG 1.4.11 Boundaries requires the identifying content and focus indicator.
     decorativeHeroBorder: ratio(color('border-control'), color('bg-tint')),
     pairs,
     failures,
@@ -118,7 +112,6 @@ function probe() {
   };
 }
 try {
-  // AFA-246: comparing palettes must keep the documentation at the same position.
   for (const width of [320, 390, 1440]) {
     for (const scheme of ['light', 'dark']) {
       await browser.load(`${base}?palette=braun`, {
@@ -168,7 +161,6 @@ try {
     for (const scheme of ['light', 'dark']) {
       const url = `${base}?palette=${name}`;
       await browser.load(url, { width: 1440, height: 900, scale: 1, scheme });
-      // Open all disclosure content before measuring; check the initialized controls too.
       await browser.evaluate(
         `document.querySelectorAll('main details').forEach(el=>el.open=true); document.querySelector('[data-demo-more]').click()`
       );

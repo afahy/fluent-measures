@@ -1,6 +1,3 @@
-// AFA-250: recovery expectations now follow the approved complete-entry contract in PARSING.md.
-// Earlier ticket rationales below describe their historical extraction contract; original
-// assertions are retained separately under design/afa-250.
 import { describe, it, expect } from 'vitest';
 import { parseMeasurement } from '../src';
 
@@ -243,8 +240,6 @@ describe('hyphenated height review regressions', () => {
     }
   );
 
-  // AFA-251 intentionally retires the earlier semicolon-discarding fallback: a default applies
-  // only to the complete unwrapped number, as approved with AFA-250's shared boundary.
   it.each(['180;', ';180', 'one hundred;fifty;'])(
     'rejects semicolons in default-unit input %s',
     raw => {
@@ -271,7 +266,6 @@ describe('hyphenated height review regressions', () => {
   );
 
   it('rejects incompatible units across a compound separator', () => {
-    // 5 ft is 1.524 m, which doesn't agree with 1 m, so there's no single answer.
     const raw = '5 ft-1 m';
     expect(parseMeasurement(raw)).toBeNull();
     expect(parseMeasurement(raw, { normalizedUnit: 'ft' })).toBeNull();
@@ -279,7 +273,6 @@ describe('hyphenated height review regressions', () => {
   });
 });
 
-// AFA-250: retain every original explicit selector/inference path when recovery becomes null.
 it.each([
   ['0 feet, 180 lbs', { normalizedUnit: 'lb' }],
   ['0 feet, 180 lbs', { normalizedUnit: 'kg' }],

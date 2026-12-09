@@ -1,14 +1,9 @@
-// AFA-250: recovery expectations now follow the approved complete-entry contract in PARSING.md.
-// Earlier ticket rationales below describe their historical extraction contract; original
-// assertions are retained separately under design/afa-250.
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement, type ParseOptions } from '../src';
 
 const weightOptions: ParseOptions[] = [{}, { type: 'weight' }];
 
 describe.each(weightOptions)('signed supported weight ownership with %o', options => {
-  // AFA-203's four failure inputs. PARSING.md rejects an incomplete weight: the supported
-  // prefix owns its signed amount, leaving the separately numbered grams part connected.
   it.each([
     'kg -twenty five 5 grams; actual 70 kg',
     'kg -20 5 grams; actual 70 kg',
@@ -18,8 +13,6 @@ describe.each(weightOptions)('signed supported weight ownership with %o', option
     expect(parseMeasurement(raw, options)).toBeNull();
   });
 
-  // Independent review: a semicolon between a prefix and its signed amount is still inside
-  // that part (PARSING.md, Semicolons). The signed reader ends just before the sign.
   it.each([
     'kg; -20 5 grams; actual 70 kg',
     'kg;; -twenty five 5 grams; actual 70 kg',
@@ -29,8 +22,6 @@ describe.each(weightOptions)('signed supported weight ownership with %o', option
     expect(parseMeasurement(raw, options)).toBeNull();
   });
 
-  // The same Unsupported Units rule covers supported aliases, labels, fractions, signs on
-  // number words, either unit order, and separators between the two independently owned parts.
   it.each([
     'kilograms -20 5 grams; actual 70 kg',
     'pounds -20 5 ounces; actual 70 kg',
@@ -52,8 +43,6 @@ describe.each(weightOptions)('signed supported weight ownership with %o', option
     expect(parseMeasurement(raw, options)).toBeNull();
   });
 
-  // Ticket controls and the public number/label rules. A separately owned supported number
-  // never becomes an unsupported prefix's amount; unrelated text still separates fields.
   it.each([
     'stone -5 lb; actual 70 kg',
     'I drink 8 oz of water, weight 180 lbs',

@@ -26,9 +26,6 @@ afterEach(() => {
   }
 });
 
-// Run the installed V8 provider, including its untested-file discovery and threshold checks.
-// Copy the real config so its project root is the fixture, rather than this checkout. These are
-// temporary fixtures, not additional git checkouts.
 function runCoverage(
   ancestor: string,
   coverAll: boolean
@@ -46,7 +43,6 @@ function runCoverage(
     'vitest.config.ts': readFileSync(new URL('../vitest.config.ts', import.meta.url), 'utf8'),
     'src/value.ts': 'export function value(enabled: boolean) { if (enabled) return 42; return 0; }',
     'src/nested/unused.ts': 'export function unused() { return 7; }',
-    // None of these functions is called. Including any of them must fail the 100% threshold.
     'src/.hidden.ts': 'export function hidden() { return 1; }',
     'src/.github/tool.ts': 'export function hidden() { return 1; }',
     'src/.stryker-tmp/tool.ts': 'export function hidden() { return 1; }',
@@ -55,8 +51,6 @@ function runCoverage(
     '.github/tool.ts': 'export function outside() { return 1; }',
     '.stryker-tmp/tool.ts': 'export function outside() { return 1; }',
     'other/tool.ts': 'export function outside() { return 1; }',
-    // Keep fixture imports separate from this test: the mutation-cache check scans test
-    // imports to find tests of this repository's parser, not this temporary source tree.
     'tests/value.test.ts': readFileSync(
       new URL('./fixtures/coverage-config/value.test.ts.txt', import.meta.url),
       'utf8'
@@ -112,9 +106,6 @@ describe('coverage configuration', () => {
     });
   });
 
-  // AFA-193: **/[.]** matched an absolute checkout path's .t3 or .codex ancestor,
-  // producing an empty report that passed all thresholds. Every location must cover the
-  // same visible source files and reject the same deliberately uncovered function.
   describe.each(['ordinary', '.t3/worktrees', '.codex/worktrees'])('under %s', ancestor => {
     it(
       'reports the intended files at 100% and excludes repository dot paths',
