@@ -17,7 +17,7 @@
   "flagWords": [],
   "useGitignore": true,
   "files": ["**/*.md", "docs/**/*.html", ".github/**/*.md", ".claude/**/*.md"],
-  "ignorePaths": ["coverage/**", "src/**", "tests/**"],
+  "ignorePaths": ["coverage/**", "src/**", "tests/**", ".claude/worktrees/**"],
   "patterns": [
     {
       "name": "config-comments",

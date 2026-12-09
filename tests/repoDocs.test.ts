@@ -1,8 +1,20 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
-import { join, matchesGlob } from 'node:path';
+import { tmpdir } from 'node:os';
+import { dirname, join, matchesGlob, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { git, withoutGitRepository } from './gitEnvironment';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const readText = (relativePath: string): string => readFileSync(join(root, relativePath), 'utf8');
@@ -21,18 +33,41 @@ const IGNORED_DIRS = new Set([
   'reports',
 ]);
 
-function walkFiles(directory = '.'): string[] {
-  const full = directory === '.' ? root : join(root, directory);
+function walkFiles(base: string, directory = '.'): string[] {
+  const full = directory === '.' ? base : join(base, directory);
   return readdirSync(full, { withFileTypes: true }).flatMap(entry => {
     const relativePath = directory === '.' ? entry.name : `${directory}/${entry.name}`;
     if (entry.isDirectory()) {
-      return IGNORED_DIRS.has(entry.name) ? [] : walkFiles(relativePath);
+      return IGNORED_DIRS.has(entry.name) ? [] : walkFiles(base, relativePath);
     }
     return entry.isFile() ? [relativePath] : [];
   });
 }
 
-const repoFiles = walkFiles();
+function trackedFiles(base: string): string[] {
+  try {
+    return git(base, 'ls-files', '-z')
+      .split('\0')
+      .filter(
+        file =>
+          file !== '' &&
+          !file
+            .split('/')
+            .slice(0, -1)
+            .some(folder => IGNORED_DIRS.has(folder)) &&
+          existsSync(join(base, file))
+      );
+  } catch {
+    return [];
+  }
+}
+
+function listRepositoryFiles(base: string): string[] {
+  const tracked = trackedFiles(base);
+  return tracked.length > 0 ? tracked : walkFiles(base);
+}
+
+const repoFiles = listRepositoryFiles(root);
 const markdownFiles = repoFiles.filter(file => file.endsWith('.md'));
 const agentDocFiles = markdownFiles.filter(
   file =>
@@ -41,6 +76,45 @@ const agentDocFiles = markdownFiles.filter(
     file === 'RELEASING.md' ||
     file.startsWith('.claude/skills/')
 );
+
+describe('the repository file list', () => {
+  it('lists tracked files only in a git repository', () => {
+    const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'fluent-measures-repo-files-')));
+    try {
+      git(scratch, 'init', '--quiet', '--initial-branch', 'main');
+      mkdirSync(join(scratch, '.github'));
+      mkdirSync(join(scratch, '.changeset'));
+      for (const file of ['README.md', '.github/a.md', '.changeset/a.md', 'removed.md']) {
+        writeFileSync(join(scratch, file), '');
+      }
+      git(scratch, 'add', '.');
+      rmSync(join(scratch, 'removed.md'));
+      mkdirSync(join(scratch, '.cursor', 'commands'), { recursive: true });
+      writeFileSync(join(scratch, '.cursor', 'commands', 'a.md'), '');
+      writeFileSync(join(scratch, 'untracked.md'), '');
+
+      expect(listRepositoryFiles(scratch).sort()).toEqual(['.github/a.md', 'README.md']);
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
+  it('reads the folder when git tracks no file in it', () => {
+    const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'fluent-measures-repo-files-')));
+    try {
+      git(scratch, 'init', '--quiet', '--initial-branch', 'main');
+      mkdirSync(join(scratch, 'docs'));
+      mkdirSync(join(scratch, 'node_modules'));
+      for (const file of ['README.md', 'docs/a.md', 'node_modules/a.md']) {
+        writeFileSync(join(scratch, file), '');
+      }
+
+      expect(listRepositoryFiles(scratch).sort()).toEqual(['README.md', 'docs/a.md']);
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+});
 
 describe('spellcheck and config coverage', () => {
   const cspell = readJson<{
@@ -57,22 +131,73 @@ describe('spellcheck and config coverage', () => {
     expect(unchecked).toEqual([]);
   });
 
-  it('runs cspell in lint-staged for every dot-folder with Markdown files', () => {
-    const dotFolders = [
-      ...new Set(
-        markdownFiles
-          .filter(file => file.startsWith('.') && file.includes('/'))
-          .map(file => file.split('/')[0])
-      ),
-    ];
-    const cspellGlobs = Object.entries(lintStaged)
-      .filter(([, tasks]) => tasks.some(task => task.startsWith('cspell')))
-      .map(([glob]) => glob);
-    const missing = dotFolders.filter(
-      folder => !cspellGlobs.some(glob => matchesGlob(`${folder}/a/b.md`, glob))
-    );
-    expect(missing).toEqual([]);
+  it('keeps nested worktrees out of the spellcheck', () => {
+    expect(cspell.ignorePaths).toContain('.claude/worktrees/**');
   });
+
+  it(
+    'runs cspell one time for each repository Markdown file in the pre-commit hook',
+    { timeout: 30_000 },
+    () => {
+      const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'fluent-measures-repo-docs-')));
+      try {
+        const repository = join(scratch, 'repository');
+        const log = join(scratch, 'cspell-files');
+        const recorder = join(scratch, 'record.cjs');
+        writeFileSync(
+          recorder,
+          `require('node:fs').appendFileSync(${JSON.stringify(log)}, process.argv.slice(2).join('\\n') + '\\n');\n`
+        );
+        writeFileSync(log, '');
+        const config = join(scratch, 'lint-staged.json');
+        const cspellGlobs = Object.keys(lintStaged).filter(glob =>
+          lintStaged[glob].some(task => task.startsWith('cspell'))
+        );
+        writeFileSync(
+          config,
+          JSON.stringify(
+            Object.fromEntries(
+              cspellGlobs.map(glob => [glob, `"${process.execPath}" "${recorder}"`])
+            )
+          )
+        );
+
+        mkdirSync(repository);
+        git(repository, 'init', '--quiet', '--initial-branch', 'main');
+        git(repository, 'config', 'user.name', 'Docs Test');
+        git(repository, 'config', 'user.email', 'docs-test@example.invalid');
+        git(repository, 'config', 'commit.gpgsign', 'false');
+        git(repository, 'commit', '--quiet', '--allow-empty', '-m', 'chore: start');
+        for (const file of markdownFiles) {
+          mkdirSync(dirname(join(repository, file)), { recursive: true });
+          writeFileSync(join(repository, file), '');
+        }
+        git(repository, 'add', '.');
+
+        const lintStagedPackage = dirname(
+          createRequire(import.meta.url).resolve('lint-staged/package.json')
+        );
+        execFileSync(
+          process.execPath,
+          [
+            join(lintStagedPackage, 'bin/lint-staged.js'),
+            '--config',
+            config,
+            '--no-stash',
+            '--quiet',
+          ],
+          { cwd: repository, env: withoutGitRepository(), stdio: 'pipe', timeout: 20_000 }
+        );
+        const checked = readFileSync(log, 'utf8')
+          .split('\n')
+          .filter(Boolean)
+          .map(file => relative(repository, file).replace(/\\/g, '/'));
+        expect(checked.sort()).toEqual([...markdownFiles].sort());
+      } finally {
+        rmSync(scratch, { recursive: true, force: true });
+      }
+    }
+  );
 
   it('keeps only custom cspell words that appear in spellchecked files', () => {
     const checked = repoFiles.filter(file => cspell.files.some(glob => matchesGlob(file, glob)));
