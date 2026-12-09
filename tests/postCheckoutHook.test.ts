@@ -32,14 +32,12 @@ function createRepository(objectFormat: 'sha1' | 'sha256' = 'sha1'): string {
   git(repository, 'init', '--initial-branch', 'main', '--object-format', objectFormat);
   git(repository, 'config', 'user.email', 'test@example.com');
   git(repository, 'config', 'user.name', 'Test');
-  // Don't sign fixture commits with the developer's key, which may prompt for a passphrase.
   git(repository, 'config', 'commit.gpgsign', 'false');
   commit(repository, 'package.json', '{ "version": "1.0.0" }\n');
 
   return repository;
 }
 
-// A `pnpm` stub that records its arguments, so the hook never runs a real install.
 function createPnpmStub(): { path: string; calls: () => string[] } {
   const bin = createDirectory('fluent-measures-pnpm-');
   const log = resolve(bin, 'calls.log');
@@ -51,8 +49,6 @@ function createPnpmStub(): { path: string; calls: () => string[] } {
   };
 }
 
-// Installs the hook the way Husky runs it, with `sh -e`. Returns a function that reads the
-// arguments git passed to it.
 function installHook(repository: string): () => string {
   const hooks = createDirectory('fluent-measures-hooks-');
   const record = resolve(hooks, 'args');
@@ -91,7 +87,6 @@ afterEach(() => {
 });
 
 describe('post-checkout hook', () => {
-  // The null object ID is 40 zeros in a SHA-1 repository and 64 in a SHA-256 one.
   it.each(['sha1', 'sha256'] as const)(
     'stays silent when the previous HEAD is the %s null object ID',
     objectFormat => {
@@ -127,7 +122,6 @@ describe('post-checkout hook', () => {
     expect(pnpm.calls()).toEqual([]);
   });
 
-  // An orphan branch is unborn, so git passes the null object ID as the new HEAD.
   it('stays silent when git switch --orphan runs it', () => {
     const repository = createRepository();
     const hookArgs = installHook(repository);

@@ -2,10 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { parseMeasurement, type ParseOptions } from '../src';
 import * as numbers from '../src/wordsToNumber';
 
-// AFA-250: source-only instrumentation; built packages do not call this private source module.
-// The public counterparts remain in completeEntryWork/Prefix for both ESM and CJS.
-// Same parsed-character bound as numberWords.test.ts; small public inputs only.
-// The two complete malformed phrases cannot be salvaged into either component or pair.
 describe('complete-entry number work', () => {
   it.each([8, 16, 32])('bounds prefix-compound work for %i repeated values', count => {
     const raw = `ft ${'1 '.repeat(count)}1`;
@@ -70,8 +66,6 @@ describe('complete prefix-pair reader work', () => {
   });
 });
 
-// A complete valid prefix needs one shared numeric decision. The bounded retry is for an
-// invalid phrase with a possible compound/pair boundary, not the same successful phrase.
 describe('complete prefix scalar reader work', () => {
   it.each([
     ['kg seventy two', 72, 'kg', 'weight'],
@@ -97,7 +91,6 @@ describe('complete prefix scalar reader work', () => {
         matches: [{ value, unit }],
       });
       expect(reader.mock.calls.length).toBeGreaterThan(0);
-      // Empty end-boundary attempts are allowed; every nonempty phrase is actual numeric work.
       expect(reader.mock.calls.filter(([tokens]) => tokens.length > 0)).toHaveLength(1);
     } finally {
       reader.mockRestore();
@@ -105,8 +98,6 @@ describe('complete prefix scalar reader work', () => {
   });
 });
 
-// AFA-277: quotation marks no longer wrap an entry, so these are the same heights without the
-// quotation that the earlier cases had around them.
 describe('marked compound reader work', () => {
   it.each(['5′11″', '5\'11"', 'about 5′11″', '5’11”', "5'11''"])(
     'reads each complete numeric part once in %s',
@@ -123,7 +114,6 @@ describe('marked compound reader work', () => {
             { value: 11, unit: 'in' },
           ],
         });
-        // Closing-mark inspection uses fixed token work, without retrying numeric phrases.
         const calls = reader.mock.calls.filter(([tokens]) => tokens.length > 0);
         expect(calls).toHaveLength(2);
         expect(calls.reduce((sum, [tokens]) => sum + tokens.join(' ').length, 0)).toBe(3);
@@ -158,7 +148,6 @@ describe('earlier prefix numeric failure reader work', () => {
         });
         expect(reader.mock.calls.length).toBeGreaterThan(0);
         expect(reader.mock.results[0].value).toEqual({ value: null, invalidAt });
-        // Whole prefix, bounded larger part, at most three smaller-part reads, then weight.
         expect(
           reader.mock.calls.filter(([tokens]) => tokens.length > 0).length
         ).toBeLessThanOrEqual(6);
@@ -231,8 +220,6 @@ describe('explicit prefix-compound reader work', () => {
   });
 });
 
-// AFA-277: these pairs had a quotation around them. Without it, each pair still reads its three
-// numbers once.
 describe('pair reader work', () => {
   it.each([
     '5\'11", 70 kg',
@@ -263,8 +250,6 @@ describe('pair reader work', () => {
   });
 });
 
-// AFA-277: quotation marks and brackets cannot surround an entry or a number. A rejected
-// wrapper still does bounded number work.
 describe('wrapped entry reader work', () => {
   it.each([
     ['"5′11″"', {}],

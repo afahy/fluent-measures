@@ -12,7 +12,6 @@ const corpusPath = 'tests/corpus/measurements.jsonl';
 const directories: string[] = [];
 const feet = { value: 6, unit: 'ft', type: 'height' };
 const inches = { value: 72, unit: 'in', type: 'height' };
-// Literal module source keeps the controlled fixtures independent of expected-value objects.
 const feetSource = '{ value: 6, unit: "ft", type: "height" }';
 const inchesSource = '{ value: 72, unit: "in", type: "height" }';
 const parseFeet = `export function parseMeasurement() { return ${feetSource}; }`;
@@ -96,9 +95,6 @@ function run(
 }
 
 describe('Evidence corpus replay regressions', () => {
-  // AFA-167: neither single-output accepted result is present in the corpus score report.
-  // The fixture's six feet and 72 inches are hand calculated; neither expectation supplies the
-  // actual result, which comes from each revision's separate built-module fixture.
   it('requires disclosure when an expected-output edit hides two accepted actual outputs', () => {
     const root = fixture(entry(), entry({ expected: inches }));
     const result = run(root);
@@ -115,8 +111,6 @@ describe('Evidence corpus replay regressions', () => {
 
   it('compares a new entry absent from the base report with the same head options on both builds', () => {
     const root = fixture('', entry({ options: { normalizedUnit: 'in' }, expected: inches }));
-    // Both workers must receive the head input/options. Reading base corpus inputs or dropping
-    // options produces a different result and fails the table assertion.
     write(
       root,
       'base-build/dist/index.js',
@@ -174,8 +168,6 @@ describe('Evidence corpus replay regressions', () => {
       'base-build/dist/index.js',
       `export function parseMeasurement() { return { ...${feetSource}, raw: 'base' }; }`
     );
-    // The first and last results change; the middle one only changes a field outside the corpus
-    // measurement (value/unit/type). Expected outputs have no part in this comparison.
     write(
       root,
       'head-build/dist/index.js',
@@ -276,7 +268,6 @@ describe('Evidence corpus replay regressions', () => {
 
   it('reports a stalled replay worker as unavailable', () => {
     const root = fixture('', entry());
-    // Simulate a stalled revision without leaving an infinite child process on a broken rule.
     write(
       root,
       'base-build/dist/index.js',
@@ -358,7 +349,6 @@ if [ "$1" = "$EVIDENCE_FAIL_AT" ]; then exit 7; fi
 if [ "$1" = exec ]; then printf '%s' "$EVIDENCE_SIZE_OUTPUT"; exit "\${EVIDENCE_SIZE_EXIT:-0}"; fi
 `
     );
-    // Avoid changing the developer's pnpm; the fixture command is first on PATH only in its child.
     const chmod = spawnSync('chmod', ['+x', pnpm]);
     if (chmod.status !== 0) throw new Error('could not prepare fixture pnpm');
     const diagnostics = resolve(root, 'diagnostics.json');
@@ -495,8 +485,6 @@ if [ "$1" = exec ]; then printf '%s' "$EVIDENCE_SIZE_OUTPUT"; exit "\${EVIDENCE_
       .replace('${{ runner.temp }}', runnerTemp)
       .replace('${{ steps.base-checkout.outputs.package_json }}', emitted);
     expect(isAbsolute(packageJsonFile)).toBe(false);
-    // Pinned pnpm/action-setup run.ts reads path.join(GITHUB_WORKSPACE, packageJsonFile).
-    // Using resolve instead would hide the absolute-path regression in that external contract.
     const selected = join(root, packageJsonFile);
     expect(selected).toBe(join(runnerTemp, 'base/package.json'));
     expect(JSON.parse(readFileSync(selected, 'utf8')).packageManager).toBe('pnpm@9.15.9');

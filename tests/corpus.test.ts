@@ -3,10 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { parseMeasurement } from '../src';
 import type { MeasurementType, ParseOptions, ParsedValue, Unit } from '../src/types';
 
-// The corpus is a labelled set of everyday inputs. Each line gives an input and the outputs that
-// match what its writer meant. The snapshot of the report below is the parser's committed score.
-// See "Measurement corpus" in CONTRIBUTING.md.
-
 const CATEGORIES = [
   'symbols',
   'words',
@@ -29,7 +25,6 @@ type Category = (typeof CATEGORIES)[number];
 const OUTCOMES = ['agree', 'wrong', 'missed', 'throws'] as const;
 type Outcome = (typeof OUTCOMES)[number];
 
-// The measurement type of each unit, written out here so that the check doesn't use src/.
 const UNIT_TYPES: Readonly<Record<Unit, MeasurementType>> = {
   ft: 'height',
   in: 'height',
@@ -63,7 +58,6 @@ interface Entry {
   id: string;
   input: string;
   options?: ParseOptions;
-  // Every output that the entry accepts. null means that the parser returns null.
   expected: Array<Measurement | null>;
   category: Category;
   source: string;
@@ -138,7 +132,6 @@ function checkEntry(data: unknown, fail: (message: string) => never): Entry {
   };
 }
 
-// Reads the JSON Lines text and throws on the first line that is not a valid entry.
 function parseCorpus(text: string): Entry[] {
   const lines = text.split('\n');
   if (lines[lines.length - 1] === '') lines.pop();
@@ -192,7 +185,6 @@ function run(entry: Entry, parse: Parse = parseMeasurement): Result {
   return { entry, outcome: classify(entry.expected, actual), actual };
 }
 
-// Shows spaces, invisible characters and dashes that look like a hyphen as escapes.
 function quote(text: string): string {
   return JSON.stringify(text).replace(
     /[\u0080-\u00a0\u00ad\u2000-\u2015\u2028-\u202f\u205f-\u206f\u2212\u3000\ufe58\ufe63\ufeff\uff0d]/g,
@@ -241,8 +233,6 @@ function buildReport(entries: Entry[], parse: Parse = parseMeasurement): string 
       );
     }
   }
-  // An entry that accepts more than one output can change its output and still agree. The report
-  // lists the output of each such entry, so that the snapshot catches that change too.
   const choices = results.filter(
     result => result.outcome === 'agree' && result.entry.expected.length > 1
   );

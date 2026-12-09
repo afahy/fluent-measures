@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement, type ParseOptions, type MeasurementType, type Unit } from '../src';
 
-// AFA-250 review: PARSING wrapper/prefix rules and hand arithmetic (12 in/ft, 100 cm/m).
-// Expected tuples are [total, final unit, dimension, written [amount, unit] parts].
-// AFA-277: quotation marks and brackets cannot surround an entry, a measurement of a pair or a
-// number. Each row with such a wrapper expects null.
 type Expected = [number, Unit, MeasurementType, Array<[number, Unit]>];
 const cases: Array<[string, ParseOptions, Expected | null]> = [
   ['(180 cm).', {}, null],
@@ -423,7 +419,6 @@ const cases: Array<[string, ParseOptions, Expected | null]> = [
   ['“72 kg”.', {}, null],
   ['‘72 kg’.', {}, null],
   ['I weigh [72 kg].', {}, null],
-  // A quoted whole number cannot lend its internal conjunction to a compound.
   ['m: "one and eighty" cm', {}, null],
   ["m: 'one and eighty' cm", {}, null],
   ['ft "twenty and one" in', {}, null],
@@ -432,7 +427,6 @@ const cases: Array<[string, ParseOptions, Expected | null]> = [
   ['ft "twenty" and one in', {}, null],
   ['"m: one and eighty cm"', {}, null],
   ['"ft twenty and one in"', {}, null],
-  // A following explicit unit can also anchor a selected height/weight pair.
   ['m: one and eighty kg', { type: 'height' }, [1, 'm', 'height', [[1, 'm']]]],
   ['m: one and eighty kg', { type: 'weight' }, [80, 'kg', 'weight', [[80, 'kg']]]],
   ['m: one and eighty kg', { normalizedUnit: 'cm' }, [100, 'cm', 'height', [[1, 'm']]]],
@@ -525,8 +519,6 @@ const cases: Array<[string, ParseOptions, Expected | null]> = [
 
 describe('complete-entry wrapper and prefix review regressions', () => {
   it('rejects an unsupported normalizedUnit before reading the text', () => {
-    // AFA-178 option B (b9c838a9): reject unsupported normalizedUnit before the text.
-    // Stone support remains AFA-254; default/valid options still reject this malformed entry.
     const raw = '"ft zero and a half ["]';
     expect(() =>
       parseMeasurement(raw, { normalizedUnit: 'st' } as unknown as ParseOptions)

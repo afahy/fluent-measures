@@ -38,8 +38,6 @@ describe('apiReport', () => {
   });
 
   it('gives the committed report for the committed report', async () => {
-    // The report is already in the form that apiReport writes, so a new build with the same types
-    // matches it.
     const committed = readFileSync(REPORT, 'utf8');
     await expect(apiReport(committed)).resolves.toBe(committed);
   });

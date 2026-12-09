@@ -21,12 +21,6 @@ import {
   type Snapshot,
 } from '../.github/scripts/pr-state.mjs';
 
-// Edge cases for pr-state.mjs. prState.test.ts covers the real PRs; these tests change one
-// thing at a time in those snapshots, or use small made-up ones. Every expected value was
-// worked out by hand. In pr-67 the branch was pushed at 14:43:10 and the PR opened at 14:51:34,
-// so the bots' 30-minute and 2-hour clocks end at 15:21:34 and 16:51:34. In pr-66 the head was
-// pushed at 15:00:44, after the PR opened, so they end at 15:30:44 and 17:00:44.
-
 function fixture(name: string): Snapshot {
   return JSON.parse(readFileSync(`tests/fixtures/pr-status/${name}.json`, 'utf8'));
 }
@@ -140,7 +134,6 @@ describe('ciSummary edges', () => {
   });
 
   it('keeps the newest run of a check from any suite, and keeps apps apart', () => {
-    // A title edit runs "Validate commits and PR title" again in a new check suite.
     const summary = ciSummary(
       [run(1, 'title', 'failure'), run(2, 'title', 'success'), run(3, 'title', 'failure', 'other')],
       []
@@ -180,11 +173,9 @@ describe('bot threads', () => {
   it('counts only Codex and Claude threads, and only replies from people as answers', () => {
     const comments = [
       threadComment(5, claude, '2026-10-07T10:05:00Z'),
-      // A [bot] login without a type is still a bot, so its reply isn't an answer.
       threadComment(6, { login: 'some-app[bot]' }, '2026-10-07T10:06:00Z', 5),
       threadComment(1, { login: 'chatgpt-codex-connector[bot]' }, '2026-10-07T10:01:00Z'),
       threadComment(2, null, '2026-10-07T10:02:00Z'),
-      // CodeQL's alerts are checks, not review findings (AGENTS.md acts on the two bots).
       threadComment(
         3,
         { login: 'github-advanced-security[bot]', type: 'Bot' },
@@ -210,13 +201,11 @@ describe('bot threads', () => {
       threadComment(12, claude, '2026-10-07T10:02:00Z', 10),
       threadComment(11, human, '2026-10-07T10:01:00Z', 10),
       threadComment(20, claude, '2026-10-07T09:00:00Z'),
-      // In thread 20, a person replied last, after the bot's follow-up.
       threadComment(22, human, '2026-10-07T09:02:00Z', 20),
       threadComment(21, claude, '2026-10-07T09:01:00Z', 20),
       threadComment(30, codexBot, '2026-10-07T08:00:00Z'),
       threadComment(31, human, '2026-10-07T08:01:00Z', 30),
       threadComment(32, codexBot, '2026-10-07T08:02:00Z', 30),
-      // CodeQL's follow-ups aren't listed either.
       threadComment(40, human, '2026-10-07T07:00:00Z'),
       threadComment(
         41,
@@ -237,10 +226,8 @@ describe('botChangeRequests edges', () => {
     snapshot.reviews.push(
       review(1, claude, 'CHANGES_REQUESTED', change, '2026-10-07T14:43:10Z'),
       review(2, claude, 'CHANGES_REQUESTED', change, '2026-10-07T14:43:09Z'),
-      // A person's review at the same second neither counts nor answers.
       review(3, human, 'COMMENTED', change, '2026-10-07T14:43:10Z'),
       review(4, claude, 'CHANGES_REQUESTED', change, null),
-      // Only Codex and Claude count.
       review(
         8,
         { login: 'github-advanced-security[bot]', type: 'Bot' },
@@ -253,11 +240,9 @@ describe('botChangeRequests edges', () => {
     snapshot.reviews.push(review(5, codexBot, 'COMMENTED', '', '2026-10-07T15:00:00Z'));
     snapshot.issueComments.push(
       comment(6, claude, 'thanks', '2026-10-07T15:01:00Z'),
-      // A request to a bot isn't an answer.
       comment(7, human, 'Agent: @codex review', '2026-10-07T15:01:30Z')
     );
     expect(botChangeRequests(snapshot).map(r => r.id)).toEqual([1]);
-    // AFA-144: a person's review that doesn't name the bot's review doesn't answer it.
     snapshot.reviews.push(review(9, human, 'COMMENTED', null, '2026-10-07T15:02:00Z'));
     expect(botChangeRequests(snapshot).map(r => r.id)).toEqual([1]);
     snapshot.reviews.push(
@@ -289,23 +274,18 @@ describe('unansweredClaudeSummaries edges', () => {
     snapshot.issueComments.push(
       comment(1, actions, 'Second summary', '2026-10-07T15:00:00Z'),
       comment(2, actions, 'First summary', '2026-10-07T14:55:00Z'),
-      // Claude's own comments and people's comments aren't summaries.
       comment(3, claude, 'A comment', '2026-10-07T14:56:00Z'),
       comment(4, human, 'A summary', '2026-10-07T14:57:00Z'),
-      // A link from before the summary, a link to a comment whose ID starts with the summary's,
-      // and a bot's link don't answer it.
       comment(5, human, `See ${pull67}#issuecomment-1`, '2026-10-07T14:59:00Z'),
       comment(6, human, `See ${pull67}#issuecomment-12`, '2026-10-07T15:01:00Z'),
       comment(7, codexBot, `See ${pull67}#issuecomment-1`, '2026-10-07T15:02:00Z')
     );
     expect(unansweredClaudeSummaries(snapshot).map(c => c.id)).toEqual([2, 1]);
-    // A comment that an edit after the summary links to it answers it.
     snapshot.issueComments.push({
       ...comment(9, human, `Fixed: ${pull67}#issuecomment-1`, '2026-10-07T14:58:00Z'),
       updated_at: '2026-10-07T15:04:00Z',
     });
     expect(unansweredClaudeSummaries(snapshot).map(c => c.id)).toEqual([2]);
-    // So does a person's review.
     snapshot.reviews.push(
       review(10, human, 'COMMENTED', `See ${pull67}#issuecomment-2.`, '2026-10-07T15:05:00Z')
     );
@@ -313,7 +293,6 @@ describe('unansweredClaudeSummaries edges', () => {
   });
 });
 
-// AFA-144: only an answer that is tied to the bot's review clears it.
 describe('answers to a bot review', () => {
   const unanswered = (answer: (snapshot: Snapshot) => void): number[] => {
     const snapshot = fixture('pr-67');
@@ -411,13 +390,9 @@ describe('botOutputSincePush', () => {
       comment(5, claude, 'A comment', '2026-10-07T15:11:00Z'),
       comment(6, claude, 'An old comment', '2026-10-07T14:43:09Z'),
       comment(7, { login: 'vercel[bot]', type: 'Bot' }, 'Deployed', '2026-10-07T15:12:00Z'),
-      // The summary is a reason, not a note.
       comment(8, actions, 'I found nothing that fails.', '2026-10-07T15:13:00Z'),
-      // A person's comment isn't bot output.
       comment(10, human, 'Thanks.', '2026-10-07T15:14:00Z')
     );
-    // The fixture's own comments are Codex's summary and CodeRabbit's rate-limit note. CodeRabbit
-    // isn't a review bot.
     expect(botOutputSincePush(snapshot)).toEqual([
       `chatgpt-codex-connector[bot] commented: ${pull67}#issuecomment-4`,
       `claude[bot] commented: ${pull67}#issuecomment-5`,
@@ -472,7 +447,6 @@ describe('classify edges', () => {
       review(1, null, 'CHANGES_REQUESTED', null, '2026-10-07T15:56:00Z'),
       review(2, claude, 'CHANGES_REQUESTED', null, '2026-10-07T15:56:00Z'),
       review(3, human, 'CHANGES_REQUESTED', null, '2026-10-07T15:56:00Z'),
-      // AFA-144: the person's later review links Claude's, so it answers it.
       review(
         4,
         human,
@@ -665,7 +639,6 @@ describe('collect', () => {
   });
 });
 
-// Cases from mutation testing: each pins down a behavior that no test above checks.
 describe('pr-state.mjs details', () => {
   it("doesn't crash on comments and reviews from deleted accounts", () => {
     const snapshot = fixture('pr-66');
@@ -693,7 +666,6 @@ describe('pr-state.mjs details', () => {
     expect(answered('agent:@codex  review')).toBe(false);
     expect(answered('Thanks for #pullrequestreview-1. @codex review')).toBe(true);
     expect(answered('x@codex review #pullrequestreview-1')).toBe(true);
-    // AFA-144: a comment that doesn't name the review doesn't answer it.
     expect(answered('Thanks. @codex review')).toBe(false);
   });
 
@@ -728,8 +700,6 @@ describe('pr-state.mjs details', () => {
 
 describe('files that CODEOWNERS covers', () => {
   it('reports a PR that changes them as ready when nothing else holds it', () => {
-    // A PR's changed files and the CODEOWNERS text don't affect its state, even when they
-    // show that the PR changes AGENTS.md, .github/ and .size-limit.cjs.
     const snapshot = Object.assign(fixture('pr-67'), {
       files: ['AGENTS.md', '.github/workflows/ci.yml', '.size-limit.cjs'],
       codeowners: '.github/** @afahy\nAGENTS.md @afahy\n.size-limit.cjs @afahy\n',

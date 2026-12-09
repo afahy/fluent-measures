@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement, type ParseOptions } from '../src';
 
-// AFA-250 independent probe on fd3ce236, accepted in comment 99e1ac1d.
-// Literal values, 12 in/ft, 2.54 cm/in, 100 cm/m and 0.45359237 kg/lb
-// independently determine these quantities. Matches always retain the written source unit.
 const pairs = [
   ['cm: 181 and 72 kg', 181, 'cm', 181, 72, 'kg', 72],
   ['kg: 72 and 181 cm', 181, 'cm', 181, 72, 'kg', 72],
@@ -179,7 +176,6 @@ describe('complete prefix ownership controls', () => {
     }
   });
 
-  // AFA-277: quotation marks and brackets cannot surround an entry or a number.
   it.each(['(kg seventy two.)'])('rejects the wrapped %s', raw => {
     expect(parseMeasurement(raw)).toBeNull();
   });

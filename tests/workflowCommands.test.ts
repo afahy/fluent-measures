@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { escapeData, escapeProperty, logText } from '../.github/scripts/workflow-commands.mjs';
 
-// AFA-79: GitHub's rules for workflow commands, as `@actions/core` applies them. A message writes
-// "%" as %25, CR as %0D and LF as %0A. A property also writes ":" as %3A and "," as %2C.
 describe('workflow command escapes', () => {
   it.each([
     ['src/units.ts', 'src/units.ts'],
@@ -26,8 +24,6 @@ describe('workflow command escapes', () => {
     expect(escapeProperty(text)).toBe(escaped);
   });
 
-  // A plain log line writes CR and LF as `\r` and `\n`, so a name can't start a new line. It
-  // writes a backslash as `\\`, so a backslash and "n" don't look like a line break.
   it.each([
     ['src/units.ts', 'src/units.ts'],
     ['src/a\nb.ts', 'src/a\\nb.ts'],
@@ -37,7 +33,6 @@ describe('workflow command escapes', () => {
     expect(logText(text)).toBe(written);
   });
 
-  // Display a safe case number: the payload itself would be a command in the outer reporter.
   it.each([
     ['x ##[error]fake', 'x ##\\[error]fake'],
     ['##[ErRoR]fake', '##\\[ErRoR]fake'],

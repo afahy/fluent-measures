@@ -1,12 +1,6 @@
-// AFA-250 approved policy revision of main c670d12. Original inputs, assertions and
-// AFA-202/247/248 rationale are archived in main-migration-preparation/main-original.
-// Historical comments below describe the earlier contract; the migrated null cases
-// reject the whole entry under the rule named by their test and exact ledger row.
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement } from '../src';
 
-// AFA-247: preserve semicolon fields and the feet-prefix integer stop. Values follow
-// independent labeled fields and compound arithmetic: 5 * 12 + 11.5 = 71.5 inches.
 describe('spoken decimal field identity and feet prefixes', () => {
   it.each([
     ['kg -seventy point five; 80 kg', {}],

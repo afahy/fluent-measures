@@ -1,6 +1,3 @@
-// AFA-250: recovery expectations now follow the approved complete-entry contract in PARSING.md.
-// Earlier ticket rationales below describe their historical extraction contract; original
-// assertions are retained separately under design/afa-250.
 import { describe, it, expect } from 'vitest';
 import { parseMeasurement } from '../src';
 
@@ -68,7 +65,6 @@ describe('bare inches after feet', () => {
   );
 
   it('rejects an incompatible metric component after feet', () => {
-    // 10 cm isn't read as inches, and it doesn't agree with 5 ft, so there's no single answer.
     expect(parseMeasurement('5 ft 10 cm', { normalizedUnit: 'cm' })).toBeNull();
   });
 

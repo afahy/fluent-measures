@@ -1,11 +1,7 @@
-// AFA-250: recovery expectations now follow the approved complete-entry contract in PARSING.md.
-// Earlier ticket rationales below describe their historical extraction contract; original
-// assertions are retained separately under design/afa-250.
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement } from '../src';
 
 describe('units next to an omitted numeric range', () => {
-  // AFA-170 option 1: the later number keeps its own unit.
   it.each([
     '150-180 lbs 70 kg',
     '1-2 ft 6 in',
@@ -36,7 +32,6 @@ describe('units next to an omitted numeric range', () => {
     '1-2 ft 6',
     'ft 1-2 6',
     '6 1-2 ft',
-    // Two and a half is still a preceding number: the range's feet cannot attach to 3.
     'two and a half 1-2; ft 3',
     '1-2 inches 6',
     'kg 50-70 180',
@@ -50,7 +45,6 @@ describe('units next to an omitted numeric range', () => {
     expect(parseMeasurement(raw, { type: 'weight', defaultUnit: 'lb' })).toBeNull();
   });
 
-  // The maintainer asks for 6 ft + 3 in, without using a midpoint of the range.
   it.each([
     '6 1-2 ft 3 in',
     '6 1-2 ft: 3 in',
@@ -73,7 +67,6 @@ describe('units next to an omitted numeric range', () => {
     expect(parseMeasurement(raw)).toBeNull();
   });
 
-  // Review regressions: a labeled field after a range still owns its following value.
   it.each([
     'age=20-30, kg=70',
     'age=20-30 kg=70',
@@ -90,7 +83,6 @@ describe('units next to an omitted numeric range', () => {
     expect(parseMeasurement('age=20-30, kg=400 g, 80 lb')).toBeNull();
   });
 
-  // AFA-93: a closing quote on number words is not a measurement mark, also across a range.
   it.each([
     '"1-2 twenty five"',
     "'1-2 twenty five'",
@@ -104,7 +96,6 @@ describe('units next to an omitted numeric range', () => {
     expect(parseMeasurement('"1-2 twenty five"; 70 kg')).toBeNull();
   });
 
-  // PARSING.md Semicolons permits punctuation between a number and its unit: 6 × 12 + 3 = 75.
   it.each([
     '6 1-2 ft 3;in',
     '6 1-2 ft 3;;in',
@@ -121,7 +112,6 @@ describe('units next to an omitted numeric range', () => {
     expect(parseMeasurement(raw)).toBeNull();
   });
 
-  // Confirmed failing-input probes. Explicit expected values follow option 1 and 6 × 12 + 3.
   it.each([
     ['6 1-2 ft; 3 in', {}],
     ['6 1-2 ft 3; in', {}],
@@ -158,7 +148,6 @@ describe('units next to an omitted numeric range', () => {
     ).toBeNull();
   });
 
-  // Re-review: a supported prefix already owns the number before the range.
   it.each([
     ['kg 70 1-2 ft 6 in', {}],
     ['kilograms seventy 1-2 ft 6 in', {}],
@@ -175,16 +164,12 @@ describe('units next to an omitted numeric range', () => {
     expect(parseMeasurement(raw, options)).toBeNull();
   });
 
-  // AFA-250: these AFA-170 cases also relied on reconciliation. The complete-entry policy
-  // retires them; other range recovery remains for the later AFA-250 slice.
   it('rejects independent recovered readings', () => {
     expect(parseMeasurement('5 ft 5 1-2 ft 0 in')).toBeNull();
     expect(parseMeasurement('inches 6 1-2 ft 6 in')).toBeNull();
     expect(parseMeasurement('0 ft 6 1-2 ft 3 in')).toBeNull();
   });
 
-  // A prefix with its own earlier number leaves the candidate feet free. Bare short aliases
-  // before a number are ordinary words; a signed weight does not claim a later height value.
   it.each([
     '5 kg 6 1-2 ft 3 in',
     'five and a half kg 6 1-2 ft 3 in',
@@ -204,7 +189,6 @@ describe('units next to an omitted numeric range', () => {
     expect(parseMeasurement('5 ft 0 1-2 ft 3 in')).toBeNull();
   });
 
-  // The label owns 72, so it is not the unit of the 3 before it.
   it.each([
     '6 1-2 ft 3, in=72',
     '6 1-2 ft 3 in=72',
@@ -242,7 +226,6 @@ describe('units next to an omitted numeric range', () => {
   });
 });
 
-// AFA-250: retain every original explicit selector/inference path when recovery becomes null.
 it.each([
   ['150-180 lbs 70 kg', { type: 'height' }],
   ['150-180 lbs 70 kg', { type: 'weight' }],

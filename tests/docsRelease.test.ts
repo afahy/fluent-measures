@@ -32,8 +32,6 @@ const revision = '1234567890abcdef1234567890abcdef12345678';
 const integrity = 'sha512-' + Buffer.alloc(64, 7).toString('base64');
 const site = 'https://afahy.github.io/fluent-measures/';
 const read = (path: string): string => readFileSync(path, 'utf8');
-// The ticket requires byte preservation. Read raw files independently of the production
-// digest/manifest code so a broken hash function cannot make the retention assertions pass.
 function snapshot(path: string): Record<string, Buffer> {
   return Object.fromEntries(
     readdirSync(path, { recursive: true, withFileTypes: true })
@@ -87,8 +85,6 @@ function candidate(version = '1.2.3'): string {
   return output;
 }
 
-// AFA-263: execute the actual pipeline with offline process stand-ins. Documents and binary
-// files are real; command failures exercise the same fail-closed path as npm and package tests.
 function pipeline(failure?: string): {
   repository: string;
   output: string;
@@ -265,15 +261,12 @@ describe('release verification before promotion', () => {
     ['release.json', '1.2.3', '2.0.0'],
     ['README.md', '#ranges', '#missing-anchor'],
     ['index.html', 'href="#usage"', 'href="#missing-section"'],
-    // AFA-270: each release page needs a link to its docs for your version section.
     ['index.html', 'href="#versions"', 'href="#usage"'],
   ])('rejects mismatched release content in %s', (file, from, to) => {
     const path = candidate();
     writeFileSync(join(path, file), read(join(path, file)).split(from).join(to));
     expect(() => readDocsArtifact(path)).toThrow();
   });
-  // AFA-270: the archived 0.2.0 page keeps its link to the README section. Its digests are
-  // fixed. A later release must link to the HTML section.
   function withReadmeLink(version: string): string {
     const path = candidate(version);
     const html = read(join(path, 'index.html'));

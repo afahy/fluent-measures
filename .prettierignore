@@ -1,10 +1,8 @@
-# Build output
 dist/
 build/
 .docs-preview/
 *.tsbuildinfo
 
-# Dependencies
 node_modules/
 .pnpm-store/
 
@@ -12,8 +10,6 @@ coverage/
 
 .changeset/
 
-# Package manager files
 pnpm-lock.yaml
 
-# Cache
 .eslintcache

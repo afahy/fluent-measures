@@ -6,8 +6,7 @@ criterion, as [W3C explains](https://www.w3.org/WAI/test-evaluate/tools/selectin
 
 ## Automated checks
 
-Run `pnpm docs:audit` and `pnpm docs:sweep` from the repository root. `CONTRIBUTING.md` describes
-their coverage, reports and deployment command. The audit requires four Lighthouse scores of
+Run `pnpm docs:audit` and `pnpm docs:sweep` from the repository root. The audit requires four Lighthouse scores of
 100 on every mobile and desktop sample, and zero axe violations in each tested state. Review
 the `incomplete` entries in the accessibility JSON as well.
 

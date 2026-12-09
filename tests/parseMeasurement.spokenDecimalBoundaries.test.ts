@@ -1,13 +1,6 @@
-// AFA-250 approved policy revision of main c670d12. Original inputs, assertions and
-// AFA-202/247/248 rationale are archived in main-migration-preparation/main-original.
-// Historical comments below describe the earlier contract; the migrated null cases
-// reject the whole entry under the rule named by their test and exact ledger row.
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement } from '../src';
 
-// AFA-247 independent probes: bracketed conversions remain separate, trailing conjunctions
-// separate fields, and unsupported decimal words/signs cannot leak a partial value.
-// 1 m = 100 cm; 155.4 lb = 70.488254298 kg (within 1% of 70.5 kg).
 describe('spoken decimal boundaries', () => {
   it.each([
     [

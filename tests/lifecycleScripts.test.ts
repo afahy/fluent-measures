@@ -39,7 +39,6 @@ function createRepository({ withDependencies }: { withDependencies: boolean }): 
   return repository;
 }
 
-// Copies what `pnpm pack` needs to build the package, without dist/.
 function createPackage(): string {
   const directory = createDirectory('fluent-measures-pack-');
 
@@ -83,7 +82,6 @@ afterEach(() => {
 });
 
 describe('package lifecycle scripts', () => {
-  // npm and pnpm only run lifecycle hooks listed under "scripts"; top-level keys are ignored.
   it.each(['prepare', 'prepack', 'prepublishOnly'])('declares %s under scripts', hook => {
     expect(packageJson.scripts).toHaveProperty(hook);
     expect(packageJson).not.toHaveProperty(hook);
@@ -98,7 +96,6 @@ describe('package lifecycle scripts', () => {
     expect(hooksPath(repository)).toBe('.husky/_');
   });
 
-  // `pnpm install --prod` runs prepare without devDependencies, so husky is not installed.
   it('skips the Husky install when husky is not installed', { timeout: 20_000 }, () => {
     const repository = createRepository({ withDependencies: false });
 
@@ -108,7 +105,6 @@ describe('package lifecycle scripts', () => {
     expect(hooksPath(repository)).toBe('');
   });
 
-  // npm runs prepare when a consumer installs this package from Git, where pnpm may be missing.
   it('runs prepare with npm when pnpm is not available', { timeout: 20_000 }, () => {
     const repository = createRepository({ withDependencies: true });
     const bin = createDirectory('fluent-measures-no-pnpm-');
@@ -120,7 +116,6 @@ describe('package lifecycle scripts', () => {
     expect(hooksPath(repository)).toBe('.husky/_');
   });
 
-  // A fresh clone has no dist/. Without prepack, `pnpm pack` ships a tarball with no code.
   it('builds dist/ when pnpm packs a checkout without it', { timeout: 60_000 }, () => {
     const directory = createPackage();
     const destination = createDirectory('fluent-measures-tarball-');

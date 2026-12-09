@@ -1,9 +1,5 @@
 import type { Snapshot, User } from '../.github/scripts/pr-state.mjs';
 
-// AFA-199: a bounded ledger of obligations and typed answer targets, not a parser for GitHub
-// comments. AGENTS.md and the hand-worked cases in prState*.test.ts supply these rules.
-// This model imports only API types. In particular it cannot use production identity, time,
-// SHA, answer or status helpers to decide its expectations.
 export type Author = 'human' | 'deleted' | 'codex' | 'claude' | 'service' | 'suffix-bot';
 export type Target = { kind: 'review' | 'summary'; id: number } | null;
 type Review = { id: number; author: Author; head: number; at: number; changes: boolean };
@@ -120,7 +116,6 @@ export class ReviewModel {
           subject && event.when !== 'later'
             ? subject.at - Number(event.when === 'before')
             : this.tick;
-        // Slots select the last answer posted there; older answers remain in the snapshot.
         const key = 2000 + this.tick;
         this.slots.set(event.slot, key);
         this.answers.set(key, {
@@ -210,8 +205,6 @@ export class ReviewModel {
     return epoch + this.tick * 1000;
   }
 
-  // The adapter writes links and API fields; it makes no decisions about eligible answers.
-  // Structured targets in expected() never read back or parse these generated strings.
   snapshot(): Snapshot {
     const answers = [...this.answers.values()];
     const body = (a: Answer): string =>

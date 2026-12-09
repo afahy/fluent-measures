@@ -3,9 +3,6 @@ import { tokenize } from '../src/tokenize';
 
 const tokenTexts = (input: string): string[] => tokenize(input).map(({ text }) => text);
 
-// AFA-250: these retain the old literal inputs, but the private token interface now preserves
-// every boundary for the complete-entry reader. Original label/field/erasure expectations are
-// in design/afa-250/tokenize.test.ts.before.txt; no exported package type changed.
 describe('complete-entry tokens', () => {
   it('retains explicit inch-unit identity separately from an ASCII entry close', () => {
     expect(tokenTexts('"5′11″"')).toEqual(['"', '5', '′', '11', '″', '"']);
@@ -17,10 +14,6 @@ describe('complete-entry tokens', () => {
     expect(tokenTexts("72''")).toEqual(['72', '″']);
     expect(tokenTexts(`"5'11''`)).toEqual(['"', '5', "'", '11', '″']);
   });
-  // AFA-277: quotation marks don't wrap an entry, so a curly closing quote after a number is a
-  // feet or inch mark. An apostrophe in a word, as in "it’s", and an opening quote stay. AFA-88:
-  // each input gives the tokens of the text that normalizeForms wrote for it, as main's tokenizer
-  // at f85a98d splits that text.
   it.each([
     ['‘5’', ['‘', '5', "'"]],
     ['“72”', ['“', '72', '"']],
@@ -101,8 +94,6 @@ describe('complete-entry tokens', () => {
     expect(tokenTexts(raw as string)).toEqual(expected);
   });
 
-  // AFA-88: tokenize reads these inputs as tokenizeNormalized read them, because nothing in them
-  // converts.
   it('retains adjacency and spacing in normalized coordinates', () => {
     expect(tokenize('5 ft-11')).toEqual([
       { text: '5', start: 0, end: 1 },

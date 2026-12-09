@@ -1,6 +1,3 @@
-// AFA-250: recovery expectations now follow the approved complete-entry contract in PARSING.md.
-// Earlier ticket rationales below describe their historical extraction contract; original
-// assertions are retained separately under design/afa-250.
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement } from '../src';
 import { parseWithin, underStryker } from './timing';
@@ -131,9 +128,6 @@ describe('unit labels before a number', () => {
     });
   });
 
-  // A quadratic pattern takes seconds here on Node 22, and this takes milliseconds. Keep the
-  // existing 1000 ms limit as CPU time; parseWithin reports it in CI. Skip large-input timing
-  // under Stryker, whose other threads contribute to the process's CPU time.
   it.skipIf(underStryker)('reads a bracket label padded with many spaces in linear time', () => {
     const raw = `(${' '.repeat(200000)}in) 72`;
     expect(parseWithin(raw, 1000, { maxLength: Infinity })?.value).toBe(72);
@@ -176,7 +170,6 @@ describe('unit labels before a number', () => {
     'weigh-in: 180',
     'sign-in: 2020',
     'check-in. 5',
-    // Non-breaking hyphen, hyphen and en dash
     'check‑in: 5',
     'check‐in: 5',
     'check–in: 5',

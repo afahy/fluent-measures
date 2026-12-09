@@ -1,10 +1,6 @@
-// AFA-250: recovery expectations now follow the approved complete-entry contract in PARSING.md.
-// Earlier ticket rationales below describe their historical extraction contract; original
-// assertions are retained separately under design/afa-250.
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement } from '../src';
 
-// Inputs and results from AFA-61, which come from the AFA-41 corpus.
 describe('Unicode quote marks and forms', () => {
   it.each([
     ['5’11”', {}, 71, 'in'],
@@ -25,7 +21,6 @@ describe('Unicode quote marks and forms', () => {
     expect(parseMeasurement(raw, options)).toMatchObject({ value, unit });
   });
 
-  // 71 in × 2.54 = 180.34 cm. Only this conversion needs a tolerance.
   it('converts 5’11” to 180.34 cm', () => {
     expect(parseMeasurement('5’11”', { type: 'height', normalizedUnit: 'cm' })).toMatchObject({
       value: expect.closeTo(180.34, 2),
@@ -48,7 +43,6 @@ describe('Unicode quote marks and forms', () => {
     expect(parseMeasurement(raw)).toMatchObject({ value, unit });
   });
 
-  // A number in curly quotes with no unit is a quotation, as on main.
   it.each(['“72”', 'he is “72” tall'])('returns null for %s', raw => {
     expect(parseMeasurement(raw)).toBeNull();
   });
@@ -73,11 +67,9 @@ describe('Unicode quote marks and forms', () => {
   });
 
   it('rejects an independent conversion after feet', () => {
-    // AFA-250 retains the literal preservation case with the approved duplicate policy.
     expect(parseMeasurement('6 ft (72 in)')).toBeNull();
   });
 
-  // AFA-277: quotation marks and brackets cannot surround an entry or a number.
   it.each(['‘5’11”’', 'weight: “180 lbs”', '“180” lbs', '‘180’ lbs', '“5 1/2” ft'])(
     'rejects the wrapped %s',
     raw => {

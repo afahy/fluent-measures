@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isTypeAssertionError } from '../.github/scripts/type-assertion.mjs';
 
-// The regression check counts a type error against the base branch only when a type assertion
-// fails. A /*!*/ comment in each case marks where tsc reports the error.
 const MARK = '/*!*/';
 const check = (source: string): boolean => {
   const lines = source.split('\n');

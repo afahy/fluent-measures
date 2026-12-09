@@ -1,5 +1,3 @@
-// The archive is a durable, append-only version ledger, not an expiring Actions artifact.
-// The workflow serializes this entire operation through deployment (including job reruns).
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -27,7 +25,6 @@ function compareVersions(left, right) {
   return 0;
 }
 
-// Only the root aliases have the site's canonical URL. Archived pages have their own URL.
 function rootHtml(html, version) {
   const base = `${site}versions/${version}/`;
   return html
@@ -88,7 +85,6 @@ export function preparePromotion(candidate, previous, output) {
       `Version ${version} is immutable; use its retained artifact`
     );
   }
-  // Validate everything before touching the new output, let alone the durable archive.
   assert.notEqual(resolve(output), resolve(candidate));
   if (previous) assert.notEqual(resolve(output), resolve(previous));
   rmSync(output, { recursive: true, force: true });
@@ -131,7 +127,6 @@ export function promoteDocs(
       run('tar', ['-xf', join(temp, 'archive.tar'), '-C', previous]);
     }
     preparePromotion(candidate, previous, output);
-    // A separate temporary index writes only generated docs; no worktree or source edits.
     const env = { ...process.env, GIT_INDEX_FILE: join(temp, 'index') };
     run('git', ['--work-tree', resolve(output), 'add', '--all', '--', '.'], {
       cwd: repository,
@@ -160,7 +155,6 @@ export function promoteDocs(
         GIT_COMMITTER_EMAIL: '41898282+github-actions[bot]@users.noreply.github.com',
       },
     });
-    // Fast-forward only. A concurrent writer fails here, before upload/deploy; never force-push.
     run('git', ['push', remote, `${sha}:${ref}`], { cwd: repository });
   } finally {
     rmSync(temp, { recursive: true, force: true });

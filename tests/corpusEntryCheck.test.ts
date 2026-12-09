@@ -9,7 +9,6 @@ import {
 } from '../.github/scripts/corpus-entry-check.mjs';
 
 describe('the corpus entry check for fix PRs', () => {
-  // #143 (AFA-84) fixed the release:publish script. It had no measurement input to add.
   it.each([
     [['package.json', 'tests/releaseScripts.test.ts'], false],
     [['tsup.config.ts'], false],
@@ -68,7 +67,6 @@ describe('the corpus entry check for fix PRs', () => {
     ['Fixes #12', null],
     ['See AFA-12.', null],
     ['<!-- name the Linear ticket as "Fixes AFA-n" with no "#" -->', null],
-    // The template's Fixes line comes after the description, so the last line counts.
     ['- Part of AFA-29: this adds the check.\n\nFixes AFA-130\n', 'AFA-130'],
   ])('reads the ticket from %j', (body, ticket) => {
     expect(ticketOf(body)).toBe(ticket);
@@ -104,7 +102,6 @@ describe('the corpus entry check for fix PRs', () => {
     expect(hasTicketEntry([{ source: 'AFA-9' }], null)).toBe(true);
     const issue = 'https://github.com/afahy/fluent-measures/issues/42';
     expect(hasTicketEntry([{ source: issue }], null)).toBe(true);
-    // A URL isn't the ticket that the body names.
     expect(hasTicketEntry([{ source: issue }], 'AFA-9')).toBe(false);
     expect(hasTicketEntry([{ source: 'handwritten' }, { source: 'AFA-9x' }], null)).toBe(false);
     const readme = 'https://github.com/afahy/fluent-measures/blob/main/README.md';
