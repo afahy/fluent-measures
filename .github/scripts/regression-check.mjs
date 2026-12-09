@@ -114,7 +114,7 @@ const unloadable = new Set(typeErrors.filter(e => IMPORT_ERRORS.has(e.code)).map
 const loadablePaths = testPaths.filter(path => !unloadable.has(path));
 const reportDir = mkdtempSync(join(tmpdir(), 'regression-check-'));
 const report = join(reportDir, 'vitest.json');
-let results = [];
+let results;
 try {
   if (loadablePaths.length > 0) {
     const vitest = run(
