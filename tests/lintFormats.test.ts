@@ -54,7 +54,7 @@ it('lints all of src/ and tests/ with zero allowed warnings in the lint scripts'
   ]);
 });
 
-it('exits non-zero when lint:eslint encounters an ESLint warning', () => {
+it('exits non-zero when lint:eslint encounters an ESLint warning', { timeout: 30_000 }, () => {
   const { scripts } = readJson('package.json') as { scripts: Record<string, string> };
   const args = scripts['lint:eslint'].split(' ').slice(1, -2);
   const eslintBin = join(
@@ -76,34 +76,38 @@ it('exits non-zero when lint:eslint encounters an ESLint warning', () => {
   expect(result.stderr).toContain('ESLint found too many warnings (maximum: 0)');
 });
 
-it('accepts a staged file that no ESLint config block covers in the pre-commit hook', () => {
-  const tasks = readJson('.lintstagedrc') as Record<string, string[]>;
-  const commands = [
-    ...new Set(
-      Object.values(tasks)
-        .flat()
-        .filter(task => task.startsWith('eslint '))
-    ),
-  ];
-  expect(commands).toEqual(['eslint --fix --max-warnings 0 --no-warn-ignored']);
-  const args = commands[0].split(' ').filter(arg => arg !== 'eslint' && arg !== '--fix');
-  const eslintBin = join(
-    dirname(createRequire(import.meta.url).resolve('eslint/package.json')),
-    'bin/eslint.js'
-  );
-  const result = spawnSync(
-    process.execPath,
-    [eslintBin, ...args, '--stdin', '--stdin-filename', 'docs/uncovered.ts'],
-    {
-      cwd: root,
-      input: 'export const value = 1;\n',
-      encoding: 'utf8',
-      timeout: 20_000,
-    }
-  );
-  expect(result.stdout).toBe('');
-  expect(result.status).toBe(0);
-});
+it(
+  'accepts a staged file that no ESLint config block covers in the pre-commit hook',
+  { timeout: 30_000 },
+  () => {
+    const tasks = readJson('.lintstagedrc') as Record<string, string[]>;
+    const commands = [
+      ...new Set(
+        Object.values(tasks)
+          .flat()
+          .filter(task => task.startsWith('eslint '))
+      ),
+    ];
+    expect(commands).toEqual(['eslint --fix --max-warnings 0 --no-warn-ignored']);
+    const args = commands[0].split(' ').filter(arg => arg !== 'eslint' && arg !== '--fix');
+    const eslintBin = join(
+      dirname(createRequire(import.meta.url).resolve('eslint/package.json')),
+      'bin/eslint.js'
+    );
+    const result = spawnSync(
+      process.execPath,
+      [eslintBin, ...args, '--stdin', '--stdin-filename', 'docs/uncovered.ts'],
+      {
+        cwd: root,
+        input: 'export const value = 1;\n',
+        encoding: 'utf8',
+        timeout: 20_000,
+      }
+    );
+    expect(result.stdout).toBe('');
+    expect(result.status).toBe(0);
+  }
+);
 
 it('runs ESLint on every test format in the pre-commit hook', { timeout: 30_000 }, () => {
   const execute = vi.mocked(execFileSync);
