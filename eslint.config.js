@@ -76,13 +76,14 @@ export default [
   {
     ignores: [
       '**/node_modules/**',
-      'dist/**',
-      'build/**',
-      'coverage/**',
+      '**/dist/**',
+      '**/build/**',
+      '**/coverage/**',
       'reports/**',
       '.stryker-tmp/**',
       'docs-shots/**',
       '.docs-preview/**',
+      '.claude/worktrees/**',
     ],
   },
   eslint.configs.recommended,

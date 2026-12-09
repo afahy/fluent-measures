@@ -109,17 +109,33 @@ it('runs ESLint on every test format in the pre-commit hook', { timeout: 30_000 
     const options = execute.mock.lastCall?.[2];
     expect(options?.timeout).toBeGreaterThan(0);
     expect(options?.timeout).toBeLessThanOrEqual(20_000);
-    const linted = new Set(
-      readFileSync(log, 'utf8')
-        .split('\n')
-        .filter(Boolean)
-        .map(file => relative(repository, file).replace(/\\/g, '/'))
-    );
-    expect(files.filter(file => !linted.has(file))).toEqual([]);
+    const linted = readFileSync(log, 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map(file => relative(repository, file).replace(/\\/g, '/'));
+    expect(files.filter(file => !linted.includes(file))).toEqual([]);
+    expect(linted.filter((file, index) => linted.indexOf(file) !== index)).toEqual([]);
   } finally {
     execute.mockClear();
     rmSync(scratch, { recursive: true, force: true });
   }
+});
+
+it('skips build output at each depth and nested worktrees in the lint scripts', async () => {
+  const eslint = new ESLint({ cwd: root });
+  const skipped = [
+    'dist/index.js',
+    'examples/app/dist/assets/index.js',
+    'examples/app/build/index.js',
+    'examples/app/coverage/sorter.js',
+    '.claude/worktrees/a/eslint.config.js',
+    '.claude/worktrees/a/.github/scripts/check.mjs',
+  ];
+  const linted = ['eslint.config.js', '.github/scripts/check.mjs', '.claude/skills/a/grade.mjs'];
+  const ignored = await Promise.all(
+    [...skipped, ...linted].map(file => eslint.isPathIgnored(file))
+  );
+  expect(ignored).toEqual([...skipped.map(() => true), ...linted.map(() => false)]);
 });
 
 describe('the lint config for each test format', () => {

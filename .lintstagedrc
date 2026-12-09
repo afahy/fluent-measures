@@ -1,8 +1,5 @@
 {
   "*.{js,mjs,cjs,jsx,ts,mts,cts,tsx}": ["prettier --write", "eslint --fix"],
-  ".github/**/*.{js,mjs}": ["prettier --write", "eslint --fix"],
-  ".claude/**/*.mjs": ["prettier --write", "eslint --fix"],
-  ".size-limit.cjs": ["prettier --write", "eslint --fix"],
   "*.{json,yml,yaml}": ["prettier --write"],
   "*.md": ["prettier --write", "cspell --no-must-find-files"],
   "*.github/**/*.md": ["prettier --write", "cspell --no-must-find-files"],
