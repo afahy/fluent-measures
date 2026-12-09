@@ -102,7 +102,7 @@ export default [
         {
           selector:
             "CallExpression[callee.object.name='expect'][callee.property.name='assertions'][arguments.0.value=0]",
-          message: 'A test must reach an expect (AGENTS.md rule 10).',
+          message: 'A test must reach an expect (rule 10 in .claude/skills/pull-request/SKILL.md).',
         },
       ],
       'vitest/valid-expect': ['error', { maxArgs: 2 }],

@@ -1,6 +1,6 @@
 ---
 name: steward
-description: Watch this repository's pull requests until they merge. Use after each push to a PR, when a GitHub event, timer or background command wakes you about a PR, and before you report a PR ready, merge it or close it. It says how to tell what a PR needs with `pnpm pr:status`, how to wait without spending tokens, and when to stop.
+description: Watch this repository's pull requests until they merge, and finish them. Load after each push to a PR, when a GitHub event, timer or background command wakes you about a PR, before you report a PR ready, merge it or close it, after it merges or closes, and before you end a turn while a PR is open. It says how to read `pnpm pr:status`, how to wait, the final checks before and after a merge, how to merge when asked, and when your task is finished.
 ---
 
 # Watching a pull request
@@ -18,14 +18,15 @@ prints. Add `--json` if you need to parse the output.
 
 | State           | Exit code | What to do                                                                                                                                 |
 | --------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `needs-agent`   | 10        | Handle each item under "Why" as AGENTS.md "Handle findings and CI" says. Push if you changed code, then wait.                              |
+| `needs-agent`   | 10        | Handle each item under "Why" as the handle-findings skill says. Push if you changed code, then wait.                                       |
 | `waiting`       | 20        | Wait, as the next section says.                                                                                                            |
 | `waiting-human` | 30        | Say once, in one line, what the maintainer needs to do. Then wait for the maintainer, as the next section says.                            |
-| `ready`         | 0         | Do "Finish the PR" in AGENTS.md, then wait for the maintainer.                                                                             |
+| `ready`         | 0         | Do "Finish the PR" below, then wait for the maintainer.                                                                                    |
 | `merged`        | 40        | Do the comment check from "Finish the PR" at once. `pr:status` still lists bot threads with no reply. Then do the rest of "Finish the PR". |
 | `closed`        | 41        | The same as `merged`.                                                                                                                      |
 
-Read "Notes" for bot replies and other recent comments. Handle findings as AGENTS.md says.
+Read "Notes" for bot replies and other recent comments. Handle findings as the handle-findings
+skill says.
 Review requests and in-progress bot reviews do not affect the status. Existing Codex and Claude
 findings, including Claude summaries posted by `github-actions[bot]`, still need an answer.
 
@@ -36,9 +37,9 @@ while a PR is `needs-agent` for a reason you can act on, or while nothing is arm
 that's `waiting` or `waiting-human`. There are two exceptions:
 
 - A PR can stay `needs-agent` for a reason you can't clear yet, for example failed CI on a draft
-  that waits on a maintainer's decision ("Stop and ask" in AGENTS.md), or a CI failure during a
-  GitHub Actions incident. Leave that PR out of `--wait`, which would return at once, and say so
-  in your report.
+  that waits on a maintainer's decision ("Stop and ask" in the pull-request skill), or a CI failure
+  during a GitHub Actions incident. Leave that PR out of `--wait`, which would return at once, and
+  say so in your report.
 - When the timed check-ins in step 3 run out, say so in your report and stop.
 
 1. If the session can run a background command, run `pnpm pr:status <pr>... --wait` in the
@@ -93,3 +94,51 @@ example from
 `gh run list --repo afahy/fluent-measures --workflow nightly.yml --branch main --status completed --limit 1 --json conclusion,headSha,url`.
 If it isn't `success`, report the failure and its URL with your result. A Nightly failure is a
 failure on `main` that no push showed, so it isn't caused by the PR that you merged.
+
+## Finish the PR
+
+- Before you report a PR ready to merge, or merge it, review its whole diff again as step 9 of
+  "Build the PR" in the pull-request skill says, since fix commits change it. Fix the in-scope
+  findings.
+- Report a PR ready only when each finding is fixed, filed as a ticket, or answered on its
+  thread as not reproducible, not valid or not worth fixing, and these checks pass: `ci-ok`,
+  `Validate commits and PR title`, `Regression test fails without the fix` and
+  `Evidence of changed results`. A skipped check counts as passed.
+- Right before you merge or close a PR, check its comments one last time. Run
+  `pnpm pr:status <pr>` to list bot threads with no reply, then read all review threads, reviews
+  and PR comments with `gh api --paginate`. Judge each unanswered finding with the
+  handle-findings skill:
+  - Showstopper: fix it, then do this check again.
+  - Valid and worth fixing: file it. Put this check's new findings in one ticket unless an open
+    ticket covers them, and reply on each thread with the ticket ID.
+  - Otherwise: reply on its thread with the reason.
+  - Then merge or close the PR if the maintainer authorized it.
+- When the PR is ready, wait for the maintainer as "Waiting" says.
+- When the maintainer merges or closes the PR, do the same comment check at once. File each new
+  finding that is valid and worth fixing. Give a showstopper's ticket Urgent priority, and tell
+  the maintainer in your report.
+- After GitHub shows the PR merged with your last commit, pull `main`, remove the PR's worktree
+  and delete its local branch with `git branch -D`.
+- Watch CI on `main` as "CI on main" says. If it fails for a reason other than a missing runner,
+  report the failure and stop.
+
+## Merging
+
+The maintainer merges PRs. Merge only a specific PR that the maintainer explicitly asks you to:
+
+1. Complete "Finish the PR", confirm `pnpm pr:status <pr>` reports `ready`, and resolve each
+   "Stop and ask" decision (pull-request skill).
+2. Record each result change that the ticket doesn't ask for in the PR body and a ticket comment.
+3. Run `gh pr merge <number> --squash`. Never add `--admin` or `--auto`.
+4. Comment on the ticket with the PR link and each decision the maintainer may want to change.
+
+To undo a merge, open a revert PR. If merging starts to publish the package, stop and tell the
+maintainer.
+
+## Finish your task
+
+A reply without a tool call ends your turn. For a ticket, the task ends after the merge, the
+steps after it in "Finish the PR", and CI on `main`. While that work is open, don't end a turn
+with a summary that names the next step without starting it, an offer to continue, or a list of
+decisions that block nothing. Put status notes in the same message as your next tool call. End
+your turn only when no work can continue without the maintainer.

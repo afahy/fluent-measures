@@ -12,9 +12,9 @@ Fresh reviewers who have never seen the library do the tasks in `tasks.md` with 
 that the viewer and the runner write. An implementer then fixes only the causes that the traces
 show. The loop stops when a round passes, when a stop rule applies, or when the budget runs out.
 
-`AGENTS.md` gives the rules for the ticket and the PR. `.claude/skills/design-hill-climb/SKILL.md`
-gives the setup, the gates, `fill.mjs`, the implementer flow, a commit per round, the revert rule
-and the Ship section. This file says only what changes.
+The pull-request, handle-findings and steward skills give the rules for the ticket and the PR.
+`.claude/skills/design-hill-climb/SKILL.md` gives the setup, the gates, `fill.mjs`, the implementer
+flow, a commit per round, the revert rule and the Ship section. This file says only what changes.
 
 ## The answer key
 
@@ -182,8 +182,8 @@ Apply these after each graded round, in this order:
    added an S1 there. `git revert` the round's commit, add a decision, and go on with the next
    round from the reverted page.
 3. **Scope:** each remaining S1 or S2 needs a README or `PARSING.md` example change, an exported
-   type change, a parser change or a release. File it or ask on the ticket as AGENTS.md "Stop and
-   ask" says, and stop the loop.
+   type change, a parser change or a release. File it or ask on the ticket as "Stop and ask" in
+   the pull-request skill says, and stop the loop.
 4. **Plateau:** after 2 fix rounds, the last round improved neither the correct count nor the
    total page-caused wrong turns. Ask the maintainer.
 5. **Budget:** the round budget is spent. Ask the maintainer.
