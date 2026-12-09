@@ -1,11 +1,7 @@
-// AFA-250: recovery expectations now follow the approved complete-entry contract in PARSING.md.
-// Earlier ticket rationales below describe their historical extraction contract; original
-// assertions are retained separately under design/afa-250.
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement } from '../src';
 
 describe('a comma after a number word before digits', () => {
-  // AFA-179: PARSING.md's comma-and-space rule separates a label's number from the measurement.
   it.each([
     'phase twenty, 5 cm',
     'I am forty, 5 kg overweight',
@@ -25,7 +21,6 @@ describe('a comma after a number word before digits', () => {
   });
 
   it('rejects duplicate weights after separate numeric labels', () => {
-    // AFA-250 replaces agreement with rejection; retain both option paths from AFA-179.
     const raw = 'phase twenty, 5 kg; phase forty, 5 kg';
     expect(parseMeasurement(raw)).toBeNull();
     expect(parseMeasurement(raw, { type: 'weight' })).toBeNull();
@@ -94,7 +89,6 @@ describe('a comma after a number word before digits', () => {
   });
 });
 
-// AFA-250: retain every original explicit selector/inference path when recovery becomes null.
 it.each([
   ['phase twenty, 5 cm', { type: 'height' }],
   ['phase twenty, 5 cm', { type: 'weight' }],

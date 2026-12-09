@@ -1,12 +1,6 @@
-// AFA-250 approved policy revision of main c670d12. Original inputs, assertions and
-// AFA-202/247/248 rationale are archived in main-migration-preparation/main-original.
-// Historical comments below describe the earlier contract; the migrated null cases
-// reject the whole entry under the rule named by their test and exact ledger row.
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement } from '../src';
 
-// AFA-247 review: commas separate fields, bracketed equivalents agree, and feet retain
-// their bare-inch component before a separate weight. Expected sums use 5 * 12 + 11 = 71.
 describe('spoken decimal review boundaries', () => {
   it.each([
     ['age twenty point 5, 80 kg', {}],
@@ -55,7 +49,6 @@ describe('spoken decimal review boundaries', () => {
   );
 
   it('rejects number-phrase under AFA-250', () => {
-    // AFA-250: the complete malformed decimal invalidates the entire height.
     expect(parseMeasurement('5 ft one point twenty in')).toBeNull();
   });
 

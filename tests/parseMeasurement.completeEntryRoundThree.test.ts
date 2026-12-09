@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement, type ParseOptions, type MeasurementType, type Unit } from '../src';
 
-// AFA-250 third review: independently frozen PARSING expectations and hand arithmetic.
-// Preserve an earlier numeric failure boundary before a later conjunction; consume both parts.
-// AFA-277: quotation marks and brackets cannot surround an entry, a measurement of a pair or a
-// number. Each row with such a wrapper expects null.
 type Expected = [number, Unit, MeasurementType, Array<[number, Unit]>];
 const cases: Array<[string, ParseOptions, Expected | null]> = [
   [

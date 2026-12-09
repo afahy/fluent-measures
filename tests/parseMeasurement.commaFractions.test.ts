@@ -1,6 +1,3 @@
-// AFA-250: recovery expectations now follow the approved complete-entry contract in PARSING.md.
-// Earlier ticket rationales below describe their historical extraction contract; original
-// assertions are retained separately under design/afa-250.
 import { describe, it, expect } from 'vitest';
 import { parseMeasurement } from '../src';
 import { tokenize } from '../src/tokenize';
@@ -68,7 +65,6 @@ describe('decimal commas without a leading zero', () => {
     }
   );
 
-  // AFA-277: quotation marks and brackets cannot surround an entry or a number.
   it.each(['(,5) kg'])('rejects the wrapped %s', raw => {
     expect(parseMeasurement(raw)).toBeNull();
   });

@@ -1,6 +1,3 @@
-// AFA-250: recovery expectations now follow the approved complete-entry contract in PARSING.md.
-// Earlier ticket rationales below describe their historical extraction contract; original
-// assertions are retained separately under design/afa-250.
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement } from '../src';
 
@@ -72,7 +69,6 @@ describe('any unit as a label', () => {
     expect(parseMeasurement('5 ft: 11 in')).toBeNull();
   });
 
-  // AFA-250 retires conversion reconciliation, including prefix and suffix label paths.
   it.each([
     '180 lbs = 82 kg',
     '80 kg: 175 lbs',
@@ -97,8 +93,6 @@ describe('any unit as a label', () => {
     }
   );
 
-  // Only brackets, ":", "=" and "in." make a label. The words "_unit" and "_name" are plain
-  // words between the number and the unit, as "unit" is.
   it.each(['5 _unit kg', '5 _name in', '5 UNIT kg'])(
     'reads the words in %s as plain words',
     raw => {

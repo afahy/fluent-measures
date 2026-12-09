@@ -1,12 +1,3 @@
-// Fails when a mutant on a line that a pull request adds or changes under src/ survives, or when
-// no test covers it. Run it from the repository root on a pull request merge commit, where
-// HEAD^1 is the base branch. To check other commits, pass `--base <rev>`. Read the full run
-// with `--report <path>` (default: reports/mutation/mutation.json). Used by .github/workflows/ci.yml.
-//
-// A mutant that can't change behavior can be marked with a comment on the line above it:
-//   // Stryker disable next-line <mutator>: <why behavior can't change>
-// Stryker then gives it the status Ignored, so this check doesn't count it. The reason is required.
-
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import {
@@ -58,16 +49,10 @@ if (baseFlag < 0 && spawnSync('git', ['rev-parse', '--quiet', '--verify', 'HEAD^
   process.exit(0);
 }
 
-// Fixed options and environment, so these can't change the output: color, external diff tools,
-// textconv filters, rename detection, binary detection, and pathspec and diff variables. Each
-// pathspec is literal, so `src/a\b.ts` doesn't also match `src/ab.ts`. With `--text`, a file
-// with a NUL byte or a `-diff` attribute still shows its changed lines. A large diff needs a
-// larger buffer than the default 1 MiB.
 const gitDiff = ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '--text'];
 const gitOptions = { env: gitEnvironment(process.env), maxBuffer: 64 * 1024 * 1024 };
 const range = revisions(base, { fromMergeBase: baseFlag >= 0 });
 
-// File names come NUL-separated and unquoted, so git prints each name as it is.
 const { names, invalid } = decodeNames(
   execFileSync(
     'git',
@@ -75,7 +60,6 @@ const { names, invalid } = decodeNames(
     gitOptions
   )
 );
-// Node opens a file by a UTF-8 name, so this check can't read a file whose name isn't UTF-8.
 const unreadable = invalid.filter(file => isSourceFile(file) || isUnmutatedCode(file));
 for (const name of unreadable) {
   console.error(
@@ -83,9 +67,6 @@ for (const name of unreadable) {
   );
 }
 if (unreadable.length > 0) process.exit(1);
-// Before the single Stryker run, discard cached results for every changed source file.
-// Stryker compares mutant spans, so an edit elsewhere on the same line can otherwise reuse one.
-// Remove whole files instead of translating git's lines into Stryker's parser coordinates.
 const prepare = flags.get('--prepare');
 if (prepare !== undefined) {
   if (existsSync(prepare)) {
@@ -113,15 +94,8 @@ try {
   );
   process.exit(1);
 }
-// Source tests are the only source files that the project deliberately excludes. Other unread
-// or unselected source files fail, including when a broken glob selects no files for mutation.
 const sourceTest = file => /\.(?:test|spec)\.[^./]+$/.test(file);
 const included = file => !sourceTest(file) || results.filesRead[file] !== false;
-// Git stores a symbolic link with mode 120000 and diffs only the path that it holds, but Stryker
-// mutates the files that the link points to. So the changed lines and the mutants' lines don't
-// match. Git's mode counts, not the checkout, which may hold a plain file. Stryker's patterns
-// follow a link to a folder, so such a link always counts. A link to a file counts where the file
-// would.
 const changedNames = new Set(names);
 const linked = execFileSync('git', ['ls-tree', '-r', '-z', 'HEAD', '--', 'src/'], gitOptions)
   .toString('utf8')
@@ -140,7 +114,6 @@ for (const file of linked) {
   );
 }
 if (linked.length > 0) process.exit(1);
-/** @param {string} file */
 const changedRanges = file =>
   hunkRanges(
     execFileSync('git', [...gitDiff, '--unified=0', ...range, '--', `:(literal)${file}`], {
@@ -148,8 +121,6 @@ const changedRanges = file =>
       encoding: 'utf8',
     })
   );
-// The project mutates .ts source files. Other code extensions would pass without a check.
-// Source tests are outside this scope, whatever their extension.
 const unmutated = names
   .filter(isUnmutatedCode)
   .filter(file => !sourceTest(file))
@@ -175,7 +146,6 @@ if (changed.size === 0) {
   process.exit(0);
 }
 
-// A control character, such as a line break, would break the lines that this check prints.
 const controlled = controlPaths([...changed.keys()]);
 for (const file of controlled) {
   console.error(
@@ -189,8 +159,6 @@ const lines = [...changed].flatMap(([file, ranges]) =>
 );
 console.log(`Changed lines:\n${lines.join('\n')}`);
 
-// Stryker reads a backslash in a path as a slash. So this check can't find the mutants of such a
-// file, and it would pass without checking the file.
 const backslashed = backslashPaths([...changed.keys()]);
 for (const file of backslashed) {
   console.error(
@@ -199,9 +167,6 @@ for (const file of backslashed) {
 }
 if (backslashed.length > 0) process.exit(1);
 
-// Stryker 10 reports only files with mutants. The reporter also records its actual file
-// inventory: a whole type-only file was selected (true) but has no mutants; an unread file is
-// absent. A range selection cannot establish that every changed line was checked.
 const missing = [...changed.keys()].filter(file => results.filesRead[file] !== true);
 for (const file of missing) {
   console.error(
@@ -210,7 +175,6 @@ for (const file of missing) {
       : `::error file=${escapeProperty(file)}::Move ${escapeData(file)} or include it in Stryker's mutation scope. The full mutation run never read it for mutation, so this check can't find the file's mutants.`
   );
 }
-// A new directive can ignore a mutant on a line that didn't change, so check the directives too.
 const directives = [...changed].flatMap(([file, ranges]) => {
   const { lines, parsed } = directiveLines(readFileSync(file, 'utf8'), ranges);
   return lines.map(line => ({ file, line, parsed }));

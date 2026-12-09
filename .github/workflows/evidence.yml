@@ -1,13 +1,8 @@
 name: Evidence
 
-# Summarizes what a PR changes in parseMeasurement's results and rates its risk, so that the
-# maintainer can judge the PR from its evidence (.github/scripts/evidence.mjs). The summary is on
-# the run's page. The risk rating is information for the maintainer. No label or merge rule uses
-# it (AFA-164).
 on:
   pull_request:
     branches: [main]
-    # edited: the check reads the PR body, so it runs again when the body changes.
     types: [opened, synchronize, reopened, edited, ready_for_review]
 
 permissions:
@@ -20,14 +15,12 @@ concurrency:
 jobs:
   evidence:
     name: Evidence of changed results
-    # Edits to closed pull requests also send `edited`.
     if: github.event.pull_request.state == 'open'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
-          # The pull request's merge commit and its parents. HEAD^1 is the base branch.
           fetch-depth: 2
           persist-credentials: false
 
@@ -35,7 +28,6 @@ jobs:
         with:
           node-version: 22
 
-      # Corpus-only fixes also need both parsers, even when no package file changed.
       - name: Decide whether to build evidence
         id: inputs
         run: |
@@ -88,7 +80,6 @@ jobs:
       - name: Summarize the changed results and rate the risk
         if: always()
         env:
-          # The body goes in through the environment, so that its text can't change the script.
           PR_BODY: ${{ github.event.pull_request.body }}
           SIZE_BASE: ${{ runner.temp }}/size-base.json
           SIZE_HEAD: ${{ runner.temp }}/size-head.json
@@ -96,14 +87,9 @@ jobs:
           CORPUS_HEAD_MODULE: ${{ github.workspace }}/dist/index.js
           BUILD_BASE: ${{ runner.temp }}/build-base.json
           BUILD_HEAD: ${{ runner.temp }}/build-head.json
-        # The script from the base branch rates the PR, so a change to the script doesn't rate its
-        # own PR. This workflow file still comes from the PR, so the script rates a change to it
-        # high. A base branch without the script uses the PR's.
         run: |
           script=.github/scripts/evidence.mjs
           if git cat-file -e "HEAD^1:$script" 2> /dev/null; then
-            # Copy all of the base branch's scripts, so that each module that the script imports is
-            # there. They go inside the workspace, so that an imported package finds node_modules.
             mkdir .evidence-base
             git archive HEAD^1 .github/scripts | tar -x -C .evidence-base
             script=".evidence-base/$script"

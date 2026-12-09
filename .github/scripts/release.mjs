@@ -1,5 +1,3 @@
-// Single-package release guard. Approval is a maintainer decision recorded outside this CLI;
-// --approved only acknowledges it. See RELEASING.md before running the publish command.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -37,7 +35,6 @@ function checkout() {
 }
 
 function merged() {
-  // Fetch only main; do not import tags or depend on a stale remote-tracking branch.
   run('git', ['fetch', '--no-tags', 'origin', 'refs/heads/main:refs/remotes/origin/main']);
   run('git', ['merge-base', '--is-ancestor', revision, 'refs/remotes/origin/main']);
 }
@@ -82,8 +79,6 @@ function unpublished() {
     `${tag} already exists locally`
   );
   assert.equal(capture('git', ['ls-remote', 'origin', tag]), '', `${tag} already exists on origin`);
-  // A registry/network failure is not evidence of an unpublished version. This package already
-  // exists, so querying its version list avoids interpreting a failed exact-version lookup.
   const versions = JSON.parse(
     capture('npm', ['view', packageName, 'versions', '--json', `--registry=${registry}`])
   );
@@ -105,8 +100,6 @@ function prepareArtifact(directory, staging) {
   const candidate = join(staging, 'candidate');
   mkdirSync(candidate);
   const tarball = join(candidate, 'package.tgz');
-  // pnpm preserves the consumer manifest transformation used by normal packs. The verified
-  // dist is already built; do not let prepack remove and rebuild it.
   run('pnpm', ['--config.ignore-scripts=true', 'pack', '--out', tarball]);
   const integrity = integrityOf(readFileSync(tarball));
   const consumer = join(staging, 'consumer');
@@ -151,8 +144,6 @@ function prepareArtifact(directory, staging) {
 }
 
 function retainArtifact(candidate, directory, integrity) {
-  // Promote both files together. A second validation in this checkout may confirm the
-  // same bytes, but cannot replace an archive already recorded for approval.
   try {
     renameSync(candidate, directory);
   } catch (error) {
@@ -177,8 +168,6 @@ function readValidatedArtifact(directory) {
   return { bytes, integrity };
 }
 
-// The workflow runs on completed CI. Its own head SHA can be newer than the CI
-// commit. The workflow checks out the triggering SHA and names its artifact after it.
 function fetchCandidate(runId, directory, staging) {
   const candidateRun = JSON.parse(
     capture('gh', ['api', `repos/${repository}/actions/runs/${runId}`])
@@ -212,8 +201,6 @@ function fetchCandidate(runId, directory, staging) {
 }
 
 async function waitForRegistry(integrity) {
-  // npm accepts the upload before all reads can see it. Retry only exact-version
-  // reads reporting E404. Bound each read as well as the backoff.
   const deadline = Date.now() + 5 * 60_000;
   let wait = 1_000;
   while (Date.now() < deadline) {
@@ -353,7 +340,6 @@ try {
     }
     await waitForRegistry(integrity);
     if (mode === 'resume') {
-      // Verify the registry archive itself before finishing a partially completed release.
       run('npm', [
         'pack',
         `${packageName}@${version}`,

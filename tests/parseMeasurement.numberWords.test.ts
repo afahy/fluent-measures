@@ -1,6 +1,3 @@
-// AFA-250: recovery expectations now follow the approved complete-entry contract in PARSING.md.
-// Earlier ticket rationales below describe their historical extraction contract; original
-// assertions are retained separately under design/afa-250.
 import { describe, it, expect, vi } from 'vitest';
 import { parseMeasurement } from '../src';
 import * as numberWords from '../src/wordsToNumber';
@@ -53,7 +50,6 @@ describe('measurement number phrases', () => {
   });
 
   it('stops at an already matched unit', () => {
-    // 21 in can't follow feet in one height, so centimeters after meters test the same phrase.
     const result = parseMeasurement('1 meter twenty one centimeters');
     expect(result?.value).toBe(121);
     expect(result?.unit).toBe('cm');
@@ -83,7 +79,6 @@ describe('measurement number phrases', () => {
     const raw = prefix.repeat(1000) + '1 pounds';
     const parser = vi.spyOn(numberWords, 'readNumberTokens');
     try {
-      // AFA-250: reject the invalid complete phrase; retain the historical work bound.
       expect(parseMeasurement(raw, { maxLength: Infinity })).toBeNull();
       expect(parser.mock.calls.length).toBeGreaterThan(0);
       const parsedCharacters = parser.mock.calls.reduce(

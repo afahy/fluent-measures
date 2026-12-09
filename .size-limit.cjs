@@ -1,7 +1,3 @@
-// Each build's size budget, minified and brotlied. CI fails when a build goes over it.
-// The budget is a deliberate decision. AGENTS.md allows a raise of 0.5 kB in the same PR only
-// when the smallest fix goes over the budget. A larger raise is the maintainer's decision, on its
-// own `needs-decision` ticket.
 module.exports = [
   {
     path: 'dist/index.js',

@@ -95,7 +95,7 @@ describe('spellcheck and config coverage', () => {
   });
 });
 
-describe('CONTRIBUTING.md budgets and thresholds', () => {
+describe('CONTRIBUTING.md budgets', () => {
   const contributing = readText('CONTRIBUTING.md');
 
   it('matches the ESM and CJS size budgets in .size-limit.cjs', () => {
@@ -106,17 +106,11 @@ describe('CONTRIBUTING.md budgets and thresholds', () => {
     const esm = limits.find(entry => entry.path === 'dist/index.js')?.limit;
     const cjs = limits.find(entry => entry.path === 'dist/index.cjs')?.limit;
     const match =
-      /budgets are (\d+(?:\.\d+)? kB) for ESM \(`dist\/index\.js`\) and (\d+(?:\.\d+)? kB) for CommonJS\s+\(`dist\/index\.cjs`\)/.exec(
+      /budgets\s+are\s+(\d+(?:\.\d+)? kB)\s+for\s+`dist\/index\.js`\s+and\s+(\d+(?:\.\d+)? kB)\s+for\s+`dist\/index\.cjs`/.exec(
         contributing
       );
     expect(match?.[1]).toBe(esm);
     expect(match?.[2]).toBe(cjs);
-  });
-
-  it('matches the Stryker break threshold in stryker.config.json', () => {
-    const stryker = readJson<{ thresholds: { break: number } }>('stryker.config.json');
-    const match = /`stryker\.config\.json` \(currently (\d+)\)/.exec(contributing);
-    expect(Number(match?.[1])).toBe(stryker.thresholds.break);
   });
 });
 

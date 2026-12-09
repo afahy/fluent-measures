@@ -1,5 +1,3 @@
-// Compare public delivery with the exact Pages artifact, including its content, links and SHA.
-// This runs only after deployment; tests inject fetch and sleep and never contact public hosts.
 import { existsSync, readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { join, resolve, sep } from 'node:path';
@@ -9,8 +7,6 @@ import { pathToFileURL } from 'node:url';
 const site = 'https://afahy.github.io/fluent-measures/';
 const files = ['index.html', 'README.md', 'PARSING.md', 'llms.txt'];
 
-// The page links to its own "Docs for your version" section. The archived 0.2.0 page keeps
-// its older link to the README section, because its digests are fixed.
 function hasVersionLink(html, legacyReadme) {
   const target = /<a\s[^>]*\bhref="([^"]+)"[^>]*>\s*Docs for your version\s*<\/a>/.exec(html)?.[1];
   return (
@@ -117,8 +113,6 @@ export function readDocsArtifact(directory) {
       }
     }
     documents['release.json'] = readFileSync(join(directory, 'release.json'), 'utf8');
-    // An assembled deployment includes every retained release, so public verification checks
-    // old URLs as well as the current aliases. The archive validator checks file digests too.
     if (existsSync(join(directory, 'versions.json'))) {
       const index = JSON.parse(readFileSync(join(directory, 'versions.json'), 'utf8'));
       assert.equal(index.current, version, 'Pages artifact current version mismatch');
@@ -178,7 +172,6 @@ export async function verifyPublicDocs(
     const outcomes = await Promise.allSettled(
       Object.keys(artifact.documents).map(async file => {
         const url = new URL(file === 'index.html' ? './' : file, site);
-        // Avoid a stale cached response without changing the document's canonical location.
         url.searchParams.set('revision', artifact.revision);
         const response = await fetchImpl(url, {
           signal: AbortSignal.timeout(timeoutMs),

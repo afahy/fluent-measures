@@ -15,11 +15,6 @@ import {
   type Quantity,
 } from './measurementModel';
 
-// Each property makes a measurement first, writes it in a form that the README or PARSING.md
-// shows, and expects the measurement back. So each expected value is a hand calculation from the
-// generated parts, and no expected value comes from parseMeasurement.
-
-// Stryker runs each test again for each mutant that it covers, so its workers check fewer inputs.
 const NUM_RUNS = env.STRYKER_MUTATOR_WORKER === undefined ? 1000 : 50;
 const RUNS = { numRuns: NUM_RUNS, seed: 20261017 };
 const SEMANTIC_RUNS = {
@@ -27,14 +22,12 @@ const SEMANTIC_RUNS = {
   seed: 20261104,
 };
 
-/** Relative equality, as the corpus uses, so that a conversion's last bit doesn't count. */
 function expectValue(actual: number | undefined, expected: number): void {
   expect(actual).toBeTypeOf('number');
   const scale = Math.max(Math.abs(actual ?? 0), Math.abs(expected));
   expect(Math.abs((actual ?? 0) - expected)).toBeLessThanOrEqual(1e-9 * scale);
 }
 
-// A positive decimal with at most one decimal place, below 1000 so that it has no thousands group.
 const amount = fc.integer({ min: 1, max: 9999 }).map(tenths => tenths / 10);
 const whole = fc.integer({ min: 1, max: 999 });
 const measurement = fc
@@ -45,7 +38,6 @@ function targets(unit: Unit): Unit[] {
   return UNITS.filter(target => TYPES[target] === TYPES[unit]);
 }
 
-/** Compare the full meaning, including the original parts, with an independent unit oracle. */
 function expectQuantity(
   raw: string,
   quantity: Quantity,
@@ -57,8 +49,6 @@ function expectQuantity(
   const result = parseMeasurement(raw, options);
   expect(result).toMatchObject({ unit, type: TYPES[unit], raw });
   expect(result?.matches).toEqual(matches);
-  // At most a few multiplies/divides on bounded normal values. 32 machine epsilons cover their
-  // rounding order, while staying far below any generated quantity difference or the 1% rule.
   expect(result?.value).toBeTypeOf('number');
   expect(Math.abs((result?.value ?? NaN) - expected)).toBeLessThanOrEqual(
     32 * Number.EPSILON * Math.abs(expected)
@@ -66,12 +56,6 @@ function expectQuantity(
 }
 
 describe('generated feet and inches', () => {
-  // README: "A height in feet and inches gives the total in inches". PARSING.md, "More Than One
-  // Measurement": the feet are a whole number and the inches are less than 12. The second column
-  // is the smallest inches value. Inches with no unit after them, after a feet word, start at 1,
-  // because tests/parseMeasurement.bareInches.test.ts rejects a trailing bare zero. The shorthand has
-  // no unit at all and starts at 0, because tests/parseMeasurement.hyphens.test.ts reads "5-0" as
-  // 60 in.
   const forms: readonly (readonly [string, number, (feet: number, inches: number) => string])[] = [
     ['marks', 0, (feet, inches): string => `${feet}'${inches}"`],
     ['marks with a space', 0, (feet, inches): string => `${feet}' ${inches}"`],
@@ -89,7 +73,6 @@ describe('generated feet and inches', () => {
     fc.assert(
       fc.property(fc.integer({ min: 1, max: 8 }), inchesPart, (feet, inches) => {
         const raw = write(feet, inches);
-        // PARSING.md, "Shorthand": a hyphen between two numbers needs type 'height'.
         expect(parseMeasurement(raw, { type: 'height' })).toEqual({
           value: feet * 12 + inches,
           unit: 'in',
@@ -107,7 +90,6 @@ describe('generated feet and inches', () => {
 
   it('reads feet and inches in words', () => {
     expect.hasAssertions();
-    // README: "five feet eleven inches", and "five foot ten" with type 'height'.
     fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 8 }),
@@ -126,8 +108,6 @@ describe('generated feet and inches', () => {
     );
   });
 
-  // PARSING.md, "More Than One Measurement", and unitFirstPhrases.test.ts: both unit systems
-  // have compounds, including unit-first fields. The smaller part is below the next unit.
   it.each([
     ['ft', 'in', 12],
     ['m', 'cm', 100],
@@ -161,7 +141,6 @@ describe('generated feet and inches', () => {
 describe('generated single measurements', () => {
   it('reads the value and the unit of each unit name', () => {
     expect.hasAssertions();
-    // README, "Supported units". PARSING.md: after a number, "in" and "m" are units.
     fc.assert(
       fc.property(amount, measurement, fc.boolean(), (value, { unit, name }, space) => {
         const raw = `${value}${space ? ' ' : ''}${name}`;
@@ -176,7 +155,6 @@ describe('generated single measurements', () => {
 
   it('converts the value to normalizedUnit', () => {
     expect.hasAssertions();
-    // README: "Set normalizedUnit to convert the result to one unit".
     const target = measurement.chain(found =>
       fc.record({
         found: fc.constant(found),
@@ -194,8 +172,6 @@ describe('generated single measurements', () => {
   });
 
   it('reads only the type that normalizedUnit selects', () => {
-    // README, ParseOptions: normalizedUnit "also selects the measurement type, so a weight unit
-    // reads only a weight".
     expect.hasAssertions();
     const otherType = measurement.chain(found =>
       fc.record({
@@ -213,7 +189,6 @@ describe('generated single measurements', () => {
 
   it('reads a number in words', () => {
     expect.hasAssertions();
-    // README: "eighty kilograms" and "one hundred fifty pounds". PARSING.md, "Numbers".
     fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 999 }),
@@ -232,8 +207,6 @@ describe('generated single measurements', () => {
 
   it('reads thousands groups and a decimal comma', () => {
     expect.hasAssertions();
-    // PARSING.md, "Commas": groups of three digits come after one to three digits. A last group of
-    // one or two digits is a decimal part, as in "1,234,56 kg".
     fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 9_999_999 }),
@@ -254,9 +227,6 @@ describe('generated single measurements', () => {
 
   it('reads a unit name with one spelling error only with fuzzy', () => {
     expect.hasAssertions();
-    // PARSING.md, "Fuzzy Matching": the word is one error from the unit name and starts with its
-    // letter. Names of three characters or fewer and the British spellings match only when exact.
-    // No word is blocked, so English words such as "food" read too (AFA-253 comment d5897102).
     const LONG_NAMES = UNITS.flatMap(unit =>
       NAMES[unit]
         .filter(name => name.length > 3 && !name.includes('tre'))
@@ -271,7 +241,6 @@ describe('generated single measurements', () => {
         letter: fc.constantFrom(...'abcdefghijklmnopqrstuvwxyz'),
       })
       .map(({ found, edit, at, letter }) => {
-        // The first letter stays the same. An added letter can also go after the last one.
         const position = 1 + (at % (found.name.length - (edit === 'add' ? 0 : 1)));
         const before = found.name.slice(0, position);
         const after = found.name.slice(position);
@@ -297,8 +266,6 @@ describe('generated single measurements', () => {
 });
 
 describe('generated number phrases', () => {
-  // PARSING.md, "Numbers" and "Units Before a Number"; unitFirstPhrases.test.ts. Each placement
-  // runs independently, including under Stryker, so prefix/label coverage isn't left to chance.
   it.each(PLACEMENTS)('reads and normalizes the whole phrase with a %s unit', placement => {
     expect.hasAssertions();
     fc.assert(
@@ -318,8 +285,6 @@ describe('generated number phrases', () => {
     );
   });
 
-  // fractions.test.ts: mixed proper fractions and Unicode fractions. Powers of two give exact
-  // finite decimals; this writer doesn't broaden the contract to exponent-form fractions.
   it.each(['suffix', 'prefix'] as const)('reads proper fractions with a %s unit', placement => {
     expect.hasAssertions();
     const fraction = fc.constantFrom(2, 4, 8, 16).chain(denominator =>
@@ -359,8 +324,6 @@ describe('generated number phrases', () => {
     );
   });
 
-  // andAHalf.test.ts: a whole number plus a half, then increasing multipliers. Only the suffix
-  // form has the multiplier contract; a forward read can stop at the half (see that test).
   it.each([
     ['', 1],
     [' hundred', 100],
@@ -382,7 +345,6 @@ describe('generated number phrases', () => {
     );
   });
 
-  // signedParts.test.ts: a sign on the first number word, including a/an, signs the whole phrase.
   it.each(['-', '−', '﹣'])('rejects a whole signed phrase starting with %s', sign => {
     expect.hasAssertions();
     fc.assert(
@@ -404,7 +366,6 @@ describe('generated number phrases', () => {
 });
 
 describe('generated rejection of unrelated fields', () => {
-  // AFA-250: arbitrary preceding fields invalidate the entry for every delimiter and value.
   it.each([', ', '; ', '&', ': ', '= ', ' '])(
     'rejects an unrelated field before delimiter %j',
     delimiter => {
@@ -428,7 +389,6 @@ describe('generated rejection of unrelated fields', () => {
     }
   );
 
-  // AFA-250: an unrelated field and redundant units are invalid regardless of delimiter.
   it.each([', ', '; ', '&', ': ', '= '])(
     'rejects conflicting unit fields after delimiter %j',
     delimiter => {
@@ -456,7 +416,6 @@ describe('generated rejection of unrelated fields', () => {
     }
   );
 
-  // AFA-250: neither dimension selector permits backward borrowing.
   it.each([
     ['kg:', 'kg', 'cm'],
     ['ft:', 'ft', 'kg'],
@@ -475,7 +434,6 @@ describe('generated rejection of unrelated fields', () => {
     );
   });
 
-  // AFA-250: a forward label cannot discard an earlier number.
   it.each(['in:', 'in=', '(in):', 'm:', 'm=', '(m):'])(
     'keeps field name %s from taking the previous value',
     label => {
@@ -493,7 +451,6 @@ describe('generated rejection of unrelated fields', () => {
 });
 
 describe('generated pairs of measurements', () => {
-  // AFA-250 / PARSING.md: independent readings of one dimension reject, even when they agree.
   const PAIRS: readonly (readonly [Unit, Unit])[] = [
     ['kg', 'lb'],
     ['lb', 'kg'],
@@ -510,7 +467,6 @@ describe('generated pairs of measurements', () => {
         fc.integer({ min: 10, max: 300 }),
         fc.constantFrom(...PAIRS),
         (value, [first, second]) => {
-          // Two decimal places keep the second value within 0.15% of the first for values from 10.
           const other = Math.round(convert(value, first, second) * 100) / 100;
           const raw = `${value} ${first} (${other} ${second})`;
           expect(parseMeasurement(raw)).toBeNull();
@@ -533,9 +489,6 @@ describe('generated pairs of measurements', () => {
         fc.boolean(),
         (value, [first, second], percent, higher) => {
           const factor = higher ? 1 + percent / 100 : 1 - percent / 100;
-          // Rounding to two decimal places moves `other` by at most 0.005. The converted value is
-          // at least 3.94 (10 cm in inches), so that is at most 0.13% of it. The two still
-          // disagree by more than 1.8%.
           const other = Math.round(convert(value, first, second) * factor * 100) / 100;
           expect(parseMeasurement(`${value} ${first} (${other} ${second})`)).toBeNull();
         }
@@ -544,9 +497,6 @@ describe('generated pairs of measurements', () => {
     );
   });
 
-  // The first quantity is 100*k and the difference is k. These integers make exactly 1%, with
-  // no rounded conversion at the boundary. 1/1024 is exact in binary and much larger than float
-  // error here (k <= 1000), so the inside/outside cases cannot cross the boundary by rounding.
   it.each([0, 1 / 1024])('rejects agreement at or inside one percent by %s', inside => {
     expect.hasAssertions();
     fc.assert(
@@ -585,7 +535,6 @@ describe('generated pairs of measurements', () => {
 describe('generated numbers with no unit', () => {
   it('reads a weight in the explicit source default', () => {
     expect.hasAssertions();
-    // README: defaultUnit supplies the source unit independently of the number.
     fc.assert(
       fc.property(amount, fc.constantFrom('kg' as const, 'lb' as const), (value, defaultUnit) => {
         const result = parseMeasurement(String(value), {
@@ -599,8 +548,6 @@ describe('generated numbers with no unit', () => {
     );
   });
 
-  // AFA-251: the source default determines the quantity, including either side of the retired
-  // three-meter threshold. No subnormal/underflow cases here (AFA-107).
   it.each([
     ['height', 'm', 1, 9999, 100],
     ['height', 'cm', 1, 9999, 100],
@@ -620,15 +567,12 @@ describe('generated numbers with no unit', () => {
           expect(parseMeasurement(String(value), options)).toBeNull();
         }
       }),
-      // Force both ends and the former 2.99 m / 3 cm boundary controls in mutation workers.
       { ...SEMANTIC_RUNS, examples: [[min], [max], [299], [300]] }
     );
   });
 });
 
 describe('generated normalized type selection', () => {
-  // README ParseOptions and unitConversions.test.ts: normalizedUnit chooses the dimension even
-  // in mixed text, in either order. A conflicting explicit type throws; a bare number needs a default.
   it.each(UNITS)('selects and converts only the dimension of %s', normalizedUnit => {
     expect.hasAssertions();
     const selectedUnits = targets(normalizedUnit);
@@ -662,9 +606,6 @@ describe('generated normalized type selection', () => {
 });
 
 describe('generated fuzzy boundaries', () => {
-  // fuzzyUnits.test.ts and features/fuzzy-matching.md. The second column is the allowed number
-  // of edits, independently specified here (AFA-253: fuzzy reads one edit), not calculated by
-  // production option handling.
   it.each([
     [false, 0],
     [undefined, 0],
@@ -674,9 +615,6 @@ describe('generated fuzzy boundaries', () => {
     fc.assert(
       fc.property(amount, measurement, (value, { unit, name }) => {
         expectQuantity(`${value} ${name}`, { value, unit }, { fuzzy });
-        // "foots" adds s to foot. "kilgrm" deletes o and a from kilogram, and PARSING.md lists it
-        // as a reviewed fuzzy typo. "kilgrom" is two edits from kilogram too and isn't listed.
-        // needs: the edits that fuzzy must allow to read the word under PARSING.md's rules.
         for (const [word, typoUnit, needs] of [
           ['foots', 'ft', 1],
           ['kilgrm', 'kg', 1],

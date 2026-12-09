@@ -5,8 +5,6 @@ const big = `1${'0'.repeat(307)}`;
 const bigger = `1${'0'.repeat(308)}`;
 const smaller = `2${'0'.repeat(306)}`;
 
-// AFA-236: expectations use 1 ft = 0.3048 m and 1 in = 0.0254 m, independently
-// of the parser's centimeter intermediates. Relative error works at these magnitudes.
 describe('finite conversions with overflowing intermediates', () => {
   it.each([
     ['ft', 'm', big, 1e307, 3.048e306],
@@ -41,16 +39,14 @@ describe('finite conversions with overflowing intermediates', () => {
   });
 
   it.each([
-    [`${big} m`, 'in'], // 1e307 / 0.0254 exceeds Number.MAX_VALUE.
-    [`${bigger} m`, 'ft'], // 1e308 / 0.3048 exceeds Number.MAX_VALUE.
-    [`${big} ft`, 'cm'], // 1e307 * 30.48 exceeds Number.MAX_VALUE.
-    [`${bigger} in`, 'cm'], // 1e308 * 2.54 exceeds Number.MAX_VALUE.
+    [`${big} m`, 'in'],
+    [`${bigger} m`, 'ft'],
+    [`${big} ft`, 'cm'],
+    [`${bigger} in`, 'cm'],
   ] as const)('rejects an infinite target for %s to %s', (raw, normalizedUnit) => {
     expect(parseMeasurement(raw, { normalizedUnit })).toBeNull();
   });
 
-  // Preserve the established order of arithmetic for finite ordinary conversions.
-  // Each expectation is calculated from the exact unit definitions, not a parser result.
   it.each([
     ['3 ft', 'm', (3 * 12 * 2.54) / 100],
     ['3 in', 'm', (3 * 2.54) / 100],

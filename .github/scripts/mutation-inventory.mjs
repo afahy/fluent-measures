@@ -1,6 +1,3 @@
-// Capture Stryker's actual project selection through its public reporter API. The caller runs
-// a cold dry run, then independently instruments that full selection to count even untested
-// mutants. A union of shard reports alone cannot prove that no mutant was omitted.
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { relative, sep } from 'node:path';

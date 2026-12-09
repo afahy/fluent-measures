@@ -1,5 +1,3 @@
-// WCAG 1.4.12 text spacing, plus a 320 CSS-pixel viewport (1.4.10 reflow: 1280px at
-// 400% zoom). Use the actual page layout so a future control or font change is tested too.
 export async function checkReadability(browser) {
   await browser.evaluate(`(() => {
     const style = document.createElement('style');
@@ -25,7 +23,6 @@ export async function checkReadability(browser) {
     return problems;
   })()`);
   await browser.evaluate(`document.querySelector('a[href="#api"]').click()`);
-  // Wait for native smooth scrolling, without depending on a fixed animation duration.
   await browser.evaluate(`new Promise(done => {
     let previous = scrollY, stable = 0, frames = 0;
     const tick = () => {

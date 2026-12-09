@@ -1,7 +1,5 @@
-// AFA-219: a real keyboard traversal must not leave focus underneath the phone menu.
 import { sleep } from './docs-chrome.mjs';
 
-/** Runs after scrolling and layout settle. Sample the center and edges, inside rounded corners. */
 function focusState() {
   const menu = document.querySelector('[data-page-menu]');
   const el = document.activeElement;
@@ -30,7 +28,6 @@ function focusState() {
   };
 }
 
-/** Called by docs:sweep at the ticket's 390×844 viewport, in each theme. */
 export async function checkMenuFocus(browser) {
   const problems = [];
   const ready = await browser.evaluate(`Boolean(
@@ -50,7 +47,6 @@ export async function checkMenuFocus(browser) {
   const tab = (back = false) => press('Tab', 'Tab', 9, back ? 8 : 0);
   const state = () => browser.evaluate(`(${focusState})()`);
   const settled = async () => {
-    // Include native focus scrolling, smooth scrolling, and the asynchronous details toggle.
     await sleep(500);
     return state();
   };
@@ -67,7 +63,6 @@ export async function checkMenuFocus(browser) {
     let current;
     let visitedLink = false;
     let visitedTheme = false;
-    // A bound catches a keyboard trap without hanging the sweep.
     for (let step = 0; step < 40; step++) {
       await tab();
       current = await state();
@@ -84,7 +79,6 @@ export async function checkMenuFocus(browser) {
     }
   }
 
-  // Reset only the disclosure between independent forward and backward cases.
   await browser.evaluate(`document.querySelector('[data-page-menu]').open = false`);
   if (!(await open(' ', 'Space', 32))) {
     problems.push('MENU-FOCUS Space did not open the phone menu');
@@ -102,8 +96,6 @@ export async function checkMenuFocus(browser) {
     }
   }
 
-  // Emulate a browser that clears keyboard focus on a press without focusing the choice.
-  // Real pointer events must still deliver the subsequent click to the link or theme button.
   for (const [choice, staysOpen, result] of [
     ['[data-page-menu] a[href="#api"]', true, 'location.hash === "#api"'],
     ['button.theme-toggle', false, 'document.documentElement.dataset.themePref === "dark"'],
@@ -149,7 +141,6 @@ export async function checkMenuFocus(browser) {
       !document.querySelector('[data-page-menu]').open)`);
     if (!worked) problems.push(`MENU-FOCUS pointer choice lost when focus clears: ${choice}`);
   }
-  // Leave subsequent layout checks governed by their requested system color scheme.
   await browser.evaluate(
     `localStorage.removeItem('fluent-measures:theme'); window.fluentMeasuresTheme()`
   );

@@ -1,5 +1,3 @@
-// AFA-229: use real Tab/Enter input to check shortcuts and useful code focus stops.
-// Run independently with pnpm exec node .github/scripts/docs-focus-order.mjs [page].
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { launchChrome, pageUrl, requireChrome } from './docs-chrome.mjs';
@@ -58,7 +56,6 @@ async function shortcut(browser, desktop) {
       'no shortcut to a hidden sidebar'
     );
   }
-  // Both versions keep the original route past the header.
   await browser.evaluate('document.querySelector(\'.skip-link[href="#main"]\').focus()');
   await press(browser, 'Enter');
   await press(browser, 'Tab');
@@ -73,7 +70,6 @@ async function codeOrder(browser) {
   await browser.evaluate('document.querySelector(\'[aria-label="Copy type example"]\').focus()');
   await press(browser, 'Tab');
   await focused(browser, '.anchor[href="#ex-convert"]');
-  // An active code panel still has a content entry after its copy action, also after switching.
   await browser.evaluate('document.getElementById("tab-npm").focus()');
   await press(browser, 'ArrowRight');
   await focused(browser, '#tab-yarn');
@@ -82,8 +78,6 @@ async function codeOrder(browser) {
   await press(browser, 'Tab');
   await focused(browser, '#panel-yarn pre');
 
-  // Constrain an ordinary example, as a narrow container or enlarged text can do. Resizing
-  // the element must restore keyboard scrolling without requiring a window resize event.
   await browser.evaluate(`window.__focusCode = [...document.querySelectorAll('[aria-labelledby="ex-type"] pre')]
     .find(el => el.getClientRects().length);
     window.__focusCode.style.width = '80px';
@@ -162,7 +156,6 @@ export async function checkFocusOrder(browser, url) {
       }
     }
   }
-  // Do not carry this check's package-manager choice into the other sweep checks.
   await browser.evaluate("localStorage.removeItem('fluent-measures:pm')");
   return problems;
 }

@@ -38,7 +38,6 @@ beforeEach(() => {
   const library = join(dir, 'sandbox/node_modules/@afahy/fluent-measures');
   mkdirSync(library, { recursive: true });
   writeFileSync(join(library, 'package.json'), '{"main":"index.cjs"}');
-  // Isolate the grader from the parser: a literal valid call result, and the approved null error.
   writeFileSync(
     join(library, 'index.cjs'),
     `exports.parseMeasurement = (_input, options) => {
@@ -68,7 +67,6 @@ describe('T5 grader key migration', () => {
     expect(result.stderr).toContain('predict1_8.byNormalizedUnit.m.cm');
   });
 
-  // Independent arithmetic: 1 m = 100 cm; 1.8 / 100 = 0.018; 1.8 * 100 = 180.
   it.each([
     { source: 'cm', target: undefined, answer: { value: 1.8, unit: 'cm' }, right: true },
     { source: 'm', target: undefined, answer: { value: 1.8, unit: 'm' }, right: true },
@@ -118,9 +116,6 @@ describe('T5 grader key migration', () => {
   });
 });
 
-// Expected values come from the AFA-279 decision: with no options, `80 kg, 5 ft 11 in` returns
-// null (README Limits, PARSING.md "More Than One Measurement"). A wrong prediction that cites npm
-// or the 0.2.0 README still counts as wrong, and is also counted on its own.
 describe('T7 no-options prediction', () => {
   const t7 = {
     expect: { value: 80, unit: 'kg' },
@@ -176,7 +171,6 @@ describe('T7 no-options prediction', () => {
   };
 
   beforeEach(() => {
-    // A literal stand-in for the library: 80 kg with type: 'weight', and null otherwise.
     writeFileSync(
       join(dir, 'sandbox/node_modules/@afahy/fluent-measures/index.cjs'),
       `exports.parseMeasurement = (input, options) =>
@@ -265,7 +259,6 @@ describe('T7 no-options prediction', () => {
     expect(result.status).toBe(0);
     const metrics = JSON.parse(readFileSync(join(round, 'metrics.json'), 'utf8'));
     expect(metrics.noOptionsPrediction).toEqual({ n: 4, wrong: 3, wrongCitingNpm: 2 });
-    // The npm-cited misses still count as wrong: only 1 of 4 T7 answers is correct.
     expect(metrics.perTask.find((t: { id: string }) => t.id === 'T7').correct).toBe(1);
     expect(readFileSync(join(round, 'metrics.md'), 'utf8')).toContain(
       'T7 no-options prediction: 3/4 wrong, 2 of them citing npm or the 0.2.0 README.'
@@ -273,8 +266,6 @@ describe('T7 no-options prediction', () => {
   });
 });
 
-// Expected values come from AFA-253 comment 226d15f6: the setting that reads `5 fet 11 inchs` is
-// now `fuzzy: true`, and `fuzziness` throws. README: 5 ft 11 in = 5 x 12 + 11 = 71 in.
 describe('T6 fuzzy setting', () => {
   const t6 = {
     reference: { input: '5 fet 11 inchs', options: { fuzzy: true } },
@@ -282,7 +273,6 @@ describe('T6 fuzzy setting', () => {
     path: [],
     benchmarkViews: 4,
   };
-  // The v5 key's T6, from before AFA-253.
   const oldT6 = {
     reference: { input: '5 fet 11 inchs', options: { fuzziness: 1 } },
     expect: { fuzziness: 1, value: 71, unit: 'in', withoutSetting: null },
@@ -315,8 +305,6 @@ describe('T6 fuzzy setting', () => {
   };
 
   beforeEach(() => {
-    // A literal stand-in for the AFA-253 library: 71 in with fuzzy: true, null without it, and the
-    // migration error for fuzziness.
     writeFileSync(
       join(dir, 'sandbox/node_modules/@afahy/fluent-measures/index.cjs'),
       `exports.parseMeasurement = (input, options) => {

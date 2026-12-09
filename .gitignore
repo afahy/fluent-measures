@@ -1,43 +1,33 @@
-# Dependencies
 node_modules/
 .pnpm-store/
 
-# Build output
 dist/
 build/
 
-# Bundle size reports from pnpm check:size:why
 esbuild-why*.html
 
-# Screenshots from pnpm docs:shot
 /docs-shots/
 
-# Opt-in local palette preview; never part of the Pages artifact
 /.docs-preview/
 
-# Test and coverage
 coverage/
 .nyc_output/
 .vitest/
 /reports/
 /.stryker-tmp/
 
-# Cache
 *.tsbuildinfo
 .tscache/
 .eslintcache
 
-# IDE settings
 .vscode/
 .idea/
 *.sublime-workspace
 *.sublime-project
 
-# Logs and temporary files
 *.log
 pnpm-debug.log*
 *.swp
 
-# System files
 .DS_Store
 Thumbs.db

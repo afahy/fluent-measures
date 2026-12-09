@@ -2,9 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { parseMeasurement } from '../src';
 
 describe('boundaries between compound height parts', () => {
-  // AFA-51: the maintainer chose ordinary words other than "and", and semicolons,
-  // as boundaries. PARSING.md now requires a complete entry, so independent heights
-  // reject regardless of agreement and no valid prefix or suffix can be recovered.
   it.each([
     '5 ft; actual 11 in',
     'height 5 ft; note 11 in',
@@ -30,8 +27,6 @@ describe('boundaries between compound height parts', () => {
   });
 
   it('applies the same boundary to fuzzy unit names', () => {
-    // PARSING.md, Fuzzy Matching: `foots` and `inc` are one edit from `foot` and `inch`,
-    // so the parts join without a word between them: 5 × 12 + 2 = 62 in.
     expect(parseMeasurement('5 foots 2 inc', { fuzzy: true })).toMatchObject({
       value: 62,
       unit: 'in',
@@ -46,8 +41,6 @@ describe('boundaries between compound height parts', () => {
     }
   );
 
-  // Unicode letters are not punctuation. None of these tokens spells a supported unit
-  // with its number: in particular, micrometers must not be read as meters.
   it.each(['5µm', '5éft', 'é5 ft', '5 fté', 'µ5 kg', '70kgé', '5 µft', 'é5ft', 'fiveé ft'])(
     'does not extract a measurement by deleting letters from %s',
     raw => {
@@ -55,8 +48,6 @@ describe('boundaries between compound height parts', () => {
     }
   );
 
-  // PARSING.md Complete Entries: unknown words invalidate the whole entry, including
-  // when an intact number-unit pair remains before or after the attached word.
   it.each(['5 fté 11 in', '5éft 11 in', '5 ft 11éin'])(
     'rejects the incomplete entry beside an attached word in %s',
     raw => {
@@ -64,7 +55,6 @@ describe('boundaries between compound height parts', () => {
     }
   );
 
-  // PARSING.md Semicolons: an invalid or zero independent expression is never discarded.
   it.each(['0 m; actual 80 cm', '0 m actual 80 cm', '0 m; 80 cm'])(
     'rejects the independent zero measurement in %s',
     raw => {
@@ -72,8 +62,6 @@ describe('boundaries between compound height parts', () => {
     }
   );
 
-  // The complete-entry policy on main retires recovery across semicolons, ranges,
-  // and intervening measurements. Keep every original preservation input as a rejection.
   it.each([
     '5; ft 11; in',
     '6 1-2 ft 3 in',
@@ -86,8 +74,6 @@ describe('boundaries between compound height parts', () => {
     expect(parseMeasurement(raw, { type: 'height' })).toBeNull();
   });
 
-  // These are the complete compounds shared by the ticket and the current specification.
-  // Expected totals are feet * 12 + inches, or meters * 100 + centimeters.
   it.each([
     ['5 ft 11 in', 71, 'in', 5, 'ft', 11],
     ['5 ft and 11 in', 71, 'in', 5, 'ft', 11],
@@ -123,8 +109,6 @@ describe('boundaries between compound height parts', () => {
     }
   );
 
-  // PARSING.md More Than One Measurement: duplicate heights and invalid mixed entries
-  // reject even when the values agree or a selector requests the other measurement type.
   it('rejects agreeing conversions and type selection across ordinary words', () => {
     expect(parseMeasurement('5 ft tall, or 60 in')).toBeNull();
     expect(parseMeasurement('5 ft tall, with 2 in heels, 150 lbs', { type: 'weight' })).toBeNull();

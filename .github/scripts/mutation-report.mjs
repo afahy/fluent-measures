@@ -1,5 +1,3 @@
-// Stryker's JSON report lists only files with mutants. Include its actual file inventory so the
-// changed-lines check can distinguish a type-only file from one Stryker never read or excluded.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, relative, sep } from 'node:path';
 import { commonTokens, declareClassPlugin, PluginKind, tokens } from '@stryker-mutator/api/plugin';

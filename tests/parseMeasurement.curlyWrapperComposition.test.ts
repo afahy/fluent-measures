@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement, type ParseOptions } from '../src';
 
-// AFA-277: quotation marks cannot surround an entry, so a curly quotation around a height
-// returns null, also with a selector or an introduction.
 const cases: [string, ParseOptions][] = [
   ['“5’11””', {}],
   ['„5’11””', {}],

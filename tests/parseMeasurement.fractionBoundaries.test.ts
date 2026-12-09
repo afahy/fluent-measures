@@ -1,10 +1,6 @@
-// AFA-250: recovery expectations now follow the approved complete-entry contract in PARSING.md.
-// Earlier ticket rationales below describe their historical extraction contract; original
-// assertions are retained separately under design/afa-250.
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement, type ParseOptions } from '../src';
 
-// AFA-74 inputs; the maintainer retained proper fractions after punctuation on 2026-11-06.
 describe('fraction boundaries', () => {
   it.each(['5/2-180 lbs', '5.5 ½ ft', '5½2 lb'])(
     'rejects the malformed fraction or range in %s',
@@ -17,7 +13,7 @@ describe('fraction boundaries', () => {
     'preserves the approved proper-fraction weight in %s',
     raw => {
       expect(parseMeasurement(raw, { type: 'weight' })).toMatchObject({
-        value: 0.05555555555555555, // 10 / 180
+        value: 0.05555555555555555,
         unit: 'lb',
         type: 'weight',
         matches: [{ value: 0.05555555555555555, unit: 'lb' }],
@@ -29,7 +25,6 @@ describe('fraction boundaries', () => {
     expect(parseMeasurement('1⁄2/180 lbs')).toBeNull();
   });
 
-  // AFA-74's same boundaries with other decimal, slash, range and mark spellings.
   it.each([
     '180-5/2 lbs',
     '5/2 – 180 lbs',
@@ -70,7 +65,7 @@ describe('fraction boundaries', () => {
     '60" (10/180 lbs)',
   ])('preserves a proper fraction after punctuation in %s', raw => {
     expect(parseMeasurement(raw, { type: 'weight' })).toMatchObject({
-      value: 0.05555555555555555, // 10 / 180
+      value: 0.05555555555555555,
       unit: 'lb',
     });
   });
@@ -82,14 +77,12 @@ describe('fraction boundaries', () => {
     }
   );
 
-  // Punctuation after prose is not a feet/inch owner. Fractions still mean 1 / 2 pound.
   it.each(['left (1/2 lbs)', 'heft (1/2 lbs)', 'weight, 1/2 lbs'])(
     'rejects the complete entry %s (AFA-250)',
     raw => {
       expect(parseMeasurement(raw)).toBeNull();
     }
   );
-  // PARSING.md Feet and Inches and 1 / 2: an explicit inch unit keeps a proper fraction.
   it.each([
     ["5' (1/2 in)", 60.5],
     ['6 ft, 1/2 in', 72.5],
@@ -102,7 +95,6 @@ describe('fraction boundaries', () => {
     expect(parseMeasurement(raw, { type: 'height' })).toMatchObject({ value, unit: 'in' });
   });
 
-  // Review findings: closing prose quotes are not height marks; a weight range owns no inches.
   it.each(['"weight" (1/2 lbs)', 'weight "today", 1/2 lbs'])(
     'rejects the complete entry %s (AFA-250)',
     raw => {
@@ -120,7 +112,6 @@ describe('fraction boundaries', () => {
     expect(parseMeasurement(raw)).toBeNull();
   });
 
-  // AFA-74 and PARSING.md: an omitted range does not take an independent measurement's unit.
   it.each(['180-5/2 lbs; 70 kg'])('rejects the complete entry %s (AFA-250)', raw => {
     expect(parseMeasurement(raw)).toBeNull();
   });
@@ -133,7 +124,7 @@ describe('fraction boundaries', () => {
 
   it('normalizes the approved fractional weight', () => {
     expect(parseMeasurement('5 ft (10/180 lbs)', { normalizedUnit: 'kg' })).toMatchObject({
-      value: 0.02519957611111111, // (10 / 180) × 0.45359237
+      value: 0.02519957611111111,
       unit: 'kg',
       matches: [{ value: 0.05555555555555555, unit: 'lb' }],
     });
@@ -158,13 +149,12 @@ describe('fraction boundaries', () => {
 
   it('preserves valid fractional shorthand and rejects an invalid endpoint', () => {
     expect(parseMeasurement('5-1/2', { type: 'height' })).toMatchObject({
-      value: 60.5, // 5 × 12 + 1 / 2
+      value: 60.5,
       unit: 'in',
     });
     expect(parseMeasurement('5-5/2', { type: 'height' })).toBeNull();
   });
 
-  // Independent probes: PARSING.md Ranges omits the complete range, including its fractions.
   it.each([
     '1/2-3/4 lb',
     '1⁄2-3⁄4 lb',
@@ -188,7 +178,6 @@ describe('fraction boundaries', () => {
     }
   );
 
-  // Second review: fractional endpoints do not take the preceding independent inches.
   it.each([
     "5'10/180-190½ lbs",
     "5'10/180-190 1/2 lbs",
@@ -201,7 +190,6 @@ describe('fraction boundaries', () => {
   });
 
   it('rejects an integer range surrounded by inch fragments', () => {
-    // PARSING.md More Than One Measurement: 5 × 12 + 10 conflicts with 11 inches.
     expect(parseMeasurement("5'10/180-190 11 in", { type: 'height' })).toBeNull();
   });
 
@@ -215,7 +203,6 @@ describe('fraction boundaries', () => {
     expect(parseMeasurement(raw)).toBeNull();
   });
 
-  // A separate explicit inch component identifies the fraction range to omit (6 × 12 + 11).
   it.each([
     '6 ft 1/2-1 1/2 11 in',
     '6 ft 1/2-3/4 eleven in',
@@ -226,7 +213,6 @@ describe('fraction boundaries', () => {
     expect(parseMeasurement(raw)).toBeNull();
   });
 
-  // A sentence period after an endpoint is punctuation, not a continuing decimal.
   it.each(['5.5 ½-180. lbs', '5½2-180. lbs', '5/2-180. lbs', '5½2–180. lbs'])(
     'omits malformed fractional ranges with trailing punctuation in %s',
     raw => {
@@ -234,7 +220,6 @@ describe('fraction boundaries', () => {
     }
   );
 
-  // Reject the malformed fragment locally; the following 1 / 2 pound remains 0.5 pound.
   it.each(['5.5½ 1/2 lb', '5.5 ½ 1⁄2 lb', '3 5.5½ 1/2 lb'])(
     'rejects the complete entry %s (AFA-250)',
     raw => {
@@ -243,7 +228,6 @@ describe('fraction boundaries', () => {
   );
 });
 
-// AFA-250: retain every original explicit selector/inference path when recovery becomes null.
 it.each([
   ['5 (ft) 10/180 lbs', { type: 'weight' }],
   ['5 [ft] 10/180 lbs', { type: 'weight' }],
@@ -272,7 +256,6 @@ it.each([
   expect(parseMeasurement(raw, options)).toBeNull();
 });
 
-// AFA-277: quotation marks and brackets cannot surround an entry, a measurement or a number.
 it.each([
   ['5 ft, (10⁄180 lbs)', { type: 'weight' }],
   ['weight (1/2 lbs)', {}],

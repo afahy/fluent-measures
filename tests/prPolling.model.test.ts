@@ -46,9 +46,6 @@ const codes: Record<PrState, number> = {
   closed: 41,
 };
 
-// The model has one transition per response, no retry loop, API parsing, digest(), or clocks
-// from production. Its five-error budget and status rules come from pr-status.mjs's CLI
-// contract and AFA-147/148's hand-worked examples (quoted in AFA-199).
 class PollModel {
   at = 0;
   failures = 0;
@@ -92,8 +89,6 @@ class PollModel {
   }
 }
 
-// This is input adaptation, not an oracle: every status field that the loop observes is
-// determined by the generated result. A news event changes notes; a push changes head.
 function statuses(event: Result): PrStatus[] {
   return [
     {
@@ -127,8 +122,6 @@ async function run(events: readonly Event[], options: Options): Promise<Trace> {
   const trace: Trace = { calls: [], sleeps: [], events: [], code: -1 };
   const finished = new Error('finished');
   const clock = vi.spyOn(Date, 'now').mockImplementation(() => EPOCH + now);
-  // Real client classification is part of every generated transition: a 429, 503, 404, 401
-  // or network exception enters the same production retry loop that the CLI uses.
   const api = createClient({
     fetch: async () => {
       expect(model.next).toEqual({ kind: 'call' });
@@ -138,7 +131,6 @@ async function run(events: readonly Event[], options: Options): Promise<Trace> {
         throw new Error('Unexpected unbounded polling');
       }
       trace.calls.push(now);
-      // Exhausted schedules repeat a quiet waiting result, allowing the deadline to end them.
       const event = events[position++] ?? success();
       trace.events.push(event.kind);
       now += event.latency;
