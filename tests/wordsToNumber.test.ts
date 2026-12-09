@@ -32,7 +32,6 @@ describe('wordsToNumber', () => {
     expect(wordsToNumber('ninety nine')).toEqual(99);
   });
 
-  // AFA-60: a ones word and then a tens word, as the first two words, are spoken hundreds.
   it('reads spoken hundreds', () => {
     expect(wordsToNumber('one eighty')).toEqual(180);
     expect(wordsToNumber('two twenty five')).toEqual(225);
@@ -45,11 +44,9 @@ describe('wordsToNumber', () => {
     expect(wordsToNumber('ten eighty')).toBeNull();
     expect(wordsToNumber('zero eighty')).toBeNull();
     expect(wordsToNumber('one hundred one eighty')).toBeNull();
-    // The ticket asks for a tens word, so digits don't count.
     expect(wordsToNumber('one 80')).toBeNull();
   });
 
-  // A group can contain one hundred, and spoken hundreds count as that hundred.
   it('rejects a hundred after spoken hundreds', () => {
     expect(wordsToNumber('one eighty hundred')).toBeNull();
     expect(wordsToNumber('two twenty hundred')).toBeNull();

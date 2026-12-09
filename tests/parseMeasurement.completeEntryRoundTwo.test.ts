@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement, type ParseOptions, type ParsedValue } from '../src';
 
-// AFA-250: PARSING finite wrappers/marks/periods and hand arithmetic. Independent full-result
-// oracles, including the approved dotted-unit correction, are retained in the external archive.
-// AFA-277: quotation marks and brackets cannot surround an entry, a measurement of a pair or a
-// number. Each row with such a wrapper expects null.
 const cases: Array<{ raw: string; options?: ParseOptions; expected: ParsedValue | null }> = [
   {
     raw: '(180 cm) tall',

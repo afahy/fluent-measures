@@ -1,15 +1,16 @@
 /* global common, palettes, URL, location, document, localStorage, MutationObserver, history, window, navigator */
-// Bundled with palettes.json only by docs-preview.mjs; never shipped in docs/.
 const url = new URL(location.href);
 const root = document.documentElement;
 const storageKey = 'fluent-measures:palette';
 const valid = value => palettes.some(p => p.id === value);
-let saved;
-try {
-  saved = localStorage.getItem(storageKey);
-} catch {
-  // The URL remains repeatable when storage is unavailable.
-}
+const unlessUnavailable = action => {
+  try {
+    return action();
+  } catch {
+    return undefined;
+  }
+};
+const saved = unlessUnavailable(() => localStorage.getItem(storageKey));
 const defaultPalette = 'braun';
 const requested = url.searchParams.get('palette');
 let selected =
@@ -58,23 +59,17 @@ const initialize = () => {
   const updateUrl = () => {
     const next = new URL(location.href);
     next.searchParams.set('palette', selected);
-    try {
-      history.replaceState(null, '', next);
-    } catch {
-      /* file URLs can restrict history. */
-    }
+    unlessUnavailable(() => history.replaceState(null, '', next));
     return next.href;
   };
   const choose = value => {
     selected = value;
     select.value = value;
-    try {
-      if (value === defaultPalette) localStorage.removeItem(storageKey);
-      else localStorage.setItem(storageKey, value);
-    } catch {
-      /* Storage is optional. */
-    }
-    // Restore the production browser chrome color before applying a candidate.
+    unlessUnavailable(() =>
+      value === defaultPalette
+        ? localStorage.removeItem(storageKey)
+        : localStorage.setItem(storageKey, value)
+    );
     window.fluentMeasuresTheme();
     apply();
     updateUrl();

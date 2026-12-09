@@ -1,6 +1,5 @@
 import { MeasurementType, Unit } from './types';
 
-// Each alias group starts with its canonical unit.
 export const UNIT_ALIASES: Record<MeasurementType, [Unit, ...string[]][]> = {
   height: [
     ['ft', 'feet', 'foot', "'"],
@@ -14,10 +13,6 @@ export const UNIT_ALIASES: Record<MeasurementType, [Unit, ...string[]][]> = {
   ],
 };
 
-// The fuzzy typo list: reviewed typos that only `fuzzy: true` reads, beyond the one-edit rule in
-// matchUnit. Each maps a typo to a unit, which matchUnit reads, or to a number word, which the
-// tokenizer writes in its place. Without fuzzy, no typo reads. PARSING.md, "Fuzzy Matching", lists
-// each entry with its reason and the rules for adding one (AFA-280).
 export const FUZZY_TYPOS: ReadonlyMap<string, string> = new Map([
   ['kilgrm', 'kg'],
   ['lbss', 'lb'],
@@ -27,7 +22,6 @@ export const FUZZY_TYPOS: ReadonlyMap<string, string> = new Map([
   ['ninty', 'ninety'],
 ]);
 
-// The measurement type of each unit. The type checks that each unit has one.
 const TYPES: Record<Unit, MeasurementType> = {
   ft: 'height',
   in: 'height',
@@ -36,18 +30,13 @@ const TYPES: Record<Unit, MeasurementType> = {
   lb: 'weight',
   kg: 'weight',
 };
-// With no prototype, a name such as "constructor" isn't a unit.
 export const UNIT_TYPES: Readonly<Record<Unit, MeasurementType>> = Object.assign(
   Object.create(null),
   TYPES
 );
 
-// Short aliases that are usually ordinary words before a number, as in "in 2020" and "M 28".
-// They can come before their number only as a label, such as "(in)" or "m:".
 export const LABEL_ALIASES = new Set(['in', 'm']);
 
-// The unit of the next smaller part of a compound measurement, as in "5 ft 11 in" and
-// "1 m 80 cm". Inches have no smaller part.
 export const NEXT_PART: Partial<Record<Unit, Unit>> = { ft: 'in', m: 'cm' };
 
 export const ftToIn = (value: number): number => value * 12;
@@ -70,12 +59,9 @@ export const lbToKg = (value: number): number => value * 0.45359237;
 
 export const kgToLb = (value: number): number => value / 0.45359237;
 
-// Keep existing rounding unless the centimeter intermediate overflows. The direct factor
-// can still produce a finite target; truly infinite targets are rejected by the caller.
 const finiteOr = (value: number, fallback: number): number =>
   Number.isFinite(value) ? value : fallback;
 
-// Conversions between units of the same type. There are none between a height and a weight.
 export const unitConversions: Record<Unit, Partial<Record<Unit, (value: number) => number>>> = {
   ft: { in: ftToIn, cm: ftToCm, m: value => finiteOr(cmToM(ftToCm(value)), value * 0.3048) },
   in: { ft: inToFt, cm: inToCm, m: value => finiteOr(cmToM(inToCm(value)), value * 0.0254) },

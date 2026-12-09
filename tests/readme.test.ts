@@ -9,17 +9,14 @@ import { UNIT_ALIASES } from '../src/units';
 const README = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
 const PARSING = readFileSync(new URL('../PARSING.md', import.meta.url), 'utf8');
 
-/** The documents whose examples are the public specification, in the order of `cases`. */
 const DOCUMENTS = [
   ['README.md', README],
   ['PARSING.md', PARSING],
 ] as const;
 
-/** The parts of a result that an example documents. `null` means the example returns null. */
 type Expected = ({ value: number } & Partial<Omit<ParsedValue, 'value'>>) | null;
 
 interface ReadmeExample {
-  /** The heading in the README or PARSING.md that the example is under. */
   section: string;
   input: string;
   options?: ParseOptions;
@@ -27,19 +24,11 @@ interface ReadmeExample {
 
 interface ReadmeCase extends ReadmeExample {
   expected: Expected;
-  /**
-   * The example's result comment, only for an example whose result comment is prose or missing.
-   * A code comment above the case then names the source of `expected`.
-   */
   readmeComment?: string | null;
 }
 
-/** An example as the README or PARSING.md shows it, with the result comment after its call. */
 type ReadmeEntry = ReadmeExample & { readmeComment: string | null };
 
-// One case for each parseMeasurement call in the code blocks of the README and then PARSING.md,
-// in the order of each document. Each expected result comes from the example, unless a code
-// comment above the case names another source.
 const cases: ReadmeCase[] = [
   {
     section: 'Usage',
@@ -379,12 +368,7 @@ const cases: ReadmeCase[] = [
   { section: 'The Fuzzy Typo List', input: 'fourty kg', expected: null },
 ];
 
-// Results that the README and PARSING.md state in their prose. A test can't find prose examples
-// reliably, so add each new one here by hand. Each case quotes the words that state its result,
-// and a test checks that its section still contains them. Each expected result comes from that
-// statement.
 interface ProseCase extends ReadmeCase {
-  /** The words that state the result, with each line break written as a space. */
   statement: string;
 }
 
@@ -544,7 +528,6 @@ const proseCases: ProseCase[] = [
     expected: { value: 180, unit: 'lb' },
     statement: '`Ibs: 180` reads as 180 lb',
   },
-  // AFA-280: 40 + 2 = 42 and 100 + 40 = 140.
   {
     section: 'The Fuzzy Typo List',
     input: 'fourty-two kg',
@@ -575,7 +558,6 @@ const proseCases: ProseCase[] = [
   },
 ];
 
-/** Returns the text under a heading in the README or PARSING.md, up to the next heading. */
 function documentSection(section: string): string {
   const isHeading = (line: string): boolean => /^#+ /.test(line);
   for (const [, text] of DOCUMENTS) {
@@ -590,22 +572,15 @@ function documentSection(section: string): string {
 
 const CODE_LANGUAGES = new Set(['typescript', 'ts', 'tsx', 'javascript', 'js', 'jsx']);
 
-/** Evaluates a JavaScript expression from a document in this repository. */
 function evaluate(source: string): unknown {
   return new Function(`return (${source});`)();
 }
 
-/** Returns the text of a comment that fills `line`, or null if there isn't one. */
 function commentIn(line = ''): string | null {
   const match = /^\s*(?:\/\/\s*(.*?)|\/\*\s*(.*?)\s*\*\/)\s*$/.exec(line);
   return match ? (match[1] ?? match[2]) : null;
 }
 
-/**
- * Lists the examples in one code block. The TypeScript parser finds each parseMeasurement call, so
- * strings, comments, template literals and regular expressions are read the way JavaScript reads
- * them.
- */
 function examplesIn(
   block: string,
   section: string,
@@ -626,7 +601,6 @@ function examplesIn(
         try {
           return evaluate(argument.getText(source));
         } catch (error) {
-          // An argument can't name a variable from its block, as in "parseMeasurement(input)".
           const { line } = source.getLineAndCharacterOfPosition(argument.getStart(source));
           throw new Error(
             `${document} line ${firstLine + line}: can't read the parseMeasurement argument ${argument.getText(source)} (${String(error)}). Write each argument as a literal.`,
@@ -634,7 +608,6 @@ function examplesIn(
           );
         }
       }) as [string, ParseOptions?];
-      // The result comment is on the same line as the call, or on the next line.
       const [sameLine, nextLine] = block.slice(node.getEnd()).replace(/^;/, '').split('\n');
       const readmeComment = sameLine.trim() === '' ? commentIn(nextLine) : commentIn(sameLine);
       examples.push({ section, input, ...(options && { options }), readmeComment });
@@ -645,7 +618,6 @@ function examplesIn(
   return examples;
 }
 
-/** Returns the object literal at the start of `text`, using TypeScript's scanner to skip strings. */
 function leadingObject(text: string): string {
   const scanner = ts.createScanner(ts.ScriptTarget.Latest, true, ts.LanguageVariant.Standard, text);
   let depth = 0;
@@ -658,12 +630,6 @@ function leadingObject(text: string): string {
   throw new Error(`No } closes the { at the start of ${JSON.stringify(text)}`);
 }
 
-/**
- * Lists each parseMeasurement call in the code blocks of `text`, in order. `document` names the
- * file in error messages. Fences follow CommonMark: up to 3 spaces of indent, backticks or tildes,
- * and a closing fence of the same character that is at least as long. The language is the first
- * word of the info string.
- */
 function documentExamples(text: string, document: string): ReadmeEntry[] {
   const examples = [];
   let section = '';
@@ -678,7 +644,6 @@ function documentExamples(text: string, document: string): ReadmeEntry[] {
         fence = open[1];
         language = open[2].trim().split(/\s+/)[0].toLowerCase();
         block = '';
-        // Line numbers start at 1, and the block starts on the line after the fence.
         firstLine = index + 2;
       } else if (/^#+ /.test(line)) {
         section = line.replace(/^#+ /, '');
@@ -695,14 +660,12 @@ function documentExamples(text: string, document: string): ReadmeEntry[] {
       }
     }
   }
-  // CommonMark ends a fence that is still open at the end of the document.
   if (fence !== null && CODE_LANGUAGES.has(language)) {
     examples.push(...examplesIn(block, section, language, document, firstLine));
   }
   return examples;
 }
 
-/** Reads the result in a result comment: null, an object, or undefined for prose or no comment. */
 function documentedResult(readmeComment: string | null): Expected | undefined {
   if (readmeComment?.startsWith('null')) return null;
   if (!readmeComment?.startsWith('{')) return undefined;
@@ -710,7 +673,6 @@ function documentedResult(readmeComment: string | null): Expected | undefined {
   return evaluate(object) as Expected;
 }
 
-/** Keeps only the parts of `result` that `expected` names. */
 function documentedParts(result: ParsedValue | null, expected: Expected): unknown {
   if (result === null || expected === null) return result;
   return Object.fromEntries(
@@ -718,25 +680,15 @@ function documentedParts(result: ParsedValue | null, expected: Expected): unknow
   );
 }
 
-/** Each unit's names, as in "kg", "kilo" and "kilograms". */
 const UNIT_NAMES = new Map(
   Object.values(UNIT_ALIASES).flatMap(groups => groups.map(names => [names[0], names]))
 );
 
 const ALL_UNIT_NAMES = new Set([...UNIT_NAMES.values()].flat());
 
-/**
- * Returns the value that a result must have. Only a conversion to `normalizedUnit` can give a
- * value that an example rounds, so a converted value must match to the decimal places that the
- * example shows, and at least 2. Every other value must match exactly. That includes an input whose
- * unit names all name `normalizedUnit`, as in "70 kg", "1,000 kg", "eighty kilograms", "kg=72"
- * or "age=28, kg=72" with { normalizedUnit: 'kg' }.
- */
 function expectedValue(value: number, input: string, options?: ParseOptions): unknown {
   const unit = options?.normalizedUnit;
   if (unit === undefined) return value;
-  // The words in the input that are unit names. Numbers, number words, labels such as "age"
-  // and separators such as "=" aren't unit names, so they drop out.
   const inputUnits = input
     .toLowerCase()
     .split(/[^\p{L}'"]+/u)
@@ -753,8 +705,6 @@ function nameOf({ section, input, options }: ReadmeExample): string {
 
 const examples = DOCUMENTS.flatMap(([document, text]) => documentExamples(text, document));
 
-// Pairs the n-th example of a name with the n-th case of that name, so that an example that the
-// documents repeat keeps its own case.
 const casesByName = new Map<string, ReadmeCase[]>();
 for (const testCase of cases) {
   casesByName.set(nameOf(testCase), [...(casesByName.get(nameOf(testCase)) ?? []), testCase]);
@@ -776,7 +726,6 @@ describe('README and PARSING.md examples', () => {
     "%s: the case's expected result matches the result comment",
     (_name, readmeComment, testCase) => {
       const documented = documentedResult(readmeComment);
-      // A prose or missing comment can't give a result, so the case must quote it instead.
       const [actual, wanted] =
         documented === undefined
           ? [testCase?.readmeComment, readmeComment]
@@ -810,8 +759,6 @@ describe('README and PARSING.md examples', () => {
   );
 });
 
-// The documents have no same-unit example today, so these check the exact branch directly. Each wrong
-// value is within the 2-decimal tolerance, so only an exact comparison rejects it.
 describe('expectedValue', () => {
   it.each([
     ['70 kg', 70, 70.004],
@@ -831,7 +778,6 @@ describe('expectedValue', () => {
 
   it('allows the rounding of an example for a converted value', () => {
     expect(68.0388555).toEqual(expectedValue(68.04, '150 lbs', { normalizedUnit: 'kg' }));
-    // A second unit means the result may come from a conversion.
     expect(70.004).toEqual(expectedValue(70, '70 kg (154 lbs)', { normalizedUnit: 'kg' }));
     expect(68.0388555).toEqual(
       expectedValue(68.04, 'one hundred fifty pounds', { normalizedUnit: 'kg' })
@@ -839,7 +785,6 @@ describe('expectedValue', () => {
   });
 });
 
-// The documents have neither form below today, so these read small documents instead.
 describe('documentExamples', () => {
   it('reads an example in a fence that is still open at the end', () => {
     const readme = "## Usage\n```ts\nparseMeasurement('6 ft'); // { value: 6, unit: 'ft', ... }\n";
@@ -856,8 +801,6 @@ describe('documentExamples', () => {
   });
 });
 
-// The README and the docs page state the size budget that .size-limit.cjs sets. A change to the
-// budget must change them too, or they claim a size that CI no longer checks.
 describe('the size budget', () => {
   const budgets = new Set(
     (createRequire(import.meta.url)('../.size-limit.cjs') as { limit: string }[]).map(

@@ -1,5 +1,3 @@
-// AFA-221: independent of navigation/layout gates, so each can run on its own.
-// pnpm exec node .github/scripts/docs-controls.mjs [page]
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { launchChrome, pageUrl, requireChrome } from './docs-chrome.mjs';
@@ -29,8 +27,6 @@ async function examplesForPage(browser) {
   ]);
 }
 
-// Runs with page scripts disabled. Runtime evaluation only inspects the fallback and selects
-// its text; it does not initialize the page or repair any of the states being checked.
 function staticControls(examples) {
   const problems = [];
   const visible = el => el?.getClientRects().length && getComputedStyle(el).visibility !== 'hidden';
@@ -118,8 +114,6 @@ async function selected(browser, group, id) {
 }
 
 async function copy(browser, selector, expected) {
-  // Observe the selection used by the real ClipboardJS copy event, without substituting its
-  // implementation or relying on OS clipboard access in a headless browser.
   await browser.evaluate(`window.__docsCopiedText = null;
     document.addEventListener('copy', () => {
       window.__docsCopiedText = document.getSelection().toString();
@@ -189,7 +183,6 @@ async function interactiveControls(browser, url, viewport) {
       ? "parseMeasurement('150 lbs', {\n  type: 'weight',\n  normalizedUnit: 'kg',\n});"
       : "parseMeasurement('150 lbs', { type: 'weight', normalizedUnit: 'kg' });"
   );
-  // Both persisted choices and the synchronized hero command survive a new document load.
   await browser.load(url, viewport);
   await selected(browser, 'pm', 'pnpm');
   await selected(browser, 'module', 'cjs');

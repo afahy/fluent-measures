@@ -1,4 +1,3 @@
-// Build the Pages artifact from the same checkout as the documentation and parser sources.
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -10,8 +9,6 @@ const repositoryUrl = 'https://github.com/afahy/fluent-measures';
 const references = ['README.md', 'PARSING.md'];
 const releaseNote = 'Docs track main and may include changes not yet released on npm.';
 
-// These references use inline Markdown links. Keep anchors and external URLs intact, send
-// published references to Pages, and pin other repository links to this source revision.
 export function publishLinks(markdown, revision, baseUrl = site) {
   return markdown.replace(/(\]\()([^\s)]+)(\))/g, (link, open, href, close) => {
     const sourcePrefix = `${repositoryUrl}/blob/main/`;
@@ -25,8 +22,6 @@ export function publishLinks(markdown, revision, baseUrl = site) {
 }
 
 export function buildDocs(repository = root) {
-  // HEAD identifies the files actually checked out, including a manual deployment or a CI
-  // merge checkout. GITHUB_SHA can name a different commit; the npm version is not a revision.
   const revision = execFileSync('git', ['rev-parse', 'HEAD'], {
     cwd: repository,
     encoding: 'utf8',
@@ -43,7 +38,6 @@ export function buildDocs(repository = root) {
 
   rmSync(output, { recursive: true, force: true });
   mkdirSync(output, { recursive: true });
-  // Copy only production docs, never the repository root or the local palette preview.
   cpSync(join(repository, 'docs'), output, { recursive: true });
   writeFileSync(join(output, 'index.html'), publishedPage);
   for (const file of references) {

@@ -1,7 +1,3 @@
-// Browser regression for AFA-222, run by docs:sweep. Synthetic key events don't move focus;
-// use Chrome's keyboard input and inspect the settled geometry and hit target instead.
-
-/** Runs in the page after a focus change, including any browser-initiated smooth scrolling. */
 async function settleScroll() {
   let last = scrollY;
   let stable = 0;
@@ -15,7 +11,6 @@ async function settleScroll() {
   throw new Error('Keyboard scrolling did not settle');
 }
 
-/** Runs in the page. Put the target under the header, next to the current tab stop. */
 async function prepareFocus(selector, backward) {
   const target = document.querySelector(selector);
   const stops = [
@@ -28,13 +23,11 @@ async function prepareFocus(selector, backward) {
   const adjacent = stops[index + (backward ? 1 : -1)];
   if (index < 0 || !adjacent) throw new Error('Missing tab stop for ' + selector);
   adjacent.focus({ preventScroll: true });
-  // Let any focus handler finish before setting up the ticket's y≈16 failure position.
   await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
   scrollTo({ top: scrollY + target.getBoundingClientRect().top - 16, behavior: 'instant' });
   return target.getBoundingClientRect().top;
 }
 
-/** Runs in the page. Check the indicator as well as the target, not just :focus-visible. */
 function inspectFocus(selector) {
   const el = document.querySelector(selector);
   const rect = el.getBoundingClientRect();

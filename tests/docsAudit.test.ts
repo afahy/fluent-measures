@@ -57,8 +57,6 @@ describe('the docs Lighthouse gate', () => {
   });
 });
 
-// AFA-227: the live mobile baseline waited for cdnjs CSS and four synchronous scripts
-// before painting (97 Performance). These optional enhancements must not block rendering.
 describe('docs render-blocking resources', () => {
   const page = readFileSync(new URL('../docs/index.html', import.meta.url), 'utf8');
 

@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement } from '../src';
 
-// AFA-277: quotation marks cannot surround an entry or a number. Each input below put a curly
-// quotation around a number or an entry, so each one returns null.
 const cases = [
   '‘‘5’’’',
   '‘‘11’’’',

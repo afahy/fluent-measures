@@ -25,7 +25,7 @@ reviews, so that you don't share their assumptions.
 ## 2. Write the inputs and their expected results
 
 Write at least 20 inputs that a person could type into a height or weight field, or say to
-voice input. AGENTS.md "Handle findings and CI" says which inputs are plausible. The library is
+voice input. The handle-findings skill says which inputs are plausible. The library is
 for people who enter their own height or weight, so a failure that nobody can hit doesn't help
 them. Use an input that isn't plausible only to reach a changed condition that no plausible
 input reaches.
@@ -100,12 +100,12 @@ Report only these facts. Don't fix code, commit or post comments.
   the expected output.
 - Mark each one **new** when it agrees on `main`, because the branch causes it. Mark it
   **on main** when it disagrees on both.
-- Mark each one **plausible** or **not plausible**, as AGENTS.md "Handle findings and CI" says.
+- Mark each one **plausible** or **not plausible**, as the handle-findings skill says.
 - The number of inputs that agree on the branch.
 - Apart from the findings, each combination that you left out but think should work, as a
   question.
 
-The agent that started you judges each finding as AGENTS.md "Handle findings and CI" says. It
+The agent that started you judges each finding as the handle-findings skill says. It
 adds each confirmed input to the corpus in the PR, with the outcome that it has there. It fixes
 each finding that the branch causes in the PR. For a finding that is also on `main`, it files a
 ticket only when the finding is plausible or a showstopper.

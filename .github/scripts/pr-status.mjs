@@ -1,40 +1,8 @@
-// Prints what each pull request is waiting on, so an agent that watches PRs doesn't have to
-// write its own checks (AFA-98). pr-state.mjs holds the rules.
-//
-// Usage: pnpm pr:status <pr>... [--json] [--wait] [--timeout <minutes>] [--interval <seconds>]
-//                               [--repo <owner/name>]
-//
-// The state of each PR, from most to least urgent, with the exit code:
-//   needs-agent    10  The agent has something to do: failed CI, a bot thread or a Claude
-//                      summary with no answer, or a merge conflict.
-//   ready           0  Ready for maintainer review and merge.
-//   merged         40
-//   closed         41
-//   waiting-human  30  Only a person can move it, such as a draft or a merge GitHub blocks.
-//   waiting        20  CI is still running or GitHub is checking mergeability.
-// With several PRs, the exit code is that of the most urgent state. A bad argument exits with
-// 2, a token that GitHub refuses with 3, and another API error with 1.
-//
-// --wait prints nothing while it polls. After a network or server error or a rate limit, it tries
-// again for its first request too (AFA-147). The next try comes after --interval, or when the
-// rate limit ends if that is later. Five such errors in a row end the call, and another error
-// ends it at once. If --timeout ends before the next try, it prints the last result, or the error
-// if it has none (AFA-148). It returns at once if a PR needs the agent, is ready, or has closed.
-// Otherwise it returns when a PR's state changes to anything but `waiting`, or when a
-// waiting-human PR gets news, such as a bot reply. It stops after --timeout minutes (default 100,
-// under the 2-hour limit for a background command). 304 answers to its polls don't count against
-// GitHub's rate limit.
-//
-// The token comes from GH_TOKEN, GITHUB_TOKEN or `gh auth token`. The repository comes from
-// --repo, GITHUB_REPOSITORY or the origin remote.
-
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { classify, collect, createClient, mostUrgent, STATES } from './pr-state.mjs';
 import { pollStatuses } from './pr-poll.mjs';
 
-// Node's fetch ignores HTTPS_PROXY unless NODE_USE_ENV_PROXY is set when Node starts, as in
-// Claude Code cloud sessions. Run again with it set.
 if ((process.env.HTTPS_PROXY || process.env.https_proxy) && !process.env.NODE_USE_ENV_PROXY) {
   const self = fileURLToPath(import.meta.url);
   const child = spawnSync(
@@ -49,9 +17,6 @@ const USAGE =
   'Usage: pnpm pr:status <pr>... [--json] [--wait] [--timeout <minutes>] ' +
   '[--interval <seconds>] [--repo <owner/name>]';
 
-/**
- * @param {string[]} args
- */
 function parseArgs(args) {
   const options = { prs: /** @type {number[]} */ ([]), json: false, wait: false };
   let timeout = 100;
@@ -73,7 +38,6 @@ function parseArgs(args) {
   return { ...options, timeout, interval, repo: repo || findRepo() };
 }
 
-/** @returns {string} */
 function findRepo() {
   if (process.env.GITHUB_REPOSITORY) return process.env.GITHUB_REPOSITORY;
   const remote = spawnSync('git', ['remote', 'get-url', 'origin'], { encoding: 'utf8' });
@@ -82,7 +46,6 @@ function findRepo() {
   return `${match[1]}/${match[2]}`;
 }
 
-/** @returns {string | null} */
 function findToken() {
   if (process.env.GH_TOKEN) return process.env.GH_TOKEN;
   if (process.env.GITHUB_TOKEN) return process.env.GITHUB_TOKEN;
@@ -90,10 +53,6 @@ function findToken() {
   return gh.status === 0 && gh.stdout.trim() ? gh.stdout.trim() : null;
 }
 
-/**
- * @param {import('./pr-state.d.mts').PrStatus} status
- * @returns {string}
- */
 function describe(status) {
   const lines = [
     `#${status.pr} ${status.state}: ${status.title}`,
@@ -116,12 +75,6 @@ function describe(status) {
   return lines.join('\n');
 }
 
-/**
- * @param {import('./pr-state.d.mts').PrStatus[]} statuses
- * @param {boolean} json
- * @param {string} [heading]
- * @returns {never}
- */
 function finish(statuses, json, heading) {
   if (json) console.log(JSON.stringify(statuses, null, 2));
   else console.log([heading, ...statuses.map(describe)].filter(Boolean).join('\n\n'));

@@ -10,8 +10,6 @@ import type { PrStatus, Snapshot } from '../.github/scripts/pr-state.mjs';
 import { classify } from '../.github/scripts/pr-state.mjs';
 import { describeStatus, prsForEvent, setStatus } from '../.github/scripts/pr-status-check.mjs';
 
-// The fixtures and times are the ones in prState.test.ts. Every expected value was worked out
-// by hand from them.
 function fixture(name: string): Snapshot {
   return JSON.parse(readFileSync(`tests/fixtures/pr-status/${name}.json`, 'utf8'));
 }
@@ -25,7 +23,6 @@ describe('describeStatus', () => {
     expect(describeStatus(classify(pr43, at('2026-10-05T18:10:00Z')))).toBe(
       'needs-agent: chatgpt-codex-connector[bot] left a thread with no reply'
     );
-    // A Claude thread after Codex's is a second reason.
     pr43.reviewComments.push({
       id: 1,
       user: { login: 'claude[bot]', type: 'Bot' },
@@ -41,7 +38,6 @@ describe('describeStatus', () => {
   });
 
   it('drops a link that follows a colon, "in" or a space', () => {
-    // The Claude review's summary on #141.
     const snapshot = fixture('pr-67');
     snapshot.issueComments.push({
       id: 6244919783,
@@ -68,21 +64,16 @@ describe('describeStatus', () => {
     const status = classify(fixture('pr-67'), at('2026-10-07T16:00:00Z'));
     const long: PrStatus = { ...status, state: 'waiting-human', reasons: ['x'.repeat(200)] };
     expect(describeStatus(long)).toBe(`waiting-human: ${'x'.repeat(124)}…`);
-    // 15 + 125 is exactly 140, so nothing is cut.
     const full: PrStatus = { ...long, reasons: ['x'.repeat(125)] };
     expect(describeStatus(full)).toBe(`waiting-human: ${'x'.repeat(125)}`);
   });
 
-  // GitHub answered 422, "Description doesn't accept 4-byte Unicode", to a status with the 👀
-  // (AFA-108).
   it('drops each character outside the Basic Multilingual Plane, and the brackets around it', () => {
     const status = classify(fixture('pr-67'), at('2026-10-07T16:00:00Z'));
     const emoji: PrStatus = { ...status, state: 'waiting-human', reasons: ['👍'.repeat(200)] };
     expect(describeStatus(emoji)).toBe('waiting-human');
-    // The 👍s are dropped before the length check, so 15 + 125 characters fit with no cut.
     const mixed: PrStatus = { ...emoji, reasons: [`${'👍'.repeat(5)}${'x'.repeat(125)}`] };
     expect(describeStatus(mixed)).toBe(`waiting-human: ${'x'.repeat(125)}`);
-    // A character in the plane, such as ✅ (U+2705), stays.
     const check: PrStatus = { ...emoji, reasons: ['✅ (ok)'] };
     expect(describeStatus(check)).toBe('waiting-human: ✅ (ok)');
   });
@@ -97,12 +88,9 @@ describe('describeStatus', () => {
     expect(describe('call parseMeasurement() first (👀)')).toBe(
       'waiting-human: call parseMeasurement() first'
     );
-    // 👨‍💻 is 👨, a zero-width joiner and 💻. In ❤️‍🔥, only 🔥 is outside the plane, so ❤️
-    // (U+2764 and U+FE0F) stays without the joiner.
     expect(describe('👨\u200D💻 (❤\uFE0F\u200D🔥) done')).toBe('waiting-human: (❤\uFE0F) done');
     expect(describe('\uD83D x')).toBe('waiting-human: x');
     expect(describe('one 👍, two')).toBe('waiting-human: one, two');
-    // Spaces that weren't next to a dropped character stay as they are.
     expect(describe('a  b 👀')).toBe('waiting-human: a  b');
   });
 
@@ -144,12 +132,9 @@ describe('prsForEvent', () => {
     await expect(prsForEvent(api, repo, 'push', {})).resolves.toEqual([]);
   });
 
-  // AFA-143: the workflow no longer runs on status events, so a status event finds no PR and
-  // reads nothing.
   it("finds no PR for a status event, and a fork's PRs by the run's branch", async () => {
     api.paths = [];
     await expect(prsForEvent(api, repo, 'status', { sha: 'abc' })).resolves.toEqual([]);
-    // A run for a fork's PR lists no PRs, and GitHub can't find them by the fork's commit.
     await expect(
       prsForEvent(api, repo, 'workflow_run', {
         workflow_run: {
@@ -180,7 +165,6 @@ describe('prsForEvent', () => {
 });
 
 describe('setStatus', () => {
-  /** Serves a snapshot by the paths that collect() reads. */
   function fakeApi(snapshot: Snapshot): {
     get(path: string): Promise<unknown>;
     getAll(path: string): Promise<unknown[]>;
@@ -248,7 +232,6 @@ describe('setStatus', () => {
         description: 'ready: Maintainer review and merge',
         created_at: '2026-10-07T15:59:00Z',
       },
-      // A newer status from another context isn't the PR's status.
       {
         context: 'CodeRabbit',
         state: 'success',
@@ -318,7 +301,6 @@ describe('setStatus', () => {
   });
 
   it.each([
-    // [fixture, time, commit state, description], from the describeStatus cases above.
     [
       'pr-43-at-1810',
       '2026-10-05T18:10:00Z',
@@ -379,7 +361,6 @@ describe('pr-status-check.mjs', () => {
     for (const server of servers.splice(0)) server.close();
   });
 
-  /** Serves #67 the way GitHub's REST API does, and records each status it is sent. */
   async function serve(postCode: number): Promise<{
     url: string;
     posts: { path: string; headers: IncomingHttpHeaders; body: unknown }[];
@@ -388,7 +369,6 @@ describe('pr-status-check.mjs', () => {
     const sha = snapshot.pull.head.sha;
     const base = `/repos/${repo}`;
     const routes: Record<string, unknown> = {
-      // Open PRs, for a scheduled run. #66 has no routes, so reading it answers 404.
       [`${base}/pulls`]: [{ number: 66 }, { number: 67 }],
       [`${base}/pulls/67`]: snapshot.pull,
       [`/repos/${snapshot.pull.head.repo?.full_name}/activity`]: snapshot.pushes,
@@ -425,7 +405,6 @@ describe('pr-status-check.mjs', () => {
     return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, posts };
   }
 
-  /** Runs the script for a pull_request event on #67, without the proxy that cloud sessions set. */
   function run(
     apiUrl: string,
     name = 'pull_request',

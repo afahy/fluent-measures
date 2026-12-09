@@ -33,7 +33,6 @@ describe('unqualified measurement normalization', () => {
     });
   });
 
-  // Inches to feet divides by 12, so the smallest number underflows to zero.
   it('rejects a default-unit result when conversion underflows to zero', () => {
     const raw = `0.${'0'.repeat(323)}5`;
     expect(

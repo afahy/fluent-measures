@@ -14,15 +14,11 @@ import { delimiter, resolve } from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { git, withoutGitRepository } from './gitEnvironment';
 
-// The git hooks find pnpm through .husky/_pnpm.sh and .husky/bin/pnpm when pnpm isn't on PATH
-// (AFA-187). Each test copies .husky into a repository whose package.json pins this version.
 const VERSION = '9.15.4';
 const PACKAGE_MANAGER = `pnpm@${VERSION}+sha512.0123abcd`;
 const directories: string[] = [];
 const env = withoutGitRepository();
 
-// A folder with links to only the commands that the hooks need, so that no real pnpm, corepack or
-// npx runs. A Linux system can have npx in /usr/bin, next to sh and git.
 const tools = mkdtempSync(resolve(tmpdir(), 'fluent-measures-tools-'));
 for (const tool of ['sh', 'git', 'sed', 'dirname', 'grep']) {
   const found = spawnSync('sh', ['-c', `command -v ${tool}`], { encoding: 'utf8', env });
@@ -45,14 +41,11 @@ function commitPackageJson(root: string, version: string): string {
   return git(root, 'rev-parse', 'HEAD').trim();
 }
 
-// A repository with two commits that change package.json, and a copy of the hooks. Husky's
-// generated .husky/_ folder isn't copied.
 function createRepository(): { root: string; first: string; second: string } {
   const root = createDirectory('fluent-measures-hook-pnpm-');
   git(root, 'init', '--quiet', '--initial-branch', 'main');
   git(root, 'config', 'user.email', 'test@example.com');
   git(root, 'config', 'user.name', 'Test');
-  // Don't sign fixture commits with the developer's key, which may prompt for a passphrase.
   git(root, 'config', 'commit.gpgsign', 'false');
   const first = commitPackageJson(root, '1.0.0');
   const second = commitPackageJson(root, '2.0.0');
@@ -66,8 +59,6 @@ function createRepository(): { root: string; first: string; second: string } {
 
 type Stubs = Partial<Record<'pnpm' | 'corepack' | 'npx', string>>;
 
-// Writes each stub to a new folder. Each stub logs its name and arguments, then runs its body.
-// Returns the PATH to run a hook with and a function that reads the log.
 function createStubs(stubs: Stubs): { path: string; calls: () => string[] } {
   const bin = createDirectory('fluent-measures-stubs-');
   const log = resolve(bin, 'calls.log');
@@ -82,7 +73,6 @@ function createStubs(stubs: Stubs): { path: string; calls: () => string[] } {
   };
 }
 
-// Runs a hook the way Husky's .husky/_/h does: `sh -e .husky/<hook>` from the repository root.
 function runHook(
   root: string,
   hook: string,
@@ -120,8 +110,6 @@ describe('pnpm in the git hooks', () => {
     expect(readFileSync(seen, 'utf8')).toBe(`${stubs.path}\n`);
   });
 
-  // Each hook that runs pnpm, with the arguments git passes to it and the pnpm commands it runs.
-  // <first> and <second> stand for the two commits of the repository.
   it.each([
     ['pre-commit', [], ['exec lint-staged']],
     ['commit-msg', ['.git/COMMIT_EDITMSG'], ['exec commitlint --edit .git/COMMIT_EDITMSG']],
@@ -233,7 +221,6 @@ describe('pnpm in the git hooks', () => {
     const push = runHook(root, 'pre-push', [], stubs.path);
 
     expect(commit.status).toBe(3);
-    // pre-push stops at the first command that fails, with `|| exit 1`.
     expect(push.status).toBe(1);
     expect(stubs.calls()).toEqual([
       'corepack pnpm --version',

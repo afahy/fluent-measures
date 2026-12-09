@@ -72,33 +72,27 @@
   --font-mono:
     'IBM Plex Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono',
     monospace;
-  /* Three body font sizes across the document: section headings, prose/subheadings, compact UI */
   --text-heading: 1.75rem;
   --text-body: 1rem;
   --text-sm: 0.875rem;
-  /* Monospace sizes aligned to the body scale */
   --mono-sm: 0.8125rem;
   --mono-md: 0.875rem;
   --mono-lg: 0.875rem;
-  /* Braun Caliper: 60% neutral stone paper, 30% obsidian ink, 10% signal vermilion. */
   --bg: #ffffff;
   --bg-tint: #f5f5f3;
   --surface: #ffffff;
   --surface-muted: #eeedea;
   --border: #deded9;
   --border-strong: #9e9e96;
-  /* Outlines that mark a control (install box): >= 3:1 on white and stone */
   --border-control: #6e6e67;
   --heading: #121211;
   --result-value: #121211;
   --text: #353532;
   --text-muted: #5c5c56;
-  /* Machined obsidian primary surface (CTA button, brand mark) */
   --ink-surface: #141413;
   --ink-surface-hover: #2c2c29;
   --on-ink: #ffffff;
   --on-ink-accent: #ff7a45;
-  /* Surgical calibration accent: active states, index marks, links */
   --accent: #bf3b0a;
   --accent-hover: #9a2e06;
   --accent-soft: #f9efeb;
@@ -106,20 +100,13 @@
   --on-accent: #ffffff;
   --inline-code-bg: rgba(18, 18, 17, 0.045);
   --inline-code-text: #121211;
-  /* Opaque in light mode, so nothing shows through the sticky bar. */
   --header-bg: #ffffff;
   --shadow-card: 0 1px 2px #00000008, 0 8px 24px -12px #00000018;
-  /* null is an expected absence of a measurement: cool steel-slate, distinct from vermilion and amber */
   --null: #4c5c75;
   --null-soft: #4c5c750d;
   --error: #a92321;
   --error-line: #a9232166;
   --error-soft: #a923210c;
-  /*
-   * Code panels: recessed matte stone bay on light, charcoal bay on dark. Split-complementary
-   * syntax chord: vermilion keywords, deep spruce strings, cobalt numbers. Every token passes
-   * 4.5:1 on each code surface in both themes.
-   */
   --code-bg: #f5f5f3;
   --code-head: #ecebe7;
   --code-border: #d5d4ce;
@@ -137,11 +124,9 @@
   --tok-number: #244f9e;
   --tok-property: #363834;
   --tok-punctuation: #595953;
-  /* Reading measure for prose: ~65ch at 16px. */
   --measure: 38rem;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   color-scheme: light;
-  /* Tight machined hardware radii */
   --radius: 4px;
   --radius-sm: 3px;
   --header-h: 60px;
@@ -195,11 +180,6 @@ figure,
 pre {
   margin: 0;
 }
-
-/*
- * Code layout and syntax colors belong to this page, in both color themes.
- * No external Prism stylesheet is needed before the browser can paint the docs.
- */
 
 code[class*='language-'],
 pre[class*='language-'] {
@@ -326,8 +306,6 @@ a:hover {
   height: 16px;
 }
 
-/* Off-site link cue */
-
 .icon.ext {
   display: inline-block;
   width: 13px;
@@ -396,8 +374,6 @@ a:hover {
   }
 }
 
-/* Inline code: whisper tint in prose so dense API paragraphs stay calm */
-
 :where(p, li, dd, td, figcaption) > code,
 :where(p, li, dd, td, figcaption) > a > code,
 .code-note code {
@@ -417,8 +393,6 @@ a:hover {
   padding: 0;
 }
 
-/* Code in headings carries the heading's weight, so API h3s read as headings. */
-
 :where(h2, h3, h4) code {
   font-family: var(--font-mono);
   font-size: 0.95em;
@@ -432,8 +406,6 @@ a:hover {
   height: 0;
   overflow: hidden;
 }
-
-/* Header: seamless with the masthead at y=0, crisp separation once scrolled */
 
 .site-header {
   position: sticky;
@@ -460,8 +432,6 @@ a:hover {
   row-gap: 0;
   min-height: var(--header-h);
 }
-
-/* A native anchor jump must remain visible when a reader enlarges or spaces out text. */
 
 html:not([data-js]) .site-header {
   position: relative;
@@ -532,8 +502,6 @@ html:not([data-js]) .site-header {
   color: var(--accent);
 }
 
-/* The current section gets the underline only, like the rail's single bar. */
-
 .site-nav a[aria-current='true'] {
   color: var(--heading);
 }
@@ -579,8 +547,6 @@ html:not([data-js]) .site-header {
   color: var(--accent);
 }
 
-/* Latest npm release: crisp inline monospace link, no decorative capsule pill, >= 13px */
-
 .version-pill {
   display: inline-flex;
   align-items: center;
@@ -610,8 +576,6 @@ html:not([data-js]) .site-header {
   color: var(--accent);
 }
 
-/* Phones move the version into the "On this page" panel, next to the GitHub link. */
-
 .menu-foot {
   display: none;
 }
@@ -634,11 +598,6 @@ html:not([data-js]) .site-header {
     margin-right: 0;
   }
 }
-
-/*
- * Recessed Braun theme switch: 3-icon direct detent selector at >= 1024px, matching
- * single-detent recessed keycap on smaller screens so the visual language stays identical.
- */
 
 .theme-toggle {
   min-width: 44px;
@@ -767,8 +726,6 @@ html:not([data-js]) .site-header {
   }
 }
 
-/* Compact "On this page" menu, shown when the side rail is hidden */
-
 .page-menu {
   position: static;
 }
@@ -808,8 +765,6 @@ html:not([data-js]) .site-header {
   box-shadow: 0 16px 32px -16px rgba(18, 18, 17, 0.25);
 }
 
-/* While the menu is open, the page below the header dims; a tap on it closes the menu. */
-
 .page-scrim {
   position: fixed;
   inset: 0;
@@ -828,8 +783,6 @@ html:not([data-js]) .site-header {
     display: none;
   }
 }
-
-/* One header row below the desktop layout; "On this page" holds the section links. */
 
 @media (max-width: 1023px) {
   .skip-navigation {
@@ -850,12 +803,6 @@ html:not([data-js]) .site-header {
 .page-menu > summary {
   white-space: nowrap;
 }
-
-/*
- * Narrow headers, in steps so nothing ever overflows: the GitHub label goes first, then
- * the GitHub link moves into the "On this page" panel (below 480px), then the chevron,
- * then the menu label shortens to "Menu".
- */
 
 .menu-github,
 .page-menu .label-short {
@@ -950,12 +897,6 @@ html:not([data-js]) .site-header {
   }
 }
 
-/*
- * Editorial metrology masthead: opens directly into the install command and live parser
- * specimen ledger over a solid tinted surface, grounded by calibrated ruler tick marks
- * along the bottom seam.
- */
-
 .hero {
   position: relative;
   background: var(--bg-tint);
@@ -985,13 +926,6 @@ html:not([data-js]) .site-header {
   }
 }
 
-/*
- * Calibrated 64px modular scale anchored to the exact left edge of .hero-stack
- * (-1600px is an exact multiple of both 64px major ticks and 16px minor ticks).
- * At desktop container width: tick 0 = content left edge, tick 12 (768px) = content
- * right edge, tick 13 (832px) = sidebar left edge.
- */
-
 .hero-stack::before {
   content: '';
   position: absolute;
@@ -1012,8 +946,6 @@ html:not([data-js]) .site-header {
   background-repeat: repeat-x;
   opacity: 0.75;
 }
-
-/* Signal vermilion zero-index datum mark anchored directly on graduation 0 (high tick). */
 
 .hero-stack::after {
   content: '';
@@ -1059,8 +991,6 @@ html:not([data-js]) .site-header {
   color: var(--heading);
   font-weight: 600;
 }
-
-/* Integrated command + single primary CTA strip, locked to tick 9 (576px) */
 
 .hero-bar {
   margin-top: 24px;
@@ -1112,8 +1042,6 @@ html:not([data-js]) .site-header {
     display: none;
   }
 }
-
-/* The smallest phones: the command wraps cleanly at its space rather than scrolling. */
 
 @media (max-width: 379px) {
   .install-pill {
@@ -1176,8 +1104,6 @@ html:not([data-js]) .site-header {
   text-decoration-color: currentColor;
 }
 
-/* Calibration specimen ledger */
-
 .demo {
   width: 100%;
   border: 1px solid var(--border);
@@ -1203,11 +1129,6 @@ html:not([data-js]) .site-header {
   color: var(--heading);
 }
 
-/*
- * Reserve the longest result (68.0388555 kg, 13 characters) plus breathing room,
- * even while hidden. Expanding the examples must not resize the shared columns.
- */
-
 .demo-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 20px calc(14ch + 16px);
@@ -1231,18 +1152,13 @@ html:not([data-js]) .site-header {
   border-top: 1px solid var(--border);
 }
 
-/* The input column is a container, so options stack one per line when they can't share one. */
-
 .demo-list dt {
   min-width: 0;
   container-type: inline-size;
 }
 
-/* Wide screens align input, options (tick 3 / 192px), and arrow (tick 9 / 576px) to the grid. */
-
 @media (min-width: 860px) {
   .demo-list {
-    /* 159px = 144px result track + 15px subgrid right padding, putting arrow left at 576px. */
     grid-template-columns: minmax(0, 1fr) 16px 159px;
     -moz-column-gap: 16px;
     column-gap: 16px;
@@ -1275,8 +1191,6 @@ html:not([data-js]) .site-header {
   }
 }
 
-/* Plain typographic monospace input: no decorative chip border or pill box. */
-
 .demo-input {
   display: inline-block;
   font-family: var(--font-mono);
@@ -1298,8 +1212,6 @@ html:not([data-js]) .site-header {
 .is-none {
   color: var(--text-muted);
 }
-
-/* "no options" is a remark, not code: sans and italic, unlike the option lines. */
 
 .demo-opts.is-none {
   font-family: var(--font-sans);
@@ -1329,8 +1241,6 @@ html:not([data-js]) .site-header {
 .demo-list dd > span {
   justify-self: end;
 }
-
-/* Summarized values share a neutral color; code literals keep their syntax colors. */
 
 .demo-list dd b,
 .summary b,
@@ -1370,7 +1280,6 @@ html:not([data-js]) .site-header {
 
 @media (max-width: 639px) {
   .demo-list {
-    /* The long result has its own line here; reserve the next longest, 180.34 cm. */
     grid-template-columns: minmax(0, 1fr) 20px calc(10ch + 16px);
     -moz-column-gap: 10px;
     column-gap: 10px;
@@ -1393,11 +1302,6 @@ html:not([data-js]) .site-header {
   }
 }
 
-/*
- * The smallest phones: tighten demo type slightly so the longest inputs
- * ("not a measurement", "eighty kilograms") stay clear of the arrows (AFA-190).
- */
-
 @media (max-width: 359px) {
   .demo {
     --mono-md: 0.8125rem;
@@ -1410,13 +1314,9 @@ html:not([data-js]) .site-header {
   }
 }
 
-/* Four curated examples at every width. Without JavaScript all eight show. */
-
 [data-js] .demo:not([data-expanded='true']) .demo-extra {
   display: none;
 }
-
-/* On narrow phones the long kg result takes its own line, keeping rows 1-4 untouched. */
 
 @media (max-width: 639px) {
   .demo-list > .demo-long dt {
@@ -1434,8 +1334,6 @@ html:not([data-js]) .site-header {
     margin-top: 4px;
   }
 }
-
-/* A quiet disclosure beside Usage, with a full touch target. */
 
 .demo-links {
   display: flex;
@@ -1489,8 +1387,6 @@ html:not([data-js]) .site-header {
 .demo[data-expanded='true'] .demo-more .chevron {
   transform: rotate(180deg);
 }
-
-/* Docs layout */
 
 .docs {
   display: grid;
@@ -1559,8 +1455,6 @@ html:not([data-js]) .site-header {
   padding: 0;
 }
 
-/* One continuous hairline down the left; the current link's bar is drawn over it. */
-
 .toc > ul {
   border-left: 1px solid var(--border);
 }
@@ -1605,17 +1499,10 @@ html:not([data-js]) .site-header {
   color: var(--accent);
 }
 
-/* Color and bar only: a weight change would reflow long labels. */
-
 .toc a[aria-current='true'] {
   color: var(--accent);
   border-left-color: var(--accent);
 }
-
-/*
- * Long groups (examples, API) fold behind a reader-controlled toggle. Scrolling
- * leaves their state alone. Without JavaScript every group stays expanded.
- */
 
 .toc-row {
   display: flex;
@@ -1668,8 +1555,6 @@ html:not([data-js]) .site-header {
   height: 44px;
 }
 
-/* Phone menu: 44px top-level rows, with no gap between them. */
-
 .page-menu-panel .toc > ul > li + li {
   margin-top: 0;
 }
@@ -1692,8 +1577,6 @@ html:not([data-js]) .site-header {
   padding-left: 40px;
 }
 
-/* Sections */
-
 .doc-section {
   padding-top: 64px;
 }
@@ -1708,11 +1591,6 @@ html:not([data-js]) .site-header {
 #ex-null {
   scroll-margin-top: max(var(--anchor-offset), calc(var(--header-offset) + 24px));
 }
-
-/*
- * Headings sit in a wrapper with their permalink, so the link's name stays out of the
- * heading's name. The heading runs inline, so the link follows its last word.
- */
 
 .hd {
   color: var(--heading);
@@ -1738,8 +1616,6 @@ html:not([data-js]) .site-header {
   border-bottom: 1px solid var(--border);
 }
 
-/* Subheadings stay on the 3-size body scale, distinguished by IBM Plex Sans 600 and hairline cadence. */
-
 .hd-3 {
   font-size: var(--text-body);
   line-height: 1.4;
@@ -1755,10 +1631,6 @@ html:not([data-js]) .site-header {
   padding-top: 0;
   border-top: 0;
 }
-
-/*
- * Rule summary at normal body weight so multi-line explanations stay calm on desktop and mobile.
- */
 
 .topic-lead {
   max-width: var(--measure);
@@ -1827,11 +1699,6 @@ html:not([data-js]) .site-header {
   background: var(--surface-muted);
 }
 
-/*
- * Touch screens have no hover: the link stays visible at full text-muted contrast. An
- * invisible ring widens the 28px box to a 44px target without moving the heading.
- */
-
 @media (hover: none) {
   .anchor {
     opacity: 1;
@@ -1868,8 +1735,6 @@ html:not([data-js]) .site-header {
   margin-top: 3px;
   color: var(--text-muted);
 }
-
-/* Prose stops at the reading measure; tables, code and callouts use the full column. */
 
 .measure,
 .body-text > p,
@@ -1911,8 +1776,6 @@ html:not([data-js]) .site-header {
 .nowrap {
   white-space: nowrap;
 }
-
-/* Code blocks: distinct tactile code workspaces */
 
 .code {
   --result-value: var(--code-text);
@@ -1969,8 +1832,6 @@ html:not([data-js]) .site-header {
     line-height: 1.65;
   }
 
-  /* The Returns text lines up with the code above it. */
-
   .returns-label,
   .summary,
   .summary-grid {
@@ -1978,8 +1839,6 @@ html:not([data-js]) .site-header {
     padding-right: var(--code-pad);
   }
 }
-
-/* Fade an edge of a horizontal scroller while content is hidden past it. */
 
 .has-more,
 .has-less {
@@ -2025,15 +1884,11 @@ html:not([data-js]) .site-header {
   user-select: none;
 }
 
-/* Phones drop the prompt here and in the hero install box, so the command fits. */
-
 @media (max-width: 419px) {
   .code-cmd::before {
     content: none;
   }
 }
-
-/* The smallest phones get slightly smaller code, so 34-character lines still fit. */
 
 @media (max-width: 359px) {
   .code {
@@ -2048,8 +1903,6 @@ html:not([data-js]) .site-header {
     gap: 4px;
   }
 }
-
-/* The result shares the panel's surface; a hairline and its label set it apart. */
 
 .returns {
   border-top: 1px solid var(--code-divider);
@@ -2068,12 +1921,6 @@ html:not([data-js]) .site-header {
 .code .returns pre {
   padding-top: 6px;
 }
-
-/*
- * Result summaries inside a Returns panel. The value and its note sit in grid columns,
- * so a long note wraps inside its own column. Rows with a key ("result", "strict")
- * share one grid, so their values and notes line up.
- */
 
 .summary {
   display: grid;
@@ -2108,8 +1955,6 @@ html:not([data-js]) .site-header {
   color: var(--code-null);
   font-weight: 600;
 }
-
-/* The separator dot hangs in the gap, so wrapped lines align with the note's text. */
 
 .summary-note {
   position: relative;
@@ -2157,8 +2002,6 @@ html:not([data-js]) .site-header {
   font-size: var(--mono-md);
   color: var(--code-muted);
 }
-
-/* Narrow panels: the note moves under its value, without the dot. */
 
 @container (max-width: 479px) {
   .summary {
@@ -2213,8 +2056,6 @@ html:not([data-js]) .site-header {
   background: var(--code-hover);
 }
 
-/* Icon only; the label appears for "Copied". */
-
 .copy-button:not(.copied) [data-copy-label] {
   display: none;
 }
@@ -2232,8 +2073,6 @@ html:not([data-js]) .site-header {
   color: var(--code-accent);
 }
 
-/* The install box is a light surface, so its copy button uses page colors. */
-
 .install-pill .copy-button {
   min-height: 34px;
   color: var(--text-muted);
@@ -2247,8 +2086,6 @@ html:not([data-js]) .site-header {
 .install-pill .copy-button.copied {
   color: var(--accent);
 }
-
-/* A failed copy: a toast above the bottom edge, in the page's error colors. */
 
 .toast {
   position: fixed;
@@ -2280,8 +2117,6 @@ html:not([data-js]) .site-header {
   transform: translate(-50%, 0);
 }
 
-/* Comfortable touch targets */
-
 @media (pointer: coarse) {
   .copy-button,
   .install-pill .copy-button,
@@ -2303,8 +2138,6 @@ html:not([data-js]) .site-header {
     min-height: 44px;
   }
 }
-
-/* Tabs */
 
 .tabs {
   display: flex;
@@ -2358,8 +2191,6 @@ html:not([data-js]) .site-header {
   outline-offset: -6px;
 }
 
-/* Syntax colors (see the --tok-* variables). Slate stays reserved for null. */
-
 .token.comment,
 .token.prolog {
   color: var(--tok-comment);
@@ -2403,14 +2234,10 @@ html:not([data-js]) .site-header {
   color: var(--code-text);
 }
 
-/* Shell commands read as plain text: the command is not a function call. */
-
 .language-bash .token.function {
   color: inherit;
   font-weight: inherit;
 }
-
-/* Examples */
 
 .examples {
   margin-top: 28px;
@@ -2433,8 +2260,6 @@ html:not([data-js]) .site-header {
   margin-bottom: 16px;
   max-width: var(--measure);
 }
-
-/* Compact input/output rows: crisp hairline-ruled ledger, no outer card cage */
 
 .input-results {
   border-top: 1px solid var(--border);
@@ -2483,19 +2308,13 @@ html:not([data-js]) .site-header {
   font-weight: 600;
 }
 
-/* Native focus scrolling must finish before a following Enter jumps to its anchor. */
-
 html:not([data-js]) {
   scroll-behavior: auto;
 }
 
-/* Static groups carry their own labels until the tab handlers are ready. */
-
 .code-head:has(> [data-tab-group][hidden]) {
   display: none;
 }
-
-/* All lesson examples remain readable when scripts are unavailable. */
 
 html:not([data-js]) .code .code-wide {
   display: block;
@@ -2509,12 +2328,6 @@ html:not([data-js]) .code pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-
-/*
- * One-line snippets where they fit; a wrapped version on narrow columns. The longest
- * one-line call is 70 characters, which needs a 640px column. Wrapped lines stay within
- * 34 characters, which fit a 320px screen.
- */
 
 .code-narrow {
   display: none;
@@ -2545,11 +2358,6 @@ html:not([data-js]) .code pre {
     --tab-pad: 4px;
   }
 }
-
-/*
- * API reference: TypeScript declarations share the recessed .code surface so signatures
- * match runnable snippets; parameter and property rows follow on hairline divisions.
- */
 
 .api-card {
   container-type: inline-size;
@@ -2600,8 +2408,6 @@ html:not([data-js]) .code pre {
 .props .type a:hover {
   color: var(--accent);
 }
-
-/* Each declaration has a one-line form and a deliberately broken one for narrow cards. */
 
 .decl-wide,
 .decl-narrow .line {
@@ -2701,8 +2507,6 @@ html:not([data-js]) .code pre {
   line-height: 1.6;
 }
 
-/* Desktop specification-sheet grid: left column aligns right track to tick 3 (192px). */
-
 @media (min-width: 768px) {
   .props > div {
     display: grid;
@@ -2722,8 +2526,6 @@ html:not([data-js]) .code pre {
     margin-top: 0;
   }
 }
-
-/* Keep option metadata in the same order, with labels that reflow above their values. */
 
 .option-list > div {
   padding-block: 18px;
@@ -2766,8 +2568,6 @@ html:not([data-js]) .code pre {
     gap: 2px;
   }
 }
-
-/* Editorial ruled tables: subtle strong top hairline, 1px inner divisions */
 
 .table-wrap {
   border-top: 1px solid var(--border-strong);
@@ -2822,8 +2622,6 @@ tbody th {
   font-size: var(--mono-md);
 }
 
-/* Plain typographic monospace specimen: zero decorative rounded chips or boxes */
-
 .input-chip {
   display: inline-block;
   font-family: var(--font-mono);
@@ -2849,8 +2647,6 @@ tbody th {
   font-weight: 600;
 }
 
-/* Notes explain a rule, so they use body text color; only labels are muted. */
-
 .note {
   display: block;
   margin-top: 2px;
@@ -2859,11 +2655,6 @@ tbody th {
   color: var(--text);
   text-wrap: balance;
 }
-
-/*
- * Case tables: every row is a two-column grid at every width. The input sits on the
- * left, the result on the right, and a note runs beneath the input.
- */
 
 .cases,
 .cases thead,
@@ -2922,8 +2713,6 @@ tbody th {
   font-weight: 600;
 }
 
-/* The result cell spans both lines, sharing the row's columns. */
-
 .cases td {
   grid-column: 1 / -1;
   grid-row: 1 / span 2;
@@ -2979,8 +2768,6 @@ tbody th {
 }
 
 @media (max-width: 639px) {
-  /* Phones drop the column header row; each row's layout already explains itself. */
-
   .cases thead {
     position: absolute;
     width: 1px;
@@ -3005,8 +2792,6 @@ tbody th {
     padding: 8px 14px;
   }
 }
-
-/* Units table */
 
 .units :is(th, td) {
   vertical-align: top;
@@ -3091,8 +2876,6 @@ tbody th {
   line-height: 1.55;
 }
 
-/* Single-character punctuation literals get inline-code framing so ', ", # stay unmistakable. */
-
 .input-chip.is-symbol {
   padding: 0 5px;
   margin-right: 6px;
@@ -3107,8 +2890,6 @@ tbody th {
   line-height: 1.55;
   color: var(--text-muted);
 }
-
-/* Callouts: neutral recessed stone note with a left index bar; amber cautions. */
 
 .callout {
   --callout-accent: var(--accent);
@@ -3159,8 +2940,6 @@ tbody th {
   background: #fffaf0;
 }
 
-/* Phones: the icon sits beside the title, and the body uses the full inner width. */
-
 @media (max-width: 639px) {
   .callout:has(> .callout-body) {
     display: grid;
@@ -3194,8 +2973,6 @@ tbody th {
   }
 }
 
-/* A section's own index: one wrapping line of links, folded into a list on phones. */
-
 .local-index {
   display: flex;
   flex-wrap: wrap;
@@ -3226,15 +3003,11 @@ tbody th {
   white-space: nowrap;
 }
 
-/* The separator ends a line rather than starting the next one. */
-
 .local-index li:not(:last-child)::after {
   content: '·';
   margin: 0 10px;
   color: var(--border-control);
 }
-
-/* Phones swap the inline index for one folded list of links. */
 
 .topic-jump {
   display: none;
@@ -3250,8 +3023,6 @@ tbody th {
     display: block;
   }
 }
-
-/* With the side outline on screen, the inline index would only repeat it. */
 
 @media (min-width: 1024px) {
   .local-index {
@@ -3290,8 +3061,6 @@ tbody th {
 .topic-links a:focus-visible {
   outline-offset: -2px;
 }
-
-/* Native disclosure */
 
 .rules {
   border: 1px solid var(--border);
@@ -3343,8 +3112,6 @@ tbody th {
 .rules li {
   max-width: var(--measure);
 }
-
-/* Footer: inverted 64px ruler seam bookending the hero masthead */
 
 .site-footer {
   position: relative;

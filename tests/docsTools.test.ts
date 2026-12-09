@@ -10,9 +10,6 @@ import {
   sweepWidths,
 } from '../.github/scripts/docs-chrome.mjs';
 
-// AFA-186: the helpers of pnpm docs:shot and pnpm docs:sweep. The scripts themselves need Chrome,
-// so these tests cover the parts that don't.
-
 const MAC_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
 describe('findChrome', () => {

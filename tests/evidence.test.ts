@@ -25,7 +25,6 @@ import {
 } from '../.github/scripts/evidence.mjs';
 import type { Facts } from '../.github/scripts/evidence.d.mts';
 
-/** A corpus snapshot file in the form that tests/corpus.test.ts writes. */
 function report(lines: string[]): string {
   return [
     '// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html',
@@ -66,7 +65,6 @@ const BASE_REPORT = report([
   'symbols-a: 6 ft (height)',
 ]);
 
-/** Facts with no change, for one case to change. */
 function facts(change: Partial<Facts> = {}): Facts {
   return {
     results: { changed: [], added: 0, removed: 0 },
@@ -231,7 +229,6 @@ describe('example changes', () => {
       '```',
     ].join('\n');
     expect(exampleLines(text)).toEqual(['For example, `12st 4lb` and `7 lb 8 oz` return `null`.']);
-    // A new line break in a paragraph changes no example, but a changed word does.
     const rewrapped = text.replace('`7 lb 8 oz`\nreturn', '`7 lb 8 oz` return');
     expect(exampleChanges(exampleLines(text), exampleLines(rewrapped))).toEqual({
       removed: [],
@@ -300,7 +297,6 @@ describe('package and limit changes', () => {
     expect(testSettings(files('src/**', 99, "'dist/**'", 90))).toBe(base);
     expect(testSettings(files('src/units.ts', 98, "'dist/**'", 100))).not.toBe(base);
     expect(testSettings(files('src/**', 98, "'dist/**', 'src/units.ts'", 100))).not.toBe(base);
-    // Only the scripts of package.json count, and blank space in another file doesn't.
     const other = { ...files('src/**', 98, "'dist/**'", 100) };
     other['package.json'] = JSON.stringify({ version: '2.0.0', scripts: { test: 'vitest run' } });
     expect(testSettings(other)).toBe(base);
@@ -435,7 +431,6 @@ describe('listsChangedResults', () => {
       '# Description\n\nText.\n\nChanged results:\n\n- a\n\nFixes AFA-1\n\n## Type of change\n',
       true,
     ],
-    // github.com saves an edited body with CRLF line endings.
     ['a line with CRLF', '# Description\r\n\r\nChanged results: none beyond AFA-1\r\n', true],
     ['a heading with CRLF', '## Changed results\r\n\r\n- a\r\n', true],
     ['a bold list item with CRLF', '- **Changed results:** none\r\n', true],
@@ -463,7 +458,6 @@ describe('changedResults', () => {
   });
 
   it("doesn't count the outcome of an entry that the PR edits", () => {
-    // Adding a second expected output to decimals-5-11-ft changes its outcome, not a result.
     const corpus = {
       ...facts().corpus,
       outcomes: [outcome('decimals-5-11-ft')],

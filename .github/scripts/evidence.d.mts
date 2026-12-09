@@ -12,9 +12,7 @@ export interface ResultChanges {
 }
 
 export interface CorpusReport {
-  /** The counts in each row of the score table, as "total agree wrong missed throws". */
   rows: Map<string, string>;
-  /** The outcome of each entry that the report lists, with its output when it shows one. */
   outcomes: Map<string, string>;
 }
 

@@ -1,17 +1,11 @@
-// AFA-250: recovery expectations now follow the approved complete-entry contract in PARSING.md.
-// Earlier ticket rationales below describe their historical extraction contract; original
-// assertions are retained separately under design/afa-250.
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement } from '../src';
 
-// AFA-107: these decimal strings are positive before conversion. The first is the ticket's
-// 1e-323 input; the second rounds to the smallest positive binary64 value, 2 ** -1074.
 const tiny = `0.${'0'.repeat(322)}1`;
 const smallest = `0.${'0'.repeat(323)}5`;
 
 describe('conversion underflow', () => {
   describe.each([false, true])('default-unit underflow with explicit type: %s', withType => {
-    // One smallest subnormal pound times 0.45359237 rounds below half a subnormal kilogram.
     it.each([
       [tiny, 'height', 'ft'],
       [tiny, 'height', 'm'],
@@ -37,7 +31,6 @@ describe('conversion underflow', () => {
       ['in', 1e-323, 'in'],
       ['cm', 2.5e-323, 'cm'],
     ] as const) {
-      // Two smallest subnormal inches times 2.54 round to five subnormal centimeters.
       expect(
         parseMeasurement(tiny, {
           type: withType ? 'height' : undefined,
@@ -54,8 +47,6 @@ describe('conversion underflow', () => {
     }
   });
 
-  // Each expected value follows from rounding to multiples of 2 ** -1074:
-  // 7 / 12 -> 1; round(20 * 2.54) / 100 -> 1; 2 * 0.45359237 -> 1.
   it.each([
     [`0.${'0'.repeat(322)}35`, 'height', 'ft'],
     [`0.${'0'.repeat(321)}1`, 'height', 'm'],
@@ -74,7 +65,6 @@ describe('conversion underflow', () => {
   );
 
   it('preserves tiny values with an explicit meter default', () => {
-    // Two subnormal meters times 100 are exactly 200 subnormal centimeters.
     expect(
       parseMeasurement(tiny, {
         type: 'height',

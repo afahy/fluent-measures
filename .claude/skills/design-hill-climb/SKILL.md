@@ -11,7 +11,8 @@ Each round has two halves. Judges score the page and name what blocks the target
 implementer fixes those blockers, and nothing else. Only a fresh blind panel can accept the
 page. The loop also stops when scores stop moving or the round budget runs out.
 
-`AGENTS.md` gives the rules for the ticket and the PR. This file adds only the loop.
+The pull-request, handle-findings and steward skills give the rules for the ticket and the PR.
+This file adds only the loop.
 
 ## Arguments
 
@@ -57,8 +58,8 @@ comes from a cost in that run:
 ## 1. Setup
 
 1. Find the Linear ticket for the work. If there is none, file one in the current milestone, with
-   the target path and the target score in its "Done when" list. Claim it as `AGENTS.md` "Build
-   the PR" says.
+   the target path and the target score in its "Done when" list. Claim it as "Build the PR"
+   in the pull-request skill says.
 2. Run `git fetch origin`. Run `git rev-list --count main..origin/main`, and say in your first
    report how many commits local `main` is behind `origin/main`. Never build on local `main`.
 3. Make a worktree for the ticket's branch from `origin/main`. Use the ticket's `gitBranchName`
@@ -189,8 +190,9 @@ give its stable finding ID, location, problem, fix, and which judges named it.
   broken.
 - Leave out each nit. List the nits in the round's report, but never give them to the
   implementer.
-- When the judges disagree, settle it as `AGENTS.md` "Make your own decisions" says. Add the
-  choice to `decisions.md` as `- Round <n>: <decision>. Why: <the disagreement and the reason>.`
+- When the judges disagree, settle it as "Make your own decisions" in the pull-request skill says.
+  Add the choice to `decisions.md` as
+  `- Round <n>: <decision>. Why: <the disagreement and the reason>.`
 - Compare scores only for the same judge and assessment kind. When its Overall score went down,
   read why. If the last round's change caused it, don't
   implement this round. Revert the last round's commit with `git revert`, and add a decision that
@@ -288,7 +290,8 @@ It is one full-panel round within the calling run's budget.
      them again.
    - Run the gates and blind acceptance again within the remaining budget. If it fails, follow
      section 8; do not ship based on scores from before the merge.
-2. Follow `AGENTS.md` "Build the PR", "Handle findings and CI" and "Finish the PR".
+2. Follow "Build the PR" in the pull-request skill, the handle-findings skill, and "Finish the
+   PR" in the steward skill.
 3. In the PR body, under "Description", add the score history from `<run>/history.md`, each
    `Round <n>` entry from `decisions.md`, the ledger outcomes, judge mode, reference manifest,
    blind acceptance commit, the calibration rows that this run added, and the nits

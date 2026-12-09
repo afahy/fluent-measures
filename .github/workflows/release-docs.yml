@@ -1,7 +1,5 @@
 name: Request release documentation
 
-# The authorized local release command pushes its version tag after npm publication.
-# Dispatch on main to respect the existing github-pages environment's main-only policy.
 on:
   push:
     tags: ['v*']

@@ -1,17 +1,3 @@
-// Summarizes what a pull request changes in parseMeasurement's results, and rates its risk, so
-// that the maintainer can judge the PR from its evidence. Run it from the repository root on a
-// pull request merge commit. Used by .github/workflows/evidence.yml.
-//
-// Reads these environment variables:
-//   PR_BODY    The PR's description.
-//   SIZE_BASE  Optional. A file with `size-limit --json` output for the base branch.
-//   SIZE_HEAD  Optional. The same for the PR.
-//   CORPUS_BASE_MODULE / CORPUS_HEAD_MODULE  Built ESM entry points for corpus replay.
-//   BUILD_BASE / BUILD_HEAD  JSON diagnostics from evidence-build.mjs.
-//
-// Writes the summary to $GITHUB_STEP_SUMMARY. Fails when results change and the PR body has no
-// "Changed results" list.
-
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -19,14 +5,12 @@ import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { escapeData } from './workflow-commands.mjs';
 
-// HEAD is the merge of the PR into the base branch, so its first parent is the base branch.
 const BASE = 'HEAD^1';
 const RESULTS = 'tests/__snapshots__/resultSnapshot.txt';
 const CORPUS = 'tests/corpus/measurements.jsonl';
 const CORPUS_REPORT = 'tests/__snapshots__/corpus.test.ts.snap';
 const EXAMPLES = ['README.md', 'PARSING.md'];
 const API_REPORT = 'api-report.d.ts';
-// The package.json fields that reach a user of the package.
 const CONSUMER_FIELDS = [
   'name',
   'version',
@@ -47,19 +31,10 @@ const CONSUMER_FIELDS = [
   'optionalDependencies',
   'bundleDependencies',
 ];
-// The largest raise of a size budget that AGENTS.md lets an agent make, in kB.
 const SIZE_RAISE = 0.5;
-// The most results that the summary lists in each table.
 const LIST_LIMIT = 100;
-// The largest output that the script reads from git, in bytes.
 const BUFFER = 256 * 1024 * 1024;
 
-/**
- * Reads the result snapshot: one line for each input and option set, with the result.
- *
- * @param {string | null} text
- * @returns {Map<string, string>} The result for each input and option set, joined by a tab.
- */
 export function parseResults(text) {
   /** @type {Map<string, string>} */
   const results = new Map();
@@ -71,14 +46,6 @@ export function parseResults(text) {
   return results;
 }
 
-/**
- * The results that changed between two result snapshots. An input that only one of them has is a
- * change to the generated inputs, not to a result.
- *
- * @param {Map<string, string>} base
- * @param {Map<string, string>} head
- * @returns {import('./evidence.d.mts').ResultChanges}
- */
 export function resultChanges(base, head) {
   /** @type {import('./evidence.d.mts').ResultChange[]} */
   const changed = [];
@@ -93,13 +60,6 @@ export function resultChanges(base, head) {
   return { changed, added, removed };
 }
 
-/**
- * Reads what each corpus entry expects, by id: its input, options and expected outputs. Its
- * category, source and note don't change a result.
- *
- * @param {string | null} text
- * @returns {Map<string, string>}
- */
 export function parseCorpus(text) {
   /** @type {Map<string, string>} */
   const entries = new Map();
@@ -111,12 +71,6 @@ export function parseCorpus(text) {
   return entries;
 }
 
-/**
- * Reads the corpus report from its Vitest snapshot file.
- *
- * @param {string | null} text
- * @returns {import('./evidence.d.mts').CorpusReport}
- */
 export function parseCorpusReport(text) {
   /** @type {import('./evidence.d.mts').CorpusReport} */
   const report = { rows: new Map(), outcomes: new Map() };
@@ -125,7 +79,6 @@ export function parseCorpusReport(text) {
       text ?? ''
     );
   if (!quoted) return report;
-  // Vitest writes the report in a template literal, so it escapes "\", "`" and "${".
   const lines = quoted[1].replace(/\\(\\|`|\$\{)/g, '$1').split('\n');
   /** @type {string | null} */
   let section = null;
@@ -160,14 +113,6 @@ export function parseCorpusReport(text) {
   return report;
 }
 
-/**
- * The corpus entries whose outcome changed, and the entries that the PR edits or removes. An
- * entry that the report doesn't list agrees with its one expected output.
- *
- * @param {{ entries: Map<string, string>, report: import('./evidence.d.mts').CorpusReport }} base
- * @param {{ entries: Map<string, string>, report: import('./evidence.d.mts').CorpusReport }} head
- * @returns {import('./evidence.d.mts').CorpusChanges}
- */
 export function corpusChanges(base, head) {
   /** @type {import('./evidence.d.mts').CorpusChanges} */
   const changes = { outcomes: [], edited: [], removed: [], added: 0, rows: [] };
@@ -190,15 +135,6 @@ export function corpusChanges(base, head) {
   return changes;
 }
 
-/**
- * Selects the head's new or semantically edited entries. Keep the original JSON lines so that
- * options such as 1e999 (Infinity) survive transport to each parser process. Expectations select
- * entries for replay, but never supply their actual results. Metadata doesn't select an entry.
- *
- * @param {string | null} base
- * @param {string | null} head
- * @returns {string[]}
- */
 export function corpusReplayInputs(base, head) {
   const lines = (/** @type {string | null} */ text) => (text ?? '').split('\n').filter(Boolean);
   const semantics = (
@@ -216,16 +152,6 @@ export function corpusReplayInputs(base, head) {
   });
 }
 
-/**
- * Replays the same head inputs/options on both built revisions in isolated processes. Parser
- * exceptions are results; an unavailable build or failed worker is missing evidence.
- *
- * @param {string[]} inputs
- * @param {string | undefined} baseModule
- * @param {string | undefined} headModule
- * @param {number} [timeoutMs] Worker deadline, independently applied to each revision.
- * @returns {import('./evidence.d.mts').CorpusReplay}
- */
 export function replayCorpus(inputs, baseModule, headModule, timeoutMs = 30_000) {
   /** @type {import('./evidence.d.mts').CorpusReplay} */
   const replay = { changed: [], unavailable: [] };
@@ -285,15 +211,12 @@ export function replayCorpus(inputs, baseModule, headModule, timeoutMs = 30_000)
   return replay;
 }
 
-/** @param {unknown} options */
 function lineOptions(options) {
-  // JSON.stringify normally changes Infinity to null, hiding an option the corpus supports.
   return JSON.stringify(options ?? {}, (_key, value) =>
     typeof value === 'number' && !Number.isFinite(value) ? String(value) : value
   );
 }
 
-/** Executes one built parser without consulting expected outputs. */
 async function replayWorker() {
   const { parseMeasurement } = await import(pathToFileURL(process.argv[3]).href);
   const results = readFileSync(0, 'utf8')
@@ -311,14 +234,6 @@ async function replayWorker() {
   process.stdout.write(JSON.stringify(results));
 }
 
-/**
- * The examples in a Markdown file: each line of a fenced code block that calls parseMeasurement,
- * and each paragraph of text with a code span, such as "`12st 4lb` returns `null`". A paragraph
- * is one item with its lines joined, so new line breaks in it change no example.
- *
- * @param {string | null} markdown
- * @returns {string[]}
- */
 export function exampleLines(markdown) {
   const fence = /^```[^\n]*\n([\s\S]*?)^```[^\n]*$/gm;
   const text = markdown ?? '';
@@ -328,7 +243,6 @@ export function exampleLines(markdown) {
     .flatMap(block => block.split('\n'))
     .map(line => line.trimEnd())
     .filter(Boolean);
-  // A heading names a section, so it isn't an example.
   const prose = text
     .replace(fence, '\n')
     .split(/\n[ \t]*\n/)
@@ -344,13 +258,6 @@ export function exampleLines(markdown) {
   return [...code, ...prose];
 }
 
-/**
- * The lines that one list has more often than the other.
- *
- * @param {string[]} from
- * @param {string[]} to
- * @returns {string[]}
- */
 function missingFrom(from, to) {
   const left = [...to];
   return from.filter(line => {
@@ -361,22 +268,10 @@ function missingFrom(from, to) {
   });
 }
 
-/**
- * @param {string[]} base
- * @param {string[]} head
- * @returns {{ removed: string[], added: string[] }}
- */
 export function exampleChanges(base, head) {
   return { removed: missingFrom(base, head), added: missingFrom(head, base) };
 }
 
-/**
- * The package.json fields that reach users and that differ.
- *
- * @param {string | null} base
- * @param {string | null} head
- * @returns {string[]}
- */
 export function consumerFieldChanges(base, head) {
   const before = JSON.parse(base ?? '{}');
   const after = JSON.parse(head ?? '{}');
@@ -385,12 +280,6 @@ export function consumerFieldChanges(base, head) {
   );
 }
 
-/**
- * The size budget of each file in .size-limit.cjs, in kB.
- *
- * @param {string | null} text
- * @returns {Map<string, number>}
- */
 export function sizeLimits(text) {
   /** @type {Map<string, number>} */
   const limits = new Map();
@@ -402,26 +291,12 @@ export function sizeLimits(text) {
   return limits;
 }
 
-/**
- * How much each budget rises, and the files whose budget the PR removes.
- *
- * @param {Map<string, number>} base
- * @param {Map<string, number>} head
- * @returns {{ raises: number[], removed: string[] }}
- */
 export function sizeChanges(base, head) {
   const raises = [...head].map(([path, limit]) => limit - (base.get(path) ?? limit));
   const removed = [...base.keys()].filter(path => !head.has(path));
   return { raises, removed };
 }
 
-/**
- * The coverage and mutation limits: Stryker's `break` and each coverage threshold.
- *
- * @param {string | null} stryker stryker.config.json
- * @param {string | null} vitest vitest.config.ts
- * @returns {Map<string, number>}
- */
 export function testLimits(stryker, vitest) {
   /** @type {Map<string, number>} */
   const limits = new Map();
@@ -434,10 +309,6 @@ export function testLimits(stryker, vitest) {
   return limits;
 }
 
-/**
- * The files that decide which checks run and what they count. testLimits compares the numbers
- * in the first two, so testSettings leaves those numbers out.
- */
 export const SETTINGS = [
   'stryker.config.json',
   'vitest.config.ts',
@@ -449,14 +320,6 @@ export const SETTINGS = [
   'tsconfig.json',
 ];
 
-/**
- * The test settings in a form to compare: Stryker's config without its thresholds,
- * vitest.config.ts without its coverage thresholds, only the scripts of package.json, and each
- * other file without blank space.
- *
- * @param {Record<string, string | null>} files The text of each file in SETTINGS.
- * @returns {string}
- */
 export function testSettings(files) {
   const { thresholds: _, ...mutation } = JSON.parse(files['stryker.config.json'] ?? '{}');
   const { scripts } = JSON.parse(files['package.json'] ?? '{}');
@@ -471,12 +334,6 @@ export function testSettings(files) {
   ]);
 }
 
-/**
- * How many `expect` calls a diff of the tests removes, less the ones that it adds.
- *
- * @param {string} diff `git diff` output.
- * @returns {number}
- */
 export function removedExpects(diff) {
   let count = 0;
   for (const line of diff.split('\n')) {
@@ -487,12 +344,6 @@ export function removedExpects(diff) {
   return Math.max(count, 0);
 }
 
-/**
- * The lines that a diff adds and that turn off a mutation or coverage check.
- *
- * @param {string} diff `git diff` output.
- * @returns {string[]}
- */
 export function addedIgnores(diff) {
   return diff
     .split('\n')
@@ -501,14 +352,6 @@ export function addedIgnores(diff) {
     .map(line => line.slice(1).trim());
 }
 
-/**
- * The scripts that a set of workflows run: each .github/scripts file that a workflow names, and
- * each script that those import, as far as the imports go.
- *
- * @param {string[]} workflows The workflows' text.
- * @param {(path: string) => string | null} read
- * @returns {Set<string>}
- */
 export function scriptsRun(workflows, read) {
   const found = new Set(
     workflows.flatMap(text =>
@@ -529,23 +372,12 @@ export function scriptsRun(workflows, read) {
   return found;
 }
 
-/**
- * Whether the PR body lists the changed results: a heading, a line or a list item that starts
- * with "Changed results", with text after it on the same line or a list item below it. The words
- * can be bold or in italics. When the body has the template's "Description" heading, the list
- * must be in that section, before "Type of change".
- *
- * @param {string} body
- * @returns {boolean}
- */
 export function listsChangedResults(body) {
-  // A body that someone edits on github.com has CRLF line endings.
   const lines = body.split(/\r?\n/);
   const start = lines.findIndex(line => /^#{1,6}[ \t]*Description\b/i.test(line));
   const after = lines.slice(start + 1);
   const end = after.findIndex(line => /^#{1,6}[ \t]*Type of change\b/i.test(line));
   const section = start === -1 ? lines : end === -1 ? after : after.slice(0, end);
-  // Not \b after "results": "_" is a word character, so it fails in "__Changed results__".
   const marker =
     /^[ \t]*(?:#{1,6}[ \t]*|[-*+][ \t]+|\d+[.)][ \t]+)?(?:\*\*|__|\*|_)?Changed results(?![a-z])(.*)$/i;
   return section.some((line, index) => {
@@ -553,33 +385,16 @@ export function listsChangedResults(body) {
     if (!match) return false;
     if (/[a-z0-9]/i.test(match[1])) return true;
     const next = section.slice(index + 1).find(text => text.trim() !== '');
-    // A list item or a Markdown table row, such as a copy of the summary's own table.
     return next !== undefined && /^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+\S|\|)/.test(next);
   });
 }
 
-/**
- * The number of results that the PR changes: the changed lines of the result snapshot, and the
- * corpus entries whose outcome changes although the PR doesn't edit them. An edited entry's
- * outcome can change with no change to a result, as when the PR adds an expected output. Actual
- * changes found by replaying new/edited head inputs count independently of these expectations.
- *
- * @param {import('./evidence.d.mts').Facts} facts
- * @returns {number}
- */
 export function changedResults(facts) {
   const edited = new Set(facts.corpus.edited);
   const outcomes = facts.corpus.outcomes.filter(({ id }) => !edited.has(id));
   return facts.results.changed.length + outcomes.length + facts.corpusReplay.changed.length;
 }
 
-/**
- * Rates the PR for the maintainer's review. A high risk is a change that the maintainer decides
- * on. A medium risk changes code that runs, or a result. A low risk changes neither.
- *
- * @param {import('./evidence.d.mts').Facts} facts
- * @returns {{ level: 'low' | 'medium' | 'high', reasons: string[] }}
- */
 export function assessRisk(facts) {
   const high = [];
   const medium = [];
@@ -635,12 +450,6 @@ export function assessRisk(facts) {
   return { level: 'low', reasons: ['It changes no code that runs and no result.'] };
 }
 
-/**
- * Text for a Markdown table cell.
- *
- * @param {string} text
- * @returns {string}
- */
 function code(text) {
   const escaped = text
     .replace(/&/g, '&amp;')
@@ -650,12 +459,6 @@ function code(text) {
   return `<code>${escaped}</code>`;
 }
 
-/**
- * @template T
- * @param {T[]} items
- * @param {(item: T) => string} row
- * @returns {string[]}
- */
 function limited(items, row) {
   const rows = items.slice(0, LIST_LIMIT).map(row);
   if (items.length > LIST_LIMIT)
@@ -663,13 +466,6 @@ function limited(items, row) {
   return rows;
 }
 
-/**
- * The Markdown summary for the job.
- *
- * @param {import('./evidence.d.mts').Facts} facts
- * @param {{ level: string, reasons: string[] }} risk
- * @returns {string}
- */
 export function summary(facts, risk) {
   const lines = ['## Evidence', '', `Risk: **${risk.level}**`, ''];
   lines.push(...risk.reasons.map(reason => `- ${reason}`), '');
@@ -784,13 +580,6 @@ export function summary(facts, risk) {
   return `${lines.join('\n')}\n`;
 }
 
-/**
- * Reads `size-limit --json` output. A build that failed leaves no output, or output that isn't
- * JSON, and the CI job reports that failure.
- *
- * @param {string | null} text
- * @returns {{ name: string, size: number }[]}
- */
 function sizeList(text) {
   try {
     const list = JSON.parse(text ?? '');
@@ -800,13 +589,6 @@ function sizeList(text) {
   }
 }
 
-/**
- * Pairs each build's size on the base branch with its size in the PR.
- *
- * @param {string | null} base `size-limit --json` output.
- * @param {string | null} head
- * @returns {import('./evidence.d.mts').Size[]}
- */
 export function sizes(base, head) {
   const before = sizeList(base);
   return sizeList(head).map(({ name, size }) => ({
@@ -816,11 +598,6 @@ export function sizes(base, head) {
   }));
 }
 
-/**
- * @param {string} rev
- * @param {string} path
- * @returns {string | null}
- */
 function fileAt(rev, path) {
   const show = spawnSync('git', ['show', `${rev}:${path}`], {
     encoding: 'utf8',
@@ -830,29 +607,14 @@ function fileAt(rev, path) {
   return show.status === 0 ? show.stdout : null;
 }
 
-/**
- * @param {...string} args
- * @returns {string}
- */
 function git(...args) {
   return execFileSync('git', args, { encoding: 'utf8', maxBuffer: BUFFER });
 }
 
-/**
- * @param {string | undefined} path
- * @returns {string | null}
- */
 function readOptional(path) {
   return path && existsSync(path) ? readFileSync(path, 'utf8') : null;
 }
 
-/**
- * Reads `git diff --name-status -z` output: a status, then one path, or two for a rename or a
- * copy. A renamed file gives both paths with the kind "R", so a moved test isn't a deleted one.
- *
- * @param {string} output
- * @returns {{ kind: string, path: string }[]}
- */
 export function nameStatus(output) {
   const fields = output.split('\0');
   /** @type {{ kind: string, path: string, to?: string }[]} */
@@ -873,12 +635,6 @@ export function nameStatus(output) {
 
 const TEST_FILE = /^tests\/.*\.test\.[cm]?[jt]sx?$/;
 
-/**
- * The test files that a PR deletes, or renames to a name that Vitest doesn't run.
- *
- * @param {{ kind: string, path: string, to?: string }[]} status
- * @returns {string[]}
- */
 export function deletedTests(status) {
   return status
     .filter(({ kind, path, to }) => {
@@ -888,11 +644,6 @@ export function deletedTests(status) {
     .map(({ path, to }) => (to === undefined ? path : `${path} (renamed to ${to})`));
 }
 
-/**
- * Collects the facts from the merge commit.
- *
- * @returns {import('./evidence.d.mts').Facts}
- */
 function collect() {
   const both = (/** @type {string} */ path) => [fileAt(BASE, path), fileAt('HEAD', path)];
   const status = nameStatus(git('diff', '--name-status', '--find-renames', '-z', BASE, 'HEAD'));
@@ -944,7 +695,6 @@ function collect() {
       examples.flatMap(([, head]) => head)
     ),
     snapshotTestChanged: paths.includes('tests/resultSnapshot.test.ts'),
-    // The first report adds the file, which changes no type.
     apiChanged: status.some(({ kind, path }) => path === API_REPORT && kind !== 'A'),
     packageChanged: paths.some(path => /^(?:src\/|package\.json$|tsup\.config\.ts$)/.test(path)),
     consumerFields: consumerFieldChanges(...both('package.json')),
@@ -971,7 +721,6 @@ function collect() {
   };
 }
 
-/** @param {string | undefined} path @param {string} label */
 function buildDiagnostics(path, label) {
   if (!path) return [];
   try {
@@ -990,8 +739,6 @@ function main() {
   const facts = collect();
   const risk = assessRisk(facts);
   const text = summary(facts, risk);
-  // The summary has text from the PR, such as file names, so it doesn't go to the log, where a
-  // line could act as a workflow command (AFA-79). A local run prints it.
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text);
   else console.log(text);
 

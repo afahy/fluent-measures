@@ -1,4 +1,3 @@
-// CI-only shard orchestration. Local pnpm test:mutation still runs the unchanged full config.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -27,8 +26,6 @@ export function selection(shard, file, source) {
   if (!shards.includes(shard)) throw new Error(`Unknown mutation shard ${shard}`);
   if (file === parser) {
     const lines = source.split('\n');
-    // Follow the top-level function when preceding helpers change, rather than fixing a line
-    // number that could drift inside its spanning block mutant on the next parser edit.
     const split = lines.findIndex(line => /^export function parseMeasurement\(/.test(line));
     if (split < 1) throw new Error('Cannot find the top-level parser shard boundary');
     const last = lines.length - 1;
@@ -65,8 +62,6 @@ export const inSelection = (selected, mutant) =>
         }) >= 0
     ));
 
-// Prove coverage of source text, including files without mutants. Counting mutants alone would
-// allow an empty/range-selected type-only file to masquerade as a full selection.
 export function coversFile(selections, source) {
   if (selections.includes(true)) return true;
   const lines = source.split('\n');
@@ -80,7 +75,6 @@ export function coversFile(selections, source) {
   ranges.sort((a, b) => a[0] - b[0]);
   let end = 0;
   for (const [from, to] of ranges) {
-    // Line ranges include the newline between adjacent lines.
     if (from > end && source.slice(end, from) !== '\n') return false;
     end = Math.max(end, to);
   }
@@ -184,8 +178,6 @@ export function mergeReports(
           throw new Error(`Unexpected selected file ${file}`);
       }
     }
-    // Stryker assigns test ids separately per shard. Remap by definition, retaining sources so
-    // the aggregate is itself a usable incremental report, even when test subsets differ.
     const ids = new Map();
     for (const [file, result] of Object.entries(report.testFiles)) {
       if (result.source !== readSource(file)) throw new Error(`Stale test source ${file}`);
@@ -272,7 +264,6 @@ async function main() {
     const selected = Object.entries(inventory.files).filter(
       ([file, result]) => selection(shard, file, result.source) !== false
     );
-    // Use the configured glob for the last shard, so new files are always selected too.
     const mutate =
       shard === 'rest'
         ? [...config().mutate, `!${parser}`, `!${tokenizer}`].join(',')

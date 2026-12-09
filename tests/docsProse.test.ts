@@ -4,9 +4,7 @@ import { describe, expect, it } from 'vitest';
 const page = readFileSync(new URL('../docs/index.html', import.meta.url), 'utf8');
 
 type ProseBlock = {
-  /** Prose with inline <code> spans kept for word-count and readability checks. */
   fullText: string;
-  /** Prose with inline <code> spans replaced by a neutral token, so code literals are not flagged. */
   proseOnly: string;
 };
 
@@ -46,10 +44,6 @@ function normalizeText(html: string, maskCode: boolean): string {
     .trim();
 }
 
-/**
- * Extract visible documentation prose from <main> in an HTML page, excluding code examples,
- * navigation trees, alias lists, and non-prose summaries.
- */
 function extractProseBlocks(html: string): ProseBlock[] {
   const mainStart = html.indexOf('<main');
   const mainEnd = html.indexOf('</main>');
@@ -114,8 +108,6 @@ function splitSentences(blocks: ProseBlock[]): Sentence[] {
   const sentences: Sentence[] = [];
   const boundary = /(?<![A-Za-z]\.[A-Za-z]\.)(?<=[.!?])\s+(?=[A-Za-z0-9"'(`])/;
   for (const block of blocks) {
-    // Split on sentence-ending punctuation followed by a new sentence (including lowercase code identifiers),
-    // without splitting on abbreviations like "e.g." or "i.e.".
     const fullParts = block.fullText.split(boundary);
     const proseParts = block.proseOnly.split(boundary);
     for (let i = 0; i < fullParts.length; i++) {

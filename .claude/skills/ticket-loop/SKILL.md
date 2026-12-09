@@ -5,15 +5,16 @@ description: Work through this repository's `agent-ready` Linear tickets one aft
 
 # Working tickets in a loop
 
-`AGENTS.md` gives the rules for each ticket and each PR. This file adds only the loop: which
-ticket to take next, how to work on tickets at the same time, and when to stop.
+The pull-request skill gives the rules for each ticket and PR, and the steward skill says how to
+watch and finish it. This file adds only the loop: which ticket to take next, how to work on
+tickets at the same time, and when to stop.
 
 ## Pick a ticket
 
 - Pick the next `agent-ready` ticket whose blockers are done. Skip tickets that are In Progress
   or In Review. Order tickets by milestone number, then priority, then lowest ID. Take tickets
   with no milestone last.
-- Build it as `AGENTS.md` says, from the claim to the merge.
+- Build it as the pull-request skill says, and finish it as the steward skill says.
 
 ## Work on tickets at the same time
 
@@ -26,11 +27,11 @@ ticket to take next, how to work on tickets at the same time, and when to stop.
 ## Go on to the next ticket
 
 - When CI on `main` passes after a merge, pick the next ticket.
-- When a ticket needs a "Stop and ask" decision, ask as `AGENTS.md` says. Then pick the next
-  ticket.
+- When a ticket needs a "Stop and ask" decision, ask as the pull-request skill says. Then pick
+  the next ticket.
 - While tickets are left, don't end a turn with a report only because the turn is long or a
   milestone is done.
 - When no `agent-ready` ticket is left that you can start, report each PR and ticket that waits
-  on the maintainer. Then watch the open PRs as the steward skill says, and finish each one as
-  `AGENTS.md` says when it merges. Stop when they have all merged or closed, or when the
+  on the maintainer. Then watch the open PRs as the steward skill says, and finish each one as it
+  says when it merges. Stop when they have all merged or closed, or when the
   steward skill's check-ins run out.

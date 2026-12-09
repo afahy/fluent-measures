@@ -18,9 +18,6 @@ import {
   unkilledMutants,
 } from '../.github/scripts/changed-lines.mjs';
 
-// Output of `git diff --unified=0` for one file: an insertion, a one-line change, a deletion and
-// a three-line change. The file name in the header doesn't matter, so it's quoted here as git
-// quotes a name with non-ASCII characters.
 const diff = `diff --git "a/src/caf\\303\\251.ts" "b/src/caf\\303\\251.ts"
 index 1111111..2222222 100644
 --- "a/src/caf\\303\\251.ts"
@@ -85,7 +82,6 @@ describe('isSourceFile', () => {
   });
 });
 
-// AFA-85: other code that tsc, Vitest and tsup read, outside the project's mutation scope.
 describe('isUnmutatedCode', () => {
   it.each([
     ['src/units.mts', true],
@@ -125,7 +121,6 @@ describe('gitEnvironment', () => {
 
 describe('decodeNames', () => {
   it('splits the names that are valid UTF-8 from the others', () => {
-    // "src/caf" + the byte 0xE9 + ".ts" isn't valid UTF-8. Two NULs in a row make an empty name.
     const output = Buffer.concat([
       Buffer.from('src/a.ts\0src/caf'),
       Buffer.from([0xe9]),
@@ -157,7 +152,6 @@ describe('controlPaths', () => {
 });
 
 describe('backslashPaths', () => {
-  // In these strings, `\\` is one backslash: the first path is src/a\b.ts.
   it('returns the paths that have a backslash', () => {
     expect(
       backslashPaths(['src/a\\b.ts', 'src/units.ts', 'src/[u]nits.ts', 'src/c\\d/e.ts'])
@@ -239,8 +233,6 @@ describe('unkilledMutants', () => {
   });
 });
 
-// AFA-131: Babel counts all JavaScript line terminators; git counts only LF. The
-// nullish expression starts at column 11 of Babel line 2, after 13 UTF-16 units on git line 1.
 describe('mutant git coordinates', () => {
   it.each(['\r', '\u2028', '\u2029'])(
     'finds changed mutants after %j and leaves the report untouched',
@@ -267,7 +259,6 @@ describe('mutant git coordinates', () => {
         { line: 1, column: 24, status: 'Survived' },
         { line: 1, column: 24, status: 'NoCoverage' },
       ]);
-      // Babel line 2 isn't git line 2: changing only the latter must not count these mutants.
       expect(unkilledMutants(report, new Map([['src/a.ts', [[2, 2]]]]))).toEqual([]);
       expect(unexplainedIgnores(report, new Map([['src/a.ts', [[1, 1]]]]))).toEqual([
         { file: 'src/a.ts', line: 1, column: 24, mutator: 'LogicalOperator' },
@@ -277,8 +268,6 @@ describe('mutant git coordinates', () => {
     }
   );
 
-  // Babel's readEscapedChar keeps its line for escaped Unicode separators in literals.
-  // All these prefixes have no LF: the following nullish expression is git line 2, column 11.
   for (const separator of ['\u2028', '\u2029']) {
     it.each([
       ['single quote', "const a = 'a\\<sep>b';", 2],
@@ -327,7 +316,6 @@ describe('mutant git coordinates', () => {
   }
 
   it('maps both ends of a spanning mutant across mixed terminators', () => {
-    // Babel lines 2 through 5 share git line 2. Babel line 6 is git line 3.
     const report = {
       files: {
         'src/a.ts': {
@@ -456,21 +444,15 @@ describe('reasonlessDirectives', () => {
     expect(reasonlessDirectives(source, [[3, 4]])).toEqual([]);
   });
 
-  // AFA-72: Stryker reads each comment's text, without "//", "/*" and "*/", and a directive must
-  // start that text. So the "*/" that ends a block comment isn't a reason.
   it.each([
     ['/* Stryker disable next-line all: */', [1]],
     ['/* Stryker disable next-line all:*/', [1]],
     ['/* Stryker disable next-line all */', [1]],
     ['/* Stryker disable next-line all: the fallback is never read */', []],
     ['x; /* Stryker disable all: generated table */ y;', []],
-    // Each directive on a line needs its own reason.
     ['/* Stryker disable all */ x; /* Stryker disable next-line Regex: a reason */', [1]],
-    // A "//" in a string before the comment, as in a URL.
     ["const url = 'https://a.example'; // Stryker disable next-line all", [1]],
-    // A reason can start with any text, "*/" too.
     ['// Stryker disable next-line all: */ is part of the reason', []],
-    // Stryker doesn't read these as directives, so they ignore no mutants.
     ['/** Stryker disable next-line all */', []],
     ['/* see the Stryker disable docs */', []],
     ['// Stryker restore all', []],
@@ -478,27 +460,20 @@ describe('reasonlessDirectives', () => {
     expect(reasonlessDirectives(`${line}\nconst b = a ?? 2;`, [[1, 1]])).toEqual(expected);
   });
 
-  // AFA-115: git breaks lines only at "\n". So a lone "\r", U+2028 or U+2029 before a directive
-  // leaves it on git's line 1, and "\r\n" ends a line, as before.
   it.each<[string, Array<[number, number]>, number[]]>([
     ['const a = 1;\r// Stryker disable next-line all\nconst b = a ?? 2;', [[1, 1]], [1]],
     ['const a = 1;\u2028// Stryker disable next-line all\nconst b = a ?? 2;', [[1, 1]], [1]],
     ['const a = 1;\u2029// Stryker disable next-line all\nconst b = a ?? 2;', [[1, 1]], [1]],
     ['const a = 1;\r\n// Stryker disable next-line all\r\nconst b = a ?? 2;', [[2, 2]], [2]],
-    // Git's line 2 holds only "y;", so the directive isn't on a changed line.
     ['x;\u2028// Stryker disable all\ny;', [[2, 2]], []],
-    // A line break that Babel and TypeScript count inside a block comment, before "Stryker".
     ['x;\n/*\u2028Stryker disable all */\ny;', [[2, 2]], [2]],
     ['x;\n/*\rStryker disable all */\ny;', [[2, 2]], [2]],
-    // A blank line before a directive, and two directives with lines between them.
     ['x;\n\n// Stryker disable all\ny;', [[3, 3]], [3]],
     ['// Stryker disable all\nx;\n\ny;\n// Stryker disable all\nz;', [[1, 5]], [1, 5]],
   ])('counts lines as git does in %j', (source, ranges, expected) => {
     expect(reasonlessDirectives(source, ranges)).toEqual(expected);
   });
 
-  // Codex, round 1 of #81: a block comment can end on a later line. Stryker reads its directive
-  // up to the line break, as on main, where any line with "Stryker disable" and no reason failed.
   it.each([
     ['/* Stryker disable next-line all\n*/', [1]],
     ['/* Stryker disable next-line all:\n   a reason on the next line */', [1]],
@@ -508,8 +483,6 @@ describe('reasonlessDirectives', () => {
     expect(reasonlessDirectives(`${comment}\nconst b = a ?? 2;`, [[1, 2]])).toEqual(expected);
   });
 
-  // Codex, round 2 of #81: Stryker allows one line break before the directive, so it reads this
-  // comment's second line. Only that line changed here.
   it.each([
     ['/*\nStryker disable next-line all\n*/', [2]],
     ['/*\nStryker disable next-line all: a reason\n*/', []],
@@ -517,22 +490,17 @@ describe('reasonlessDirectives', () => {
     expect(reasonlessDirectives(`${comment}\nconst b = a ?? 2;`, [[2, 2]])).toEqual(expected);
   });
 
-  // AFA-113: the TypeScript parser finds the comments, so a "/*" or "//" in a string, a template
-  // literal, a regex literal or another comment doesn't hide a later directive or make one. Only
-  // line 2 changed in each.
   it.each([
     ['// files under src/*\n// Stryker disable next-line all', [2]],
     ["const glob = 'src/**';\n// Stryker disable next-line all", [2]],
     ['const re = /^\\/*/;\n// Stryker disable next-line all', [2]],
     ['const t = `${a}/*`;\n// Stryker disable next-line all', [2]],
     ["const a = 1;\nconst s = '// Stryker disable all';", []],
-    // A JSDoc tag starts a node inside the comment. The "//" after it is still part of the JSDoc.
     ['/**\n * @param a // Stryker disable next-line all\n */', []],
   ])('reads only real comments in %j', (code, expected) => {
     expect(reasonlessDirectives(`${code}\nconst b = a ?? 2;`, [[2, 2]])).toEqual(expected);
   });
 
-  // A list with more children than a call can take as arguments.
   it('reads a directive after a list with 70,000 elements', () => {
     const code = `const x = [${Array.from({ length: 70_000 }, () => '1').join(', ')}];`;
     expect(reasonlessDirectives(`${code}\n// Stryker disable next-line all\nx;`, [[2, 2]])).toEqual(
@@ -540,12 +508,9 @@ describe('reasonlessDirectives', () => {
     );
   });
 
-  // The parser itself overflows on code nested thousands of levels deep. The check then fails safe
-  // and flags each changed line with "Stryker disable" and no reason, as main did.
   it.each([
     ['// Stryker disable next-line all', [2]],
     ['/* Stryker disable all: */', [2]],
-    // The comments can't be read, so even a directive with a reason is flagged.
     ['// Stryker disable next-line all: a reason', [2]],
     ['// a comment', []],
   ])('fails safe for %j after code nested 5,000 levels deep', (comment, expected) => {
@@ -553,15 +518,12 @@ describe('reasonlessDirectives', () => {
     expect(reasonlessDirectives(`${code}\n${comment}\nx;`, [[2, 2]])).toEqual(expected);
   });
 
-  // TypeScript builds JSDoc-type nodes for some code too, as for "?" here. Only JSDoc comments are
-  // skipped.
   it('reads a directive inside a JSDoc-type node', () => {
     expect(
       reasonlessDirectives('let a: ?\n// Stryker disable next-line all\nstring;', [[2, 2]])
     ).toEqual([2]);
   });
 
-  // AFA-113: the walk keeps its own stack, so a long expression doesn't overflow the call stack.
   it('reads a directive after an expression with 20,000 terms', () => {
     const code = `const x = ${Array.from({ length: 20_000 }, () => 'a').join(' + ')};`;
     expect(reasonlessDirectives(`${code}\n// Stryker disable next-line all\nx;`, [[2, 2]])).toEqual(
@@ -569,8 +531,6 @@ describe('reasonlessDirectives', () => {
     );
   });
 
-  // AFA-117: TypeScript gives the end of the file a JSDoc after it as a child, so the walk read no
-  // comment before that JSDoc. It read the same directive with no JSDoc after it.
   it('reads a directive before a JSDoc at the end of the file', () => {
     expect(reasonlessDirectives('x;\n// Stryker disable all\n/** doc */\n', [[2, 2]])).toEqual([2]);
   });
@@ -580,8 +540,6 @@ describe('reasonlessDirectives', () => {
   });
 });
 
-// AFA-117: the check says whether it could parse the file, so its message can say why it flags a
-// line. A file it can't parse fails safe, as `reasonlessDirectives` does.
 describe('directiveLines', () => {
   it.each([
     ['x;', { lines: [], parsed: true }],
@@ -592,9 +550,6 @@ describe('directiveLines', () => {
   });
 });
 
-// AFA-117: no directive can be on a changed line that has no "Stryker", so the check reads such a
-// file without TypeScript, which is 9 MB. A process of its own shows whether directive parsing
-// loads it; coordinate mapping also loads it for escaped Unicode separators in literals.
 describe('loading TypeScript', () => {
   const loads = (call: string): boolean => {
     const script = `

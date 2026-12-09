@@ -1,20 +1,11 @@
-// The pr:status --wait lifecycle, shared with fake IO/time tests. Policy and formatting stay
-// in the CLI and pr-state.mjs; finish exits the CLI (and never returns).
 import { digest } from './pr-state.mjs';
 
 const ACTIONABLE = new Set(['needs-agent', 'ready', 'merged', 'closed']);
 
-/** @param {number} ms */
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-/**
- * @param {{ wait: boolean, timeout: number, interval: number }} options Minutes and seconds,
- *   as accepted by the CLI.
- * @param {import('./pr-poll.d.mts').PollIO} io
- * @returns {Promise<never>}
- */
 export async function pollStatuses(
   { wait, timeout, interval },
   { check, finish, now = Date.now, sleep: pauseFor = sleep }
@@ -22,15 +13,6 @@ export async function pollStatuses(
   const deadline = now() + timeout * 60 * 1000;
   const started = now();
 
-  /**
-   * One poll's statuses. Without --wait, any error ends the call. With it, an error that can pass
-   * is tried again after --interval, or when a rate limit ends if that is later. Five such errors
-   * in a row end the call, so a rate limit that keeps coming back can't keep the call polling
-   * (AFA-148). If --timeout ends before the next try, ending(error) ends the call.
-   *
-   * @param {(error: unknown) => never} ending
-   * @returns {Promise<import('./pr-state.d.mts').PrStatus[]>}
-   */
   const poll = async ending => {
     for (let failures = 1; ; failures++) {
       try {
@@ -47,16 +29,11 @@ export async function pollStatuses(
     }
   };
 
-  // With no result yet, the error says why the call ends.
   let latest = await poll(error => {
     throw error;
   });
   if (!wait || latest.some(s => ACTIONABLE.has(s.state))) finish(latest);
   const before = new Map(latest.map(s => [s.pr, digest(s)]));
-  // After a result, the end of --timeout ends the call with that result, also when it comes
-  // before the next try after an error (AFA-148). Five errors in a row still end it with the
-  // error.
-  /** @param {unknown} [error] */
   const unchanged = error => {
     if (!error) finish(latest, `Nothing changed in ${timeout} min.`);
     const minutes = Math.round((now() - started) / 60000);

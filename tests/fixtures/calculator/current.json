@@ -545,7 +545,7 @@
       "normalizedUnit": "kg"
     },
     "expected": null,
-    "basis": "STATE-MACHINES intended positive-result invariant; zero is no measurement"
+    "basis": "positive-result invariant; zero is no measurement"
   },
   {
     "id": "range-dash",

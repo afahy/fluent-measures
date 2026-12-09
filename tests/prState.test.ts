@@ -14,19 +14,6 @@ import {
   type Snapshot,
 } from '../.github/scripts/pr-state.mjs';
 
-// Each fixture holds GitHub's REST responses for a real PR in this repo, trimmed to the fields
-// that pr-state.mjs reads:
-//   pr-43-at-1810  #43 as it was at 2026-10-05T18:10:00Z, before the agent answered two bot
-//                  threads. Items created after then are left out, and the PR is open.
-//   pr-43          #43 after it merged.
-//   pr-66          #66 at 2026-10-07T15:51Z. Codex reviewed 91a5d29 when the PR opened but not
-//                  the head c7ad2f4, pushed at 15:00:44.
-//   pr-67          #67 at 2026-10-07T15:51Z. The branch was pushed at 14:43:10 and the PR opened
-//                  at 14:51:34, so CI could start then. Codex completed a review of the
-//                  head 318c1b7.
-// The fixtures also hold CodeRabbit's comments, reviews and commit statuses. CodeRabbit isn't a
-// review bot, so only its commit statuses count, as CI. Every expected value below was worked
-// out by hand from those responses.
 function fixture(name: string): Snapshot {
   return JSON.parse(readFileSync(`tests/fixtures/pr-status/${name}.json`, 'utf8'));
 }
@@ -38,8 +25,6 @@ const pr67 = 'https://github.com/afahy/fluent-measures/pull/67';
 const human = { login: 'afahy', type: 'User' };
 const claude = { login: 'claude[bot]', type: 'Bot' };
 
-// The Claude review's summaries on #140 and #141, and afahy's answer on #140, cut to their first
-// lines. Each test moves them to the times it needs.
 const summary140: IssueComment = {
   id: 6244751877,
   user: { login: 'github-actions[bot]', type: 'Bot' },
@@ -65,7 +50,6 @@ const summary141: IssueComment = {
   html_url: 'https://github.com/afahy/fluent-measures/pull/141#issuecomment-6244919783',
 };
 
-/** A comment moved to another time. */
 function postedAt(comment: IssueComment, time: string): IssueComment {
   return { ...comment, created_at: time, updated_at: time };
 }
@@ -134,15 +118,11 @@ describe('ciSummary', () => {
 describe('unansweredBotThreads and botFollowUps', () => {
   it("lists the bot threads that a person hasn't replied to", () => {
     const threads = unansweredBotThreads(fixture('pr-43-at-1810').reviewComments);
-    // 4187006557 has a reply from afahy, and 4187121862 (Codex) doesn't. 4187191635 is
-    // CodeRabbit's, and CodeRabbit isn't a review bot.
     expect(threads.map(t => t.id)).toEqual([4187121862]);
   });
 
   it('lists a bot reply that came after the last reply from a person', () => {
     const comments = fixture('pr-66').reviewComments;
-    // A Claude thread, afahy's reply and Claude's answer to it. CodeRabbit's answer to afahy's
-    // reply in thread 4208427691 isn't listed.
     comments.push(
       thread(pr66, 1, claude, '2026-10-07T15:02:00Z'),
       thread(pr66, 2, human, '2026-10-07T15:03:00Z', 1),
@@ -169,8 +149,6 @@ describe('classify', () => {
     expect(status.state).toBe('needs-agent');
     expect(status.pushedAt).toBe('2026-10-05T17:51:02Z');
     expect(status.ci).toEqual(expect.objectContaining({ pending: [], failed: [] }));
-    // 13 runs, but two checks ran twice after title edits, so 11 checks. CodeRabbit's commit
-    // status is a 12th.
     expect(status.ci.passed).toHaveLength(12);
     expect(status.reasons).toEqual([
       'chatgpt-codex-connector[bot] left a thread with no reply: https://github.com/afahy/fluent-measures/pull/43#discussion_r4187121862',
@@ -179,8 +157,6 @@ describe('classify', () => {
 
   it('reports a merged PR as merged, with any bot reply to read', () => {
     const snapshot = fixture('pr-43');
-    // A Claude thread that afahy answered before the merge, and Claude's reply after it.
-    // CodeRabbit's reply in thread 4187191635 isn't listed.
     snapshot.reviewComments.push(
       thread(pr43, 1, claude, '2026-10-05T18:10:00Z'),
       thread(pr43, 2, human, '2026-10-05T18:20:00Z', 1),
@@ -195,7 +171,6 @@ describe('classify', () => {
   it('is ready while a manually requested Codex review runs', () => {
     const snapshot = fixture('pr-66');
     const summary = snapshot.issueComments.find(c => c.user?.login.startsWith('chatgpt-codex'));
-    // Replace the completed review of 91a5d29 with a running review of the head.
     expect(summary?.body).toContain('| `91a5d29` |');
     summary!.body = summary!
       .body!.replace(/✅ \*\*Completed\*\*/, '🔄 **Running**')
@@ -267,7 +242,6 @@ describe('classify', () => {
     const snapshot = fixture('pr-67');
     snapshot.checkRuns = [];
     snapshot.statuses = [];
-    // CI could start when the PR opened at 14:51:34.
     const waiting = classify(snapshot, at('2026-10-07T15:21:33Z'));
     expect(waiting.state).toBe('waiting');
     expect(waiting.waits).toContain("CI hasn't started on 318c1b7");
@@ -294,7 +268,6 @@ describe('classify', () => {
     run.status = 'in_progress';
     run.conclusion = null;
     const running = classify(snapshot, at('2026-10-07T16:30:00Z'));
-    // Only a person can take a PR out of draft, so running CI doesn't make it wait on the agent.
     expect(running.state).toBe('waiting-human');
     expect(running.reasons).toEqual(['The PR is a draft']);
 
@@ -305,9 +278,6 @@ describe('classify', () => {
     expect(failed.reasons).toEqual([`CI failed: ${run.name}`]);
   });
 
-  // AFA-138: a bot's request for changes counts too, until a person answers. A bot can't approve
-  // after the agent answers, so an answer clears it. AFA-144: only an answer that links to the
-  // review counts, not a comment about something else.
   it('needs the agent after Claude requests changes, until a person answers', () => {
     const snapshot = fixture('pr-67');
     snapshot.reviews.push({
@@ -388,7 +358,6 @@ describe('classify', () => {
       html_url: 'https://github.com/afahy/fluent-measures/pull/67#pullrequestreview-1',
     });
     snapshot.reviews.push(review('CHANGES_REQUESTED', '2026-10-07T15:56:00Z'));
-    // A later comment doesn't withdraw the request.
     snapshot.reviews.push(review('COMMENTED', '2026-10-07T15:57:00Z'));
     expect(classify(snapshot, at('2026-10-07T16:00:00Z')).reasons).toEqual([
       'afahy requested changes: https://github.com/afahy/fluent-measures/pull/67#pullrequestreview-1',
@@ -397,8 +366,6 @@ describe('classify', () => {
     expect(classify(snapshot, at('2026-10-07T16:00:00Z')).state).toBe('ready');
   });
 
-  // AFA-118: a Claude thread needs a reply as a Codex thread does, but pr:status never waits for
-  // Claude or asks it to review.
   it('needs the agent for a Claude thread with no reply, until a person replies', () => {
     const snapshot = fixture('pr-67');
     snapshot.reviewComments.push(thread(pr67, 10, claude, '2026-10-07T15:56:00Z'));
@@ -414,8 +381,6 @@ describe('classify', () => {
     expect(answered.reasons).toEqual([]);
   });
 
-  // AFA-118: claude-review.yml posts Claude's summary as github-actions[bot]. Claude reviews once
-  // per PR and puts each finding that isn't on a diff line in the summary.
   it('needs the agent for a Claude summary with no answer (#141)', () => {
     const snapshot = fixture('pr-67');
     snapshot.issueComments.push(postedAt(summary141, '2026-10-07T14:56:00Z'));
@@ -424,13 +389,11 @@ describe('classify', () => {
     expect(status.reasons).toEqual([
       'The Claude review posted a summary. Answer in a PR comment that links to it: https://github.com/afahy/fluent-measures/pull/141#issuecomment-6244919783',
     ]);
-    // The summary isn't a note.
     expect(status.notes).toEqual([]);
   });
 
   it("needs an answer to a summary from before the push, and takes only a person's (#140)", () => {
     const snapshot = fixture('pr-66');
-    // The PR opened at 14:48:59 and its head was pushed at 15:00:44.
     snapshot.issueComments.push(postedAt(summary140, '2026-10-07T14:50:00Z'));
     const reason = [
       'The Claude review posted a summary. Answer in a PR comment that links to it: https://github.com/afahy/fluent-measures/pull/140#issuecomment-6244751877',
@@ -438,7 +401,6 @@ describe('classify', () => {
     const unanswered = classify(snapshot, at('2026-10-07T15:20:00Z'));
     expect(unanswered.state).toBe('needs-agent');
     expect(unanswered.reasons).toEqual(reason);
-    // A bot's comment with the link isn't an answer.
     snapshot.issueComments.push({
       ...postedAt(answer140, '2026-10-07T15:05:00Z'),
       user: { login: 'chatgpt-codex-connector[bot]', type: 'Bot' },
@@ -450,8 +412,6 @@ describe('classify', () => {
     expect(answered.reasons).toEqual([]);
   });
 
-  // A summary needs the agent on a draft, as failed CI does. A merged PR lists it, as it lists
-  // threads with no reply, for the final comment check.
   it('lists a Claude summary with no answer on a draft and on a merged PR', () => {
     const reason =
       'The Claude review posted a summary. Answer in a PR comment that links to it: https://github.com/afahy/fluent-measures/pull/140#issuecomment-6244751877';
@@ -532,7 +492,6 @@ describe('createClient', () => {
     expect(calls[1].headers['If-None-Match']).toBe('"abc"');
   });
 
-  // GitHub answers a used-up rate limit with a 403 or a 429.
   it.each([403, 429])(
     'says when the rate limit ends after a %s, and gives the reset time to retry at',
     async status => {
@@ -554,7 +513,6 @@ describe('createClient', () => {
     }
   );
 
-  // AFA-147: an error says whether another try can help, and whether GitHub refused the token.
   it.each([
     ['a server error', { status: 503 }, { retryable: true, refused: false, retryAt: null }],
     ['a 401', { status: 401 }, { retryable: false, refused: true, retryAt: null }],
@@ -618,10 +576,6 @@ describe('createClient', () => {
     });
   });
 
-  // AFA-147, Codex on #114: a connection that drops while the body is read is a network error
-  // too, for an answer that failed and for one that didn't.
-  // AFA-148: only a 403's text can tell a rate limit from a refused token, so a 403 and a 429
-  // whose body stops stay network errors too.
   it.each([200, 403, 429, 503])(
     'marks a %s whose body stops as one that another try can help',
     async status => {
@@ -643,8 +597,6 @@ describe('createClient', () => {
     }
   );
 
-  // AFA-147, Codex on #114: GitHub sends the rate-limit headers with every answer, so the last
-  // request before the limit can get another error with them.
   it.each([
     [401, { retryable: false, refused: true }],
     [404, { retryable: false, refused: false }],
@@ -661,8 +613,6 @@ describe('createClient', () => {
     });
   });
 
-  // AFA-148 item 8: a body that stops doesn't hide the status of an answer that isn't a server
-  // error, so a refused token and a missing path still end the call.
   it.each([
     [401, { retryable: false, refused: true }],
     [404, { retryable: false, refused: false }],
@@ -685,7 +635,6 @@ describe('createClient', () => {
     });
   });
 
-  // AFA-148 item 4: Node's fetch gives the reason for a network error as its cause.
   it('keeps the cause of a network error in its message', async () => {
     const cause = new Error('read ECONNRESET');
     const fetch = (async () => {
@@ -699,7 +648,6 @@ describe('createClient', () => {
     expect((error.cause as Error).cause).toBe(cause);
   });
 
-  // AFA-148 item 5: a proxy can answer 200 with a page that isn't JSON, and that can pass.
   it("marks a 200 whose body isn't JSON as one that another try can help", async () => {
     const fetch = (async () =>
       new Response('<html>', { status: 200 })) as unknown as typeof globalThis.fetch;
@@ -712,8 +660,6 @@ describe('createClient', () => {
     });
   });
 
-  // AFA-148 item 3: a bad URL can't pass, so the client rejects it before any request. Without
-  // its scheme, "localhost:3000" would read as a URL with the scheme "localhost:".
   it.each(['not-a-url', 'localhost:3000', 'api.github.com:443', 'ftp://api.github.com'])(
     'rejects the API URL %s',
     apiUrl => {
