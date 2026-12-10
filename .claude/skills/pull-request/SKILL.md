@@ -88,13 +88,16 @@ with other work. Don't look for a way around the check.
 8. For a PR that changes `src/`, start a new subagent that follows the find-failing-inputs
    skill, with only the branch name and the ticket ID. Handle each input it reports as the
    handle-findings skill says.
-9. Review your own diff against the checklist in `.github/workflows/claude-review.yml` and fix
-   the in-scope findings. In Claude Code, start a new subagent that runs the `code-review` skill
-   at `high` on the branch, with only the branch name and the ticket ID.
+9. Note the full SHA of the branch's head commit. Then review your own diff against the
+   checklist in `.github/workflows/claude-review.yml` and fix the in-scope findings. In Claude
+   Code, start a new subagent that runs the `code-review` skill at `high` on the branch, with
+   only the branch name and the ticket ID.
 10. If the smallest fix goes over a limit in `.size-limit.cjs`, raise that limit by 0.5 kB in
     the same PR, update the "Bundle size" note in `CONTRIBUTING.md`, and give the sizes before
     and after in the PR body.
-11. Open the PR, then move the ticket to In Review. Watch it with the steward skill.
+11. Open the PR. Under "Description" in its body, write the line `Reviewed at <SHA>` with the
+    full SHA from step 9. Leave the line out if you don't know that SHA. Then move the ticket
+    to In Review, and watch the PR with the steward skill.
 12. When the branch conflicts or fails with the latest `main`, merge `main` into it and push.
     Don't rebase or force-push a branch that has an open PR.
 

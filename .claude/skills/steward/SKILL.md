@@ -105,9 +105,24 @@ failure on `main` that no push showed, so it isn't caused by the PR that you mer
 
 ## Finish the PR
 
-- Before you report a PR ready to merge, or merge it, review its whole diff again as step 9 of
-  "Build the PR" in the pull-request skill says, since fix commits change it. Fix the in-scope
-  findings.
+- Before you report a PR ready to merge, or merge it, review what changed since its last review.
+  For a PR that your `gh` account didn't open, that is all of step 9 of "Build the PR" in the
+  pull-request skill, each time. For your own PR:
+  1. `<old>` is the full SHA on the `Reviewed at` line of the PR body (step 11 of "Build the
+     PR"). `<new>` is the `headRefOid` that `gh pr view <pr> --json headRefOid` prints.
+  2. Do all of step 9 again if the PR body has no such line, or if `git fetch origin` or
+     `git merge-base --is-ancestor <old> <new>` exits with a code other than 0.
+  3. Otherwise, if `<old>` and `<new>` are the same SHA, don't review again. Nothing else lets
+     you skip this review.
+  4. Otherwise, review the output of `git diff <old> <new>` for each file that
+     `git diff --name-only origin/main...<old>` or `git diff --name-only origin/main...<new>`
+     lists. Use the checklist that step 9 names, and read callers and other context as they are
+     at `<new>`. In Claude Code, start a new subagent for this, with only the branch name, the
+     ticket ID, the two SHAs and these three commands. It reviews that output itself and doesn't
+     run the `code-review` skill, which reviews a whole branch.
+  5. After a review of step 2 or step 4, fix the in-scope findings. Then write the commit that
+     the review read on the `Reviewed at` line: `<new>` for step 4, and the SHA that step 9
+     notes for step 2. Your fix commits get their review the next time that you do this check.
 - Report a PR ready only when each finding is fixed, filed as a ticket, or answered on its
   thread as not reproducible, not valid or not worth fixing, and these checks pass: `ci-ok`,
   `Validate commits and PR title`, `Regression test fails without the fix` and

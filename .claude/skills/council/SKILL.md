@@ -66,8 +66,8 @@ to check callers. Send the original scope, the ledger, the base diff and the dif
 assessment. Ask reviewers to mark each open ID resolved or still open, with a reason. Start
 another round only for an open blocker/should, a behavior change, or a behavior diff the panel
 has not approved. Declined nits and comment or formatting changes alone need no new round;
-functional documentation changes do. The coordinator still reviews the whole final diff as
-"Finish the PR" in the steward skill requires before declaring the PR ready or merging.
+functional documentation changes do. The coordinator still does the review that "Finish the PR"
+in the steward skill requires before declaring the PR ready or merging.
 
 ## Finish
 
