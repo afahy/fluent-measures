@@ -16,7 +16,7 @@
   ],
   "flagWords": [],
   "useGitignore": true,
-  "files": ["**/*.md", "docs/**/*.html", ".github/**/*.md", ".claude/**/*.md"],
+  "files": ["**/*.md", "docs/**/*.html", ".github/**/*.md", ".claude/skills/**/*.md"],
   "ignorePaths": ["coverage/**", "src/**", "tests/**", ".claude/worktrees/**"],
   "patterns": [
     {

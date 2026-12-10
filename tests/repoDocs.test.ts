@@ -124,11 +124,18 @@ describe('spellcheck and config coverage', () => {
   }>('cspell.json');
   const lintStaged = readJson<Record<string, string[]>>('.lintstagedrc');
 
-  it('spellchecks every repository Markdown file in cspell.json', () => {
-    const unchecked = markdownFiles.filter(
-      file => !cspell.files.some(glob => matchesGlob(file, glob))
-    );
-    expect(unchecked).toEqual([]);
+  const NOT_SPELLCHECKED = ['tests/fixtures/mutation/README.md'];
+  const isSpellchecked = (file: string): boolean =>
+    cspell.files.some(glob => matchesGlob(file, glob)) &&
+    !cspell.ignorePaths.some(glob => matchesGlob(file, glob));
+
+  it('spellchecks every repository Markdown file but the listed ones in cspell.json', () => {
+    expect(markdownFiles.filter(file => !isSpellchecked(file))).toEqual(NOT_SPELLCHECKED);
+  });
+
+  it('spellchecks the skills and no other folder below .claude', () => {
+    expect(isSpellchecked('.claude/skills/a/SKILL.md')).toBe(true);
+    expect(isSpellchecked('.claude/notes/a.md')).toBe(false);
   });
 
   it('keeps nested worktrees out of the spellcheck', () => {
