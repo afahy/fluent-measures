@@ -35,28 +35,32 @@ it('lints every test format that Vitest runs with the rule-11 checks', async () 
   expect(unlinted).toEqual([]);
 });
 
-it('lints all of src/ and tests/ with zero allowed warnings in the lint scripts', () => {
+it('lints src/, tests/, tooling scripts, and root configs with zero allowed warnings', () => {
   const { scripts } = readJson('package.json') as { scripts: Record<string, string> };
   expect(scripts['lint:eslint'].split(' ')).toEqual([
     'eslint',
     '--max-warnings',
     '0',
-    'src',
-    'tests',
+    '.',
+    '.github',
+    '.claude',
+    '.size-limit.cjs',
   ]);
   expect(scripts['lint:eslint:fix'].split(' ')).toEqual([
     'eslint',
     '--max-warnings',
     '0',
-    'src',
-    'tests',
+    '.',
+    '.github',
+    '.claude',
+    '.size-limit.cjs',
     '--fix',
   ]);
 });
 
 it('exits non-zero when lint:eslint encounters an ESLint warning', { timeout: 30_000 }, () => {
   const { scripts } = readJson('package.json') as { scripts: Record<string, string> };
-  const args = scripts['lint:eslint'].split(' ').slice(1, -2);
+  const args = scripts['lint:eslint'].split(' ').slice(1, 3);
   const eslintBin = join(
     dirname(createRequire(import.meta.url).resolve('eslint/package.json')),
     'bin/eslint.js'
@@ -134,12 +138,26 @@ it('runs ESLint on every test format in the pre-commit hook', { timeout: 30_000 
     );
 
     mkdirSync(join(repository, 'tests', 'a'), { recursive: true });
+    mkdirSync(join(repository, '.github', 'scripts'), { recursive: true });
+    mkdirSync(join(repository, '.github', 'docs-preview'), { recursive: true });
+    mkdirSync(join(repository, '.claude', 'skills', 's'), { recursive: true });
+    mkdirSync(join(repository, 'eslint-rules'), { recursive: true });
+    mkdirSync(join(repository, 'docs'), { recursive: true });
     git(repository, 'init', '--quiet', '--initial-branch', 'main');
     git(repository, 'config', 'user.name', 'Lint Test');
     git(repository, 'config', 'user.email', 'lint-test@example.invalid');
     git(repository, 'config', 'commit.gpgsign', 'false');
     git(repository, 'commit', '--quiet', '--allow-empty', '-m', 'chore: start');
-    const files = formats.flatMap(format => [`tests/x.test.${format}`, `tests/a/x.test.${format}`]);
+    const files = [
+      ...formats.flatMap(format => [`tests/x.test.${format}`, `tests/a/x.test.${format}`]),
+      '.github/scripts/check.mjs',
+      '.github/docs-preview/switcher.js',
+      '.claude/skills/s/grade.mjs',
+      'eslint-rules/rule.js',
+      'docs/tailwind.config.cjs',
+      '.size-limit.cjs',
+      'vitest.config.ts',
+    ];
     for (const file of files) writeFileSync(join(repository, file), '');
     git(repository, 'add', '.');
 
@@ -152,17 +170,33 @@ it('runs ESLint on every test format in the pre-commit hook', { timeout: 30_000 
     const options = execute.mock.lastCall?.[2];
     expect(options?.timeout).toBeGreaterThan(0);
     expect(options?.timeout).toBeLessThanOrEqual(20_000);
-    const linted = new Set(
-      readFileSync(log, 'utf8')
-        .split('\n')
-        .filter(Boolean)
-        .map(file => relative(repository, file).replace(/\\/g, '/'))
-    );
-    expect(files.filter(file => !linted.has(file))).toEqual([]);
+    const linted = readFileSync(log, 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map(file => relative(repository, file).replace(/\\/g, '/'));
+    expect(files.filter(file => !linted.includes(file))).toEqual([]);
+    expect(linted.filter((file, index) => linted.indexOf(file) !== index)).toEqual([]);
   } finally {
     execute.mockClear();
     rmSync(scratch, { recursive: true, force: true });
   }
+});
+
+it('skips build output at each depth and nested worktrees in the lint scripts', async () => {
+  const eslint = new ESLint({ cwd: root });
+  const skipped = [
+    'dist/index.js',
+    'examples/app/dist/assets/index.js',
+    'examples/app/build/index.js',
+    'examples/app/coverage/sorter.js',
+    '.claude/worktrees/a/eslint.config.js',
+    '.claude/worktrees/a/.github/scripts/check.mjs',
+  ];
+  const linted = ['eslint.config.js', '.github/scripts/check.mjs', '.claude/skills/a/grade.mjs'];
+  const ignored = await Promise.all(
+    [...skipped, ...linted].map(file => eslint.isPathIgnored(file))
+  );
+  expect(ignored).toEqual([...skipped.map(() => true), ...linted.map(() => false)]);
 });
 
 describe('the lint config for each test format', () => {
@@ -357,4 +391,31 @@ describe('the lint config for each test format', () => {
     };
     expect(config.languageOptions.parser).toBe(tsParser);
   });
+
+  it.each([
+    '.github/scripts/example.mjs',
+    '.claude/skills/example/grade.mjs',
+    'eslint-rules/example.js',
+    'docs/tailwind.config.cjs',
+    '.size-limit.cjs',
+  ])(
+    'catches undefined globals, unused variables, and useless assignments in %s',
+    async filePath => {
+      const undefCode = filePath.endsWith('.cjs')
+        ? 'module.exports = forgottenName;\n'
+        : 'export const x = forgottenName;\n';
+      const [undef] = await eslint.lintText(undefCode, { filePath });
+      expect(undef.messages.map(message => message.ruleId)).toEqual(['no-undef']);
+      const unusedCode = filePath.endsWith('.cjs')
+        ? 'const unused = 1;\nmodule.exports = {};\n'
+        : 'const unused = 1;\nexport const ok = 2;\n';
+      const [unused] = await eslint.lintText(unusedCode, { filePath });
+      expect(unused.messages.map(message => message.ruleId)).toEqual(['no-unused-vars']);
+      const uselessCode = filePath.endsWith('.cjs')
+        ? 'module.exports = function f() {\n  let v = false;\n  v = true;\n  return v;\n};\n'
+        : 'export function f() {\n  let v = false;\n  v = true;\n  return v;\n}\n';
+      const [useless] = await eslint.lintText(uselessCode, { filePath });
+      expect(useless.messages.map(message => message.ruleId)).toEqual(['no-useless-assignment']);
+    }
+  );
 });

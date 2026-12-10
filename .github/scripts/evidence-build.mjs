@@ -41,14 +41,16 @@ if (setup !== 'success') {
     } else {
       const measure = run(['exec', 'size-limit', '--json'], true);
       writeFileSync(sizePath, measure.stdout ?? '');
-      let valid = false;
+      let valid;
       try {
         const sizes = JSON.parse(measure.stdout);
         valid =
           Array.isArray(sizes) &&
           sizes.length > 0 &&
           sizes.every(entry => typeof entry.name === 'string' && Number.isFinite(entry.size));
-      } catch {}
+      } catch {
+        valid = false;
+      }
       if (!valid)
         diagnostics.push(
           `size measurement unavailable (${failure(measure)}); no valid sizes were recorded. See the build step logs.`
