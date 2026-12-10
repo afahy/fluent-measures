@@ -1,5 +1,7 @@
 import { execFileSync } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
 import { devNull } from 'node:os';
+import { join } from 'node:path';
 import { env } from 'node:process';
 
 const REPOSITORY_VARIABLES = new Set([
@@ -39,4 +41,26 @@ export function git(cwd: string, ...args: string[]): string {
     env: withoutGitRepository(),
     timeout: 10_000,
   });
+}
+
+const TEST_FILE = /\.(?:test|spec)\.(?:[cm]?[jt]s|[jt]sx)$/;
+const CHILD_PROCESS_REFERENCE =
+  /(?:from\s+['"](?:node:)?child_process['"]|require\(\s*['"](?:node:)?child_process['"]\s*\)|from\s+['"](?:\.\.?\/)+gitEnvironment['"])/;
+
+/**
+ * Finds every test file under `testsDir` (other than `gitEnvironment.test.ts`) that starts a child
+ * process directly or through `./gitEnvironment`, across all Vitest file formats.
+ */
+export function findChildProcessTests(testsDir = 'tests'): string[] {
+  function walk(directory: string, prefix: string): string[] {
+    return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
+      const full = join(directory, entry.name);
+      const relativePath = `${prefix}/${entry.name}`;
+      if (entry.isDirectory()) return walk(full, relativePath);
+      if (!entry.isFile() || !TEST_FILE.test(entry.name)) return [];
+      if (relativePath === 'tests/gitEnvironment.test.ts') return [];
+      return CHILD_PROCESS_REFERENCE.test(readFileSync(full, 'utf8')) ? [relativePath] : [];
+    });
+  }
+  return walk(testsDir, 'tests').sort();
 }

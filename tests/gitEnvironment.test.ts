@@ -1,24 +1,17 @@
 import { execFileSync, spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism, devNull, tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { git, withoutGitRepository } from './gitEnvironment';
+import { findChildProcessTests, git, withoutGitRepository } from './gitEnvironment';
 
 vi.mock('node:child_process', { spy: true });
 
 const directories: string[] = [];
 const vitest = fileURLToPath(new URL('../node_modules/vitest/vitest.mjs', import.meta.url));
 
-const childProcessTests = readdirSync('tests')
-  .filter(
-    file =>
-      file.endsWith('.test.ts') &&
-      file !== 'gitEnvironment.test.ts' &&
-      readFileSync(resolve('tests', file), 'utf8').includes("from 'node:child_process'")
-  )
-  .map(file => `tests/${file}`);
+const childProcessTests = findChildProcessTests();
 
 function developerGitEnvironment(): Record<string, string> {
   const directory = mkdtempSync(resolve(tmpdir(), 'fluent-measures-git-config-'));

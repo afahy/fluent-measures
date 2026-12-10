@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -357,8 +357,12 @@ describe('setStatus', () => {
 
 describe('pr-status-check.mjs', () => {
   const servers: Server[] = [];
+  const directories: string[] = [];
   afterEach(() => {
     for (const server of servers.splice(0)) server.close();
+    for (const directory of directories.splice(0)) {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 
   async function serve(postCode: number): Promise<{
@@ -411,6 +415,7 @@ describe('pr-status-check.mjs', () => {
     event: unknown = { pull_request: { number: 67 } }
   ): Promise<{ code: number | null; stdout: string; stderr: string }> {
     const dir = mkdtempSync(join(tmpdir(), 'pr-status-check-'));
+    directories.push(dir);
     const eventPath = join(dir, 'event.json');
     writeFileSync(eventPath, JSON.stringify(event));
     const env: Record<string, string | undefined> = { ...parentEnv };
