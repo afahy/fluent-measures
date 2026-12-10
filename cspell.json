@@ -12,7 +12,8 @@
     "multipoint",
     "kilogramme",
     "kilogrammes",
-    "kilgrm"
+    "kilgrm",
+    "toplevel"
   ],
   "flagWords": [],
   "useGitignore": true,
