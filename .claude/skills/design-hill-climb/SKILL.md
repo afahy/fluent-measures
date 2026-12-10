@@ -91,7 +91,8 @@ comes from a cost in that run:
 ## 2. Gates
 
 Run these in the worktree before each judging round. Judges then spend their time on the design,
-not on overflow bugs. Each gate must pass. If one fails before round `<n>`:
+not on overflow bugs. Each gate must pass. Don't repeat a gate run of your own that passed when
+no file in the worktree has changed since that run. If one fails before round `<n>`:
 
 1. Fix the page, and commit the fix on its own, as `docs: fix the <gate> gate before round <n>`.
 2. Add a line about the fix to `<run>/round-<n-1>/changelog.md` for feedback judges only.
