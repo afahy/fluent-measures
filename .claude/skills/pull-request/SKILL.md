@@ -90,8 +90,7 @@ with other work. Don't look for a way around the check.
    handle-findings skill says.
 9. Review your own diff against the checklist in `.github/workflows/claude-review.yml` and fix
    the in-scope findings. In Claude Code, start a new subagent that runs the `code-review` skill
-   at `high` on the branch, with only the branch name and the ticket ID. Note the head commit
-   that this review read. "Finish the PR" in the steward skill starts from it.
+   at `high` on the branch, with only the branch name and the ticket ID.
 10. If the smallest fix goes over a limit in `.size-limit.cjs`, raise that limit by 0.5 kB in
     the same PR, update the "Bundle size" note in `CONTRIBUTING.md`, and give the sizes before
     and after in the PR body.
