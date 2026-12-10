@@ -106,32 +106,38 @@ failure on `main` that no push showed, so it isn't caused by the PR that you mer
 ## Finish the PR
 
 - Before you report a PR ready to merge, or merge it, review what changed since its last review.
-  For a PR that your `gh` account didn't open, that is all of step 9 of "Build the PR" in the
-  pull-request skill, each time. For your own PR:
+  For a PR that your `gh` account didn't open, or when you can't tell, that is all of step 9 of
+  "Build the PR" in the pull-request skill, each time. For your own PR:
 
   1. `<old>` is the full SHA on the `Reviewed at` line of the PR body (step 11 of "Build the
      PR"). `<new>` is the `headRefOid` that `gh pr view <pr> --json headRefOid` prints.
-  2. Do all of step 9 again if the PR body has no such line, or if `git fetch origin` or
-     `git merge-base --is-ancestor <old> <new>` exits with a code other than 0.
+  2. Do all of step 9 again if the PR body has no such line, or if one of these commands exits
+     with a code other than 0: `git fetch origin`, `git merge-base --is-ancestor <old> <new>`
+     or `git merge-base origin/main <old>`.
   3. Otherwise, if `<old>` and `<new>` are the same SHA, don't review again. Only this case, and
      a command in step 4 that prints nothing, need no review.
   4. Otherwise, run this command in a checkout of the repository:
 
      ```bash
-     (git diff -z --name-only origin/main...<old>; git diff -z --name-only origin/main...<new>) |
+     (git diff -z --name-only --no-renames origin/main...<old>
+       git diff -z --name-only --no-renames origin/main...<new>) |
        xargs -0 git -C "$(git rev-parse --show-toplevel)" diff <old> <new> --
      ```
 
      It prints what changed from `<old>` to `<new>` in each file that the PR changes. If it
      fails, do all of step 9 again. If it prints nothing, there is nothing to review: go to
-     step 5. Otherwise, review its output against the checklist that step 9 names, and read
-     callers and other context as they are at `<new>`. In Claude Code, start a new subagent for
-     this review. Give it only the text of this step, the branch name, the ticket ID and the two
-     SHAs. It doesn't run the `code-review` skill, which reviews a whole branch.
+     step 5. Otherwise, review its output against the checklist in
+     `.github/workflows/claude-review.yml`, and read callers and other context as they are at
+     `<new>`. In Claude Code, start a new subagent for this review. Give it the command with the
+     two SHAs in it, the checklist path, the branch name and the ticket ID, and not your own
+     view of the change. It reads the output itself and doesn't run the `code-review` skill,
+     which reviews a whole branch.
 
-  5. Fix the in-scope findings of the review. Then write the commit that step 2 or step 4 read
-     on the `Reviewed at` line: `<new>` for step 4, and the SHA that step 9 notes for step 2.
-     Your fix commits get their review the next time that you do this check.
+  5. Fix the in-scope findings of the review. Then set the `Reviewed at` line of the PR body to
+     the commit that the review read. That is `<new>` after step 4, and the SHA that step 9
+     notes after step 2. This edit of the PR body starts some checks again, so wait for them
+     before you report the PR ready. If you made a fix commit, push it and start again at
+     step 1.
 
 - Report a PR ready only when each finding is fixed, filed as a ticket, or answered on its
   thread as not reproducible, not valid or not worth fixing, and these checks pass: `ci-ok`,
