@@ -108,21 +108,30 @@ failure on `main` that no push showed, so it isn't caused by the PR that you mer
 - Step 9 of "Build the PR" in the pull-request skill reviews the PR's whole diff one time. Before
   you report a PR ready to merge, or merge it, review only the commits added since the last
   review. Use step 9's method, and fix the in-scope findings.
+  - Run the commands below in the PR's worktree, at the PR's head commit, after a fetch. In
+    another checkout, `HEAD` is a different commit, and the list can be empty by error.
   - The last review is the newest one that you or your subagent did for step 9 or for this
     rule. A bot's review doesn't count. Note the branch's head commit when you start each
     review.
-  - If no such review ran, if you don't know its head commit, or if that commit is no longer in
-    the branch, review the whole diff.
   - The commits added are those that `git log --first-parent <that commit>..HEAD` lists: the
     branch's own commits and each merge of `main`, without the commits that a merge brought
     in. If it lists none, don't review again.
+  - Review the whole diff if no such review ran, if you don't know its head commit, or if that
+    commit is no longer in the branch. Do this also when the list has a merge that is not a
+    merge of `main`.
   - Review what the branch's own commits changed, with enough surrounding context to check
-    callers. When the list has no merge, that is `git diff <that commit> HEAD`.
+    callers. When the list has no merge, that is `git diff <that commit> HEAD`. When it has
+    one, that is `git show <commit>` for each commit in the list that is not a merge.
   - For a merge of `main` (step 12 of "Build the PR"), don't review what it brought in. Review
-    what `git show <merge commit>` prints: each conflict resolution and each other edit made
-    in the merge. Review also `git diff origin/main...HEAD` for each file that both sides of
-    the merge changed. A merge with neither needs no review.
-  - Give a subagent only the branch name, the ticket ID, and the commits and files to review.
+    what `git show --remerge-diff <merge commit>` prints: each conflict resolution and each
+    other edit made in the merge. Review also `git diff origin/main...HEAD` for each file that
+    both sides of the merge changed. Such a file is in the output of both
+    `git diff --name-only <merge commit>^1...<merge commit>^2` and
+    `git diff --name-only <merge commit>^2...<merge commit>^1`. A merge with neither needs no
+    review.
+  - In Claude Code, give the new subagent only the branch name, the ticket ID and the commands
+    that print what to review. It reviews that output against the checklist of step 9. It
+    doesn't run the `code-review` skill on the whole branch.
 - Report a PR ready only when each finding is fixed, filed as a ticket, or answered on its
   thread as not reproducible, not valid or not worth fixing, and these checks pass: `ci-ok`,
   `Validate commits and PR title`, `Regression test fails without the fix` and

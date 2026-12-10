@@ -12,7 +12,8 @@
     "multipoint",
     "kilogramme",
     "kilogrammes",
-    "kilgrm"
+    "kilgrm",
+    "remerge"
   ],
   "flagWords": [],
   "useGitignore": true,
