@@ -1,6 +1,6 @@
 import tsParser from '@typescript-eslint/parser';
 import { ESLint } from 'eslint';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -35,11 +35,79 @@ it('lints every test format that Vitest runs with the rule-11 checks', async () 
   expect(unlinted).toEqual([]);
 });
 
-it('lints all of src/ and tests/ in the lint scripts', () => {
+it('lints all of src/ and tests/ with zero allowed warnings in the lint scripts', () => {
   const { scripts } = readJson('package.json') as { scripts: Record<string, string> };
-  expect(scripts['lint:eslint'].split(' ')).toEqual(['eslint', 'src', 'tests']);
-  expect(scripts['lint:eslint:fix'].split(' ')).toEqual(['eslint', 'src', 'tests', '--fix']);
+  expect(scripts['lint:eslint'].split(' ')).toEqual([
+    'eslint',
+    '--max-warnings',
+    '0',
+    'src',
+    'tests',
+  ]);
+  expect(scripts['lint:eslint:fix'].split(' ')).toEqual([
+    'eslint',
+    '--max-warnings',
+    '0',
+    'src',
+    'tests',
+    '--fix',
+  ]);
 });
+
+it('exits non-zero when lint:eslint encounters an ESLint warning', { timeout: 30_000 }, () => {
+  const { scripts } = readJson('package.json') as { scripts: Record<string, string> };
+  const args = scripts['lint:eslint'].split(' ').slice(1, -2);
+  const eslintBin = join(
+    dirname(createRequire(import.meta.url).resolve('eslint/package.json')),
+    'bin/eslint.js'
+  );
+  const result = spawnSync(
+    process.execPath,
+    [eslintBin, ...args, '--stdin', '--stdin-filename', 'tests/warning.test.ts'],
+    {
+      cwd: root,
+      input: 'export const warn = () => 1;\n',
+      encoding: 'utf8',
+      timeout: 20_000,
+    }
+  );
+  expect(result.status).toBe(1);
+  expect(result.stdout).toContain('@typescript-eslint/explicit-function-return-type');
+  expect(result.stderr).toContain('ESLint found too many warnings (maximum: 0)');
+});
+
+it(
+  'accepts a staged file that no ESLint config block covers in the pre-commit hook',
+  { timeout: 30_000 },
+  () => {
+    const tasks = readJson('.lintstagedrc') as Record<string, string[]>;
+    const commands = [
+      ...new Set(
+        Object.values(tasks)
+          .flat()
+          .filter(task => task.startsWith('eslint '))
+      ),
+    ];
+    expect(commands).toEqual(['eslint --fix --max-warnings 0 --no-warn-ignored']);
+    const args = commands[0].split(' ').filter(arg => arg !== 'eslint' && arg !== '--fix');
+    const eslintBin = join(
+      dirname(createRequire(import.meta.url).resolve('eslint/package.json')),
+      'bin/eslint.js'
+    );
+    const result = spawnSync(
+      process.execPath,
+      [eslintBin, ...args, '--stdin', '--stdin-filename', 'docs/uncovered.ts'],
+      {
+        cwd: root,
+        input: 'export const value = 1;\n',
+        encoding: 'utf8',
+        timeout: 20_000,
+      }
+    );
+    expect(result.stdout).toBe('');
+    expect(result.status).toBe(0);
+  }
+);
 
 it('runs ESLint on every test format in the pre-commit hook', { timeout: 30_000 }, () => {
   const execute = vi.mocked(execFileSync);
@@ -55,7 +123,9 @@ it('runs ESLint on every test format in the pre-commit hook', { timeout: 30_000 
     );
     writeFileSync(log, '');
     const config = join(scratch, 'lint-staged.json');
-    const eslintGlobs = Object.keys(tasks).filter(glob => tasks[glob].includes('eslint --fix'));
+    const eslintGlobs = Object.keys(tasks).filter(glob =>
+      tasks[glob].includes('eslint --fix --max-warnings 0 --no-warn-ignored')
+    );
     writeFileSync(
       config,
       JSON.stringify(

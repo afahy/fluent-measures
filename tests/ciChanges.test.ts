@@ -291,10 +291,11 @@ describe('the changes job', () => {
     ['an unrelated script', edit('.github/scripts/pr-state.mjs'), 'false', 'false'],
     ['a tooling fixture', edit('tests/fixtures/pr-status/pr.json'), 'false', 'false'],
     ['CONTRIBUTING.md', edit('CONTRIBUTING.md'), 'false', 'false'],
-    ['nothing', () => {}, 'false', 'false'],
+    ['nothing', (): void => {}, 'false', 'false'],
     [
       'a deleted mutation script',
-      (repository: string) => unlinkSync(join(repository, '.github/scripts/mutation-report.mjs')),
+      (repository: string): void =>
+        unlinkSync(join(repository, '.github/scripts/mutation-report.mjs')),
       'true',
       'false',
     ],
