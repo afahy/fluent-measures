@@ -33,5 +33,5 @@ tickets at the same time, and when to stop.
   milestone is done.
 - When no `agent-ready` ticket is left that you can start, report each PR and ticket that waits
   on the maintainer. Then watch the open PRs as the steward skill says, and finish each one as it
-  says when it merges. Stop when they have all merged or closed, or when the
-  steward skill's check-ins run out.
+  says when it merges. Stop when they have all merged or closed, when each one left is `ready`
+  and awaits merge, or when the steward skill's check-ins run out.

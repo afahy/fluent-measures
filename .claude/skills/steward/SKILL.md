@@ -21,7 +21,7 @@ prints. Add `--json` if you need to parse the output.
 | `needs-agent`   | 10        | Handle each item under "Why" as the handle-findings skill says. Push if you changed code, then wait.                                       |
 | `waiting`       | 20        | Wait, as the next section says.                                                                                                            |
 | `waiting-human` | 30        | Say once, in one line, what the maintainer needs to do. Then wait for the maintainer, as the next section says.                            |
-| `ready`         | 0         | Do "Finish the PR" below, then wait for the maintainer.                                                                                    |
+| `ready`         | 0         | Do "Finish the PR" below, then wait for the maintainer. Arm no timed check-in for it ("Waiting", step 3).                                  |
 | `merged`        | 40        | Do the comment check from "Finish the PR" at once. `pr:status` still lists bot threads with no reply. Then do the rest of "Finish the PR". |
 | `closed`        | 41        | The same as `merged`.                                                                                                                      |
 
@@ -34,13 +34,14 @@ findings, including Claude summaries posted by `github-actions[bot]`, still need
 
 Before you end a turn, make sure something will wake you when the PR changes. Never end a turn
 while a PR is `needs-agent` for a reason you can act on, or while nothing is armed for a PR
-that's `waiting` or `waiting-human`. There are two exceptions:
+that's `waiting` or `waiting-human`. There are three exceptions:
 
 - A PR can stay `needs-agent` for a reason you can't clear yet, for example failed CI on a draft
   that waits on a maintainer's decision ("Stop and ask" in the pull-request skill), or a CI failure
   during a GitHub Actions incident. Leave that PR out of `--wait`, which would return at once, and
   say so in your report.
 - When the timed check-ins in step 3 run out, say so in your report and stop.
+- A `ready` PR that awaits merge needs nothing armed, as step 3 says.
 
 1. If the session can run a background command, run `pnpm pr:status <pr>... --wait` in the
    background. It polls until a PR needs you, is ready or closes, or until a PR waiting on a
@@ -64,12 +65,19 @@ that's `waiting` or `waiting-human`. There are two exceptions:
    still waiting on CI. If the output is the same as last time, end the turn in one short line.
 3. Use a timed check-in (`send_later`, a scheduled wake-up or cron) when neither of those can
    wake you. Use one also for each PR that waits on the maintainer and that `--wait` doesn't
-   watch, including a `ready` PR awaiting merge.
+   watch, but never for a `ready` PR that awaits merge. Don't ask the maintainer to tell you
+   when they merge.
    - While a PR is `waiting`, check in 40 to 50 minutes after the last turn, so the cache is
      still warm. After three check-ins in a row with CI still running, report that it is stuck
      and stop.
-   - For a PR that waits on the maintainer, check in every 4 hours, for up to 24 hours. Don't
-     ask the maintainer to tell you when they merge.
+   - For a `ready` PR that awaits merge, a timed check-in would wake the session only to report
+     no change. Without one, and without a GitHub event (step 2), nothing wakes you when the PR
+     changes. The maintainer can merge it out of session, or a new finding or a conflict can
+     arrive. Look at the PR again at the start of your next turn, for example when the
+     maintainer writes. The steps after a merge in "Finish the PR" then run at that time, not
+     at the time of the merge. If the PR is still `ready`, don't report it again.
+   - For each other PR that waits on the maintainer, such as a `waiting-human` PR, check in
+     every 4 hours, for up to 24 hours.
 
 ## CI on main
 
@@ -113,8 +121,9 @@ failure on `main` that no push showed, so it isn't caused by the PR that you mer
     ticket covers them, and reply on each thread with the ticket ID.
   - Otherwise: reply on its thread with the reason.
   - Then merge or close the PR if the maintainer authorized it.
-- When the PR is ready, wait for the maintainer as "Waiting" says.
-- When the maintainer merges or closes the PR, do the same comment check at once. File each new
+- When the PR is ready, wait for the maintainer as "Waiting" says, with no timed check-in.
+- When you see that the maintainer merged or closed the PR, do the same comment check at once.
+  After a merge out of session, that is the next time you look at the PR. File each new
   finding that is valid and worth fixing. Give a showstopper's ticket Urgent priority, and tell
   the maintainer in your report.
 - After GitHub shows the PR merged with your last commit, pull `main`, remove the PR's worktree
@@ -141,4 +150,6 @@ A reply without a tool call ends your turn. For a ticket, the task ends after th
 steps after it in "Finish the PR", and CI on `main`. While that work is open, don't end a turn
 with a summary that names the next step without starting it, an offer to continue, or a list of
 decisions that block nothing. Put status notes in the same message as your next tool call. End
-your turn only when no work can continue without the maintainer.
+your turn only when no work can continue without the maintainer. When the only work left is a
+`ready` PR that awaits merge, end your turn. Its task stays open, and the steps after the merge
+run the next time you look at the PR ("Waiting", step 3).
