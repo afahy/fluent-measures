@@ -4,7 +4,6 @@
   "words": [
     "afahy",
     "Fahy",
-    "worktree",
     "worktrees",
     "WCAG",
     "autoplay",
@@ -16,7 +15,7 @@
   ],
   "flagWords": [],
   "useGitignore": true,
-  "files": ["**/*.md", "docs/**/*.html", ".github/**/*.md", ".claude/skills/**/*.md"],
+  "files": ["**/*.md", "docs/**/*.html", ".github/**/*.md"],
   "ignorePaths": ["coverage/**", "src/**", "tests/**", ".claude/worktrees/**"],
   "patterns": [
     {

@@ -24,7 +24,7 @@ const formats = (vitestConfig.test?.include ?? []).flatMap(
 const tsFormats = formats.filter(format => format.includes('ts'));
 const jsFormats = formats.filter(format => !format.includes('ts'));
 
-it('lints every test format that Vitest runs with the rule-11 checks', async () => {
+it('lints every test format that Vitest runs with the Vitest rules', async () => {
   const path = '../eslint.config.js';
   const { default: eslintConfig } = (await import(path)) as { default: ConfigObject[] };
   const vitestFiles = eslintConfig.find(block => block.plugins?.vitest)?.files ?? [];
@@ -43,7 +43,6 @@ it('lints src/, tests/, tooling scripts, and root configs with zero allowed warn
     '0',
     '.',
     '.github',
-    '.claude',
     '.size-limit.cjs',
   ]);
   expect(scripts['lint:eslint:fix'].split(' ')).toEqual([
@@ -52,7 +51,6 @@ it('lints src/, tests/, tooling scripts, and root configs with zero allowed warn
     '0',
     '.',
     '.github',
-    '.claude',
     '.size-limit.cjs',
     '--fix',
   ]);
@@ -140,7 +138,7 @@ it('runs ESLint on every test format in the pre-commit hook', { timeout: 30_000 
     mkdirSync(join(repository, 'tests', 'a'), { recursive: true });
     mkdirSync(join(repository, '.github', 'scripts'), { recursive: true });
     mkdirSync(join(repository, '.github', 'docs-preview'), { recursive: true });
-    mkdirSync(join(repository, '.claude', 'skills', 's'), { recursive: true });
+    mkdirSync(join(repository, '.github', 'scripts', 'usability'), { recursive: true });
     mkdirSync(join(repository, 'eslint-rules'), { recursive: true });
     mkdirSync(join(repository, 'docs'), { recursive: true });
     git(repository, 'init', '--quiet', '--initial-branch', 'main');
@@ -152,7 +150,7 @@ it('runs ESLint on every test format in the pre-commit hook', { timeout: 30_000 
       ...formats.flatMap(format => [`tests/x.test.${format}`, `tests/a/x.test.${format}`]),
       '.github/scripts/check.mjs',
       '.github/docs-preview/switcher.js',
-      '.claude/skills/s/grade.mjs',
+      '.github/scripts/usability/grade.mjs',
       'eslint-rules/rule.js',
       'docs/tailwind.config.cjs',
       '.size-limit.cjs',
@@ -192,7 +190,11 @@ it('skips build output at each depth and nested worktrees in the lint scripts', 
     '.claude/worktrees/a/eslint.config.js',
     '.claude/worktrees/a/.github/scripts/check.mjs',
   ];
-  const linted = ['eslint.config.js', '.github/scripts/check.mjs', '.claude/skills/a/grade.mjs'];
+  const linted = [
+    'eslint.config.js',
+    '.github/scripts/check.mjs',
+    '.github/scripts/usability/grade.mjs',
+  ];
   const ignored = await Promise.all(
     [...skipped, ...linted].map(file => eslint.isPathIgnored(file))
   );
@@ -394,7 +396,7 @@ describe('the lint config for each test format', () => {
 
   it.each([
     '.github/scripts/example.mjs',
-    '.claude/skills/example/grade.mjs',
+    '.github/scripts/usability/grade.mjs',
     'eslint-rules/example.js',
     'docs/tailwind.config.cjs',
     '.size-limit.cjs',

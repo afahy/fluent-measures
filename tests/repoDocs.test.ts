@@ -74,7 +74,7 @@ const agentDocFiles = markdownFiles.filter(
     file === 'AGENTS.md' ||
     file === 'CONTRIBUTING.md' ||
     file === 'RELEASING.md' ||
-    file.startsWith('.claude/skills/')
+    file.startsWith('.github/')
 );
 
 describe('the repository file list', () => {
@@ -133,8 +133,8 @@ describe('spellcheck and config coverage', () => {
     expect(markdownFiles.filter(file => !isSpellchecked(file))).toEqual(NOT_SPELLCHECKED);
   });
 
-  it('spellchecks the skills and no other folder below .claude', () => {
-    expect(isSpellchecked('.claude/skills/a/SKILL.md')).toBe(true);
+  it('spellchecks GitHub templates and excludes local notes', () => {
+    expect(isSpellchecked('.github/pull_request_template.md')).toBe(true);
     expect(isSpellchecked('.claude/notes/a.md')).toBe(false);
   });
 
@@ -215,12 +215,12 @@ describe('spellcheck and config coverage', () => {
 
   it('references only existing directories in tsconfig.json include and cspell.json ignorePaths', () => {
     const tsconfig = readJson<{ include: string[] }>('tsconfig.json');
-    const generated = new Set(['coverage', 'dist', 'build', 'reports']);
+    const generated = new Set(['coverage', 'dist', 'build', 'reports', '.claude/worktrees']);
     const missingTs = tsconfig.include
       .map(glob => glob.split('/')[0])
       .filter(dir => !existsSync(join(root, dir)));
     const missingCspell = cspell.ignorePaths
-      .map(glob => glob.split('/')[0])
+      .map(glob => glob.replace(/\/\*\*$/, ''))
       .filter(dir => !generated.has(dir) && !existsSync(join(root, dir)));
     expect(missingTs).toEqual([]);
     expect(missingCspell).toEqual([]);

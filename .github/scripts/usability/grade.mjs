@@ -1,14 +1,3 @@
-// grade.mjs: grades usability reviewers against the answer key, from their answers.json and the
-// trace that browse.mjs and try.mjs wrote. Reviewers never run it.
-//
-//   node grade.mjs selfcheck --key <answer-key.json> --sandbox <dir>
-//       Runs the key's reference calls in a sandbox. Run it once per sandbox package. A mismatch
-//       means the sandbox has the wrong package (for example npm 0.1.1) or the library changed.
-//   node grade.mjs reviewer --key <answer-key.json> --dir <reviewer dir>
-//       Writes <dir>/grade.json.
-//   node grade.mjs round --key <answer-key.json> --round <round dir>
-//       Reads each <round>/reviewer-*/grade.json and writes <round>/metrics.json and metrics.md,
-//       with the acceptance checks of SKILL.md.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -16,7 +5,6 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
-// Acceptance thresholds. SKILL.md "Acceptance criteria" explains them; change both together.
 const ACCEPT = {
   minCorrectShare: 0.9, // of all task attempts in the round
   minCorrectPerTask: 0.75, // of the reviewers, for each task
@@ -198,7 +186,6 @@ if (mode === 'reviewer') {
     : [];
   const lib = library(sandbox);
   const out = { dir, tasks: {} };
-  // try.mjs accepts sandbox/<file> and absolute paths, so the grader reads the same forms.
   const taskFile = file => resolve(sandbox, file.replace(/^(\.\/)?sandbox\//, ''));
   // A holdout task counts when the reviewer's tasks.md has it, even if answers.json leaves it out.
   const cards = existsSync(join(dir, 'tasks.md'))
@@ -355,8 +342,6 @@ if (mode === 'reviewer') {
       offPathExcursions: excursions,
       offPath,
       wrongTurns: excursions + failedRuns,
-      // A run that exits 0 with a wrong value isn't counted above. The organizer reads this log and
-      // counts such a run as a wrong turn in synthesis.md (SKILL.md, "6. Review round").
       runLog: runs.map(r => ({ file: r.file, ok: r.ok, stdout: (r.stdout ?? '').slice(0, 160) })),
       seconds:
         times.length > 1 ? Math.round((Math.max(...times) - Math.min(...times)) / 1000) : null,
@@ -495,7 +480,7 @@ if (mode === 'round') {
         `- ${x.pass ? 'pass' : 'FAIL'} ${name}${x.failing?.length ? `: ${x.failing.join(', ')}` : x.value !== undefined ? `: ${typeof x.value === 'number' ? +x.value.toFixed(2) : x.value}` : ''}`
     ),
     '',
-    `Metric acceptance: ${metricPass ? 'PASS' : 'FAIL'}. The round passes only when this passes and synthesis.md has no open S1 or S2 finding in scope (SKILL.md).`,
+    `Metric acceptance: ${metricPass ? 'PASS' : 'FAIL'}.`,
   ].join('\n');
   writeFileSync(join(round, 'metrics.md'), md + '\n');
   console.log(md);

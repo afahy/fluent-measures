@@ -33,9 +33,8 @@ to pin the upload to that independent record. No command creates a version PR or
 
 ## 1. Prepare and review a version PR
 
-Start from current main on a branch for the release ticket, following
-`.claude/skills/pull-request/SKILL.md`. Substitute that ticket's actual branch name below; do not
-work directly on main.
+Start from current main on a branch for the release ticket, following `AGENTS.md`. Substitute
+the ticket's actual branch name below.
 
 ```bash
 git fetch --no-tags origin main
@@ -54,8 +53,8 @@ the version or use publication as a way to prepare it. Do not create or push a r
 
 Commit the reviewed changes with a Conventional Commit, push only the ticket branch, and open a PR
 using `.github/pull_request_template.md` with the release ticket's `Fixes` line. Follow normal
-reviews and required checks. Merge the PR under `.claude/skills/steward/SKILL.md`; do not bypass
-protection. A green PR run is not the required main run.
+reviews and required checks. The maintainer merges the PR or explicitly authorizes its merge.
+Never bypass branch protection. Verify the main run separately after the merge.
 
 ## 2. Record the merged SHA and verify its main CI
 

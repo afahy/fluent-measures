@@ -422,6 +422,16 @@ describe('listsChangedResults', () => {
     ['an empty heading', '# Description\n\n### Changed results\n\n## Type of change\n', false],
     ['a marker with only a colon', '**Changed results:**\n\nSee the tests.', false],
     [
+      'results under Description before Testing',
+      '# Description\n\nPart of AFA-1\n\n## Changed results\n\n- a\n\n## Testing\n\n- pnpm check',
+      true,
+    ],
+    [
+      'an empty results section followed by testing notes',
+      '# Description\n\n## Changed results\n\n## Testing\n\nChanged results: checked locally',
+      false,
+    ],
+    [
       'a list after "Type of change"',
       '# Description\n\nText.\n\n## Type of change\n\nChanged results: a',
       false,

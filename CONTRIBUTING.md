@@ -31,7 +31,7 @@ pnpm check:size            # check dist/ against .size-limit.cjs
 pnpm check:api             # compare the build's exported types with api-report.d.ts
 pnpm check:api --update    # rewrite api-report.d.ts
 pnpm test:package          # run the result tests against dist/, after pnpm build
-pnpm check                 # all of the above checks
+pnpm check                 # lint, coverage, types, mutation, build, size, API and package tests
 pnpm changeset             # add a changeset
 pnpm docs:build            # build the docs site into build/docs/
 pnpm docs:preview          # copy docs/ to .docs-preview/ with palette controls
@@ -74,8 +74,8 @@ Brotli-compressed. `.size-limit.cjs` sets them; if this note disagrees, that fil
 - `source`: `handwritten`, a Linear ticket ID such as `AFA-15`, or a URL.
 - `note`: optional.
 
-Run `pnpm test:unit -u` to update `tests/__snapshots__/corpus.test.ts.snap`. A `fix` PR that
-changes `src/` must add an entry whose `source` is the ticket on its `Fixes` or `Part of` line.
+For a parser fix, use the ticket on the PR's `Fixes` or `Part of` line as the new entry's
+`source`. Run `pnpm test:unit tests/corpus.test.ts -u` and review the snapshot diff.
 
 ## Commit messages
 
