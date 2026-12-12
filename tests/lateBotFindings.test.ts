@@ -688,7 +688,7 @@ describe('records', () => {
       'claude[bot] left a review comment on `README.md` on [#43](https://github.com/afahy/fluent-measures/pull/43) after it merged: https://github.com/afahy/fluent-measures/pull/43#discussion_r1\n\n> Check this.'
     );
     expect(recordBody(finding)).toBe(
-      'Codex or Claude posted findings on [#43](https://github.com/afahy/fluent-measures/pull/43) (fix: a title) after it merged, so no agent was watching. Judge each one as .claude/skills/handle-findings/SKILL.md says.\n\n' +
+      'Codex or Claude posted findings on [#43](https://github.com/afahy/fluent-measures/pull/43) (fix: a title) after it merged.\n\n' +
         recordEntry(finding)
     );
   });

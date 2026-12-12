@@ -24,11 +24,9 @@ function walkCodeFiles(directory: string): string[] {
 }
 
 describe('temporary directory cleanup', () => {
-  const files = [
-    ...walkCodeFiles('tests'),
-    ...walkCodeFiles('.github/scripts'),
-    ...walkCodeFiles('.claude/skills'),
-  ].filter(file => file !== 'tests/tempCleanup.test.ts');
+  const files = [...walkCodeFiles('tests'), ...walkCodeFiles('.github/scripts')].filter(
+    file => file !== 'tests/tempCleanup.test.ts'
+  );
 
   it('removes temporary directories in every test and script that calls mkdtempSync or mkdtemp', () => {
     const leaking = files.filter(file => {

@@ -376,7 +376,7 @@ export function listsChangedResults(body) {
   const lines = body.split(/\r?\n/);
   const start = lines.findIndex(line => /^#{1,6}[ \t]*Description\b/i.test(line));
   const after = lines.slice(start + 1);
-  const end = after.findIndex(line => /^#{1,6}[ \t]*Type of change\b/i.test(line));
+  const end = after.findIndex(line => /^#{1,6}[ \t]*(?:Type of change|Testing)\b/i.test(line));
   const section = start === -1 ? lines : end === -1 ? after : after.slice(0, end);
   const marker =
     /^[ \t]*(?:#{1,6}[ \t]*|[-*+][ \t]+|\d+[.)][ \t]+)?(?:\*\*|__|\*|_)?Changed results(?![a-z])(.*)$/i;
