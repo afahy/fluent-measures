@@ -5,6 +5,14 @@ import vitest from '@vitest/eslint-plugin';
 import { readFileSync } from 'node:fs';
 import { URL } from 'node:url';
 import vitestChains from './eslint-rules/vitest-chains.js';
+import noCodeComments from './eslint-rules/no-code-comments.js';
+
+const local = {
+  rules: {
+    'vitest-chains': vitestChains,
+    'no-code-comments': noCodeComments,
+  },
+};
 
 const { compilerOptions } = JSON.parse(
   readFileSync(new URL('./tsconfig.json', import.meta.url), 'utf8')
@@ -88,6 +96,13 @@ export default [
   },
   eslint.configs.recommended,
   {
+    ignores: ['.claude/skills/**'],
+    plugins: { local },
+    rules: {
+      'local/no-code-comments': 'error',
+    },
+  },
+  {
     files: ['src/**/*.ts', TS_TESTS, ROOT_TS_CONFIGS],
     languageOptions: {
       parser: tsParser,
@@ -168,7 +183,7 @@ export default [
   },
   {
     files: [TS_TESTS, JS_TESTS],
-    plugins: { vitest, local: { rules: { 'vitest-chains': vitestChains } } },
+    plugins: { vitest, local },
     rules: {
       ...vitest.configs.recommended.rules,
       'vitest/expect-expect': ['error', { assertFunctionNames: ['expect'] }],

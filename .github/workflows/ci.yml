@@ -140,7 +140,6 @@ jobs:
           const resolved = import.meta.resolve('@afahy/fluent-measures');
           assert.ok(resolved.endsWith('/dist/index.js'), `import resolved to ${resolved}`);
 
-          // Bundlers that ignore exports read module, so it must name the same file.
           const manifest = import.meta.resolve('@afahy/fluent-measures/package.json');
           const { module, homepage } = JSON.parse(readFileSync(new URL(manifest), 'utf8'));
           assert.equal(new URL(module, manifest).href, resolved, `module is ${module}`);
@@ -164,11 +163,9 @@ jobs:
           const { value, unit } = parseMeasurement('6 ft');
           assert.deepEqual({ value, unit }, { value: 6, unit: 'ft' });
 
-          // Node 22+ can require() an ESM file, so check that require picks the CJS build.
           const resolved = require.resolve('@afahy/fluent-measures');
           assert.ok(resolved.endsWith('/dist/index.cjs'), `require resolved to ${resolved}`);
 
-          // Tools that ignore exports read main, so it must name the same file.
           const manifest = require.resolve('@afahy/fluent-measures/package.json');
           const { main } = require(manifest);
           assert.equal(path.resolve(path.dirname(manifest), main), resolved, `main is ${main}`);
