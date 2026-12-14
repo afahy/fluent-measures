@@ -47,10 +47,6 @@ const TEST_FILE = /\.(?:test|spec)\.(?:[cm]?[jt]s|[jt]sx)$/;
 const CHILD_PROCESS_REFERENCE =
   /(?:from\s+['"](?:node:)?child_process['"]|require\(\s*['"](?:node:)?child_process['"]\s*\)|from\s+['"](?:\.\.?\/)+gitEnvironment['"])/;
 
-/**
- * Finds every test file under `testsDir` (other than `gitEnvironment.test.ts`) that starts a child
- * process directly or through `./gitEnvironment`, across all Vitest file formats.
- */
 export function findChildProcessTests(testsDir = 'tests'): string[] {
   function walk(directory: string, prefix: string): string[] {
     return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
