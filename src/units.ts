@@ -37,7 +37,10 @@ export const UNIT_TYPES: Readonly<Record<Unit, MeasurementType>> = Object.assign
 
 export const LABEL_ALIASES = new Set(['in', 'm']);
 
-export const NEXT_PART: Partial<Record<Unit, Unit>> = { ft: 'in', m: 'cm' };
+export const NEXT_PART: Readonly<Partial<Record<Unit, Unit>>> = Object.assign(Object.create(null), {
+  ft: 'in',
+  m: 'cm',
+});
 
 export const ftToIn = (value: number): number => value * 12;
 
