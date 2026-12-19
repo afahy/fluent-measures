@@ -117,6 +117,13 @@ describe('isOneEdit', () => {
     expect(isOneEdit('cat', 'cutx')).toBe(false);
     expect(isOneEdit('cutx', 'cat')).toBe(false);
     expect(isOneEdit('feet', 'fxxt')).toBe(false);
+    expect(isOneEdit('😀', '')).toBe(false);
+  });
+
+  it('handles UTF-16 surrogate pairs consistently with levenshtein', () => {
+    expect(isOneEdit('😀', '😁')).toBe(true);
+    expect(isOneEdit('f😀et', 'f😁et')).toBe(true);
+    expect(isOneEdit('😀', '𝄞')).toBe(false);
   });
 
   it('agrees with levenshtein(a, b) === 1 across pairs of short and Unicode strings', () => {
@@ -145,6 +152,9 @@ describe('isOneEdit', () => {
       'a′',
       'é',
       'e',
+      '😀',
+      '😁',
+      '𝄞',
     ];
     const mismatches = sample.flatMap(a =>
       sample

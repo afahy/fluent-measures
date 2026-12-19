@@ -1,5 +1,5 @@
 import { matchAnyUnit } from './matchUnit';
-import { tokenize } from './tokenize';
+import { digitOrPeriod, tokenize } from './tokenize';
 import { MULTIPLIERS, NUMBER_WORDS, readNumberTokens, type NumberReading } from './wordsToNumber';
 import { LABEL_ALIASES, NEXT_PART, UNIT_TYPES, unitConversions } from './units';
 import { ParseOptions, ParsedValue, Match, MeasurementType, Unit } from './types';
@@ -9,8 +9,6 @@ type NumberRead = { value: number | null; end: number; invalidAt: number };
 type Part = QualifiedMatch & { end: number; suffix?: boolean };
 const closeOf = (word: string | undefined): string | undefined =>
   word === '(' ? ')' : word === '[' ? ']' : undefined;
-// Stryker disable next-line ArrowFunction,EqualityOperator,ConditionalExpression,LogicalOperator: no unit starts with '.' or an ASCII digit, so this only skips unit lookup.
-const digitOrDot = (code: number): boolean => code === 46 || (code > 47 && code < 58);
 const NUMBER_CONNECTORS = new Set(['and', 'a', 'an', 'half', 'point']);
 const QUALIFIERS = new Set(['about', 'around', 'roughly', 'approximately', 'approx.']);
 const PAIR_SEPARATORS = new Set([',', ';', '/', 'and', '(', '[']);
@@ -165,8 +163,8 @@ export function parseMeasurement(input: string, options: ParseOptions = {}): Par
   const unitAt = (at: number): Unit | null => {
     const raw = text(at);
     if (!raw) return null;
-    // Stryker disable next-line ConditionalExpression: no unit starts with '.' or an ASCII digit, so this only skips the lookup.
-    if (digitOrDot(raw.charCodeAt(0))) return null;
+    // Stryker disable next-line ConditionalExpression: the false branch is an equivalent shortcut (no unit starts with '.' or a digit); Stryker disables ConditionalExpression per line.
+    if (digitOrPeriod(raw.charCodeAt(0))) return null;
     const word = raw.charCodeAt(raw.length - 1) === 46 ? raw.slice(0, -1) : raw;
     return matchAnyUnit(word, fuzzy);
   };
@@ -240,8 +238,8 @@ export function parseMeasurement(input: string, options: ParseOptions = {}): Par
 
   function readPart(start: number, limit: number, bareUnit?: Unit): Part | null {
     const first = text(start);
-    // Stryker disable next-line ConditionalExpression: no unit or bracketed unit starts with '.' or an ASCII digit, so this only skips readUnit.
-    const prefix = first && !digitOrDot(first.charCodeAt(0)) ? readUnit(start, true) : null;
+    // Stryker disable next-line ConditionalExpression: the true branch is an equivalent shortcut (no unit or bracket starts with '.' or a digit); Stryker disables ConditionalExpression per line.
+    const prefix = first && !digitOrPeriod(first.charCodeAt(0)) ? readUnit(start, true) : null;
     if (prefix) {
       const leftPart = (split: number): Part | null => {
         const left = readNumber(prefix.end, split);

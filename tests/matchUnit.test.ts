@@ -162,15 +162,22 @@ describe('matchUnit', () => {
     });
 
     it('matches height, weight, and fuzzy units via matchAnyUnit', () => {
+      expect(matchAnyUnit('ft')).toBe('ft');
       expect(matchAnyUnit('ft', false)).toBe('ft');
       expect(matchAnyUnit('lbs', false)).toBe('lb');
+      expect(matchAnyUnit('metre')).toBe('m');
+      expect(matchAnyUnit('metre', true)).toBe('m');
+      expect(matchAnyUnit('mere', true)).toBeNull();
+      expect(matchAnyUnit('kilgrm')).toBeNull();
       expect(matchAnyUnit('kilgrm', false)).toBeNull();
       expect(matchAnyUnit('kilgrm', true)).toBe('kg');
       expect(matchAnyUnit('cenitmeters', true)).toBe('cm');
+      expect(matchAnyUnit('fett')).toBeNull();
       expect(matchAnyUnit('fett', false)).toBeNull();
       expect(matchAnyUnit('fett', true)).toBe('ft');
       expect(matchAnyUnit('ponds', true)).toBe('lb');
       expect(matchAnyUnit('fourty', true)).toBeNull();
+      expect(matchAnyUnit('f', true)).toBeNull();
       expect(matchAnyUnit('180', true)).toBeNull();
       expect(matchAnyUnit('', true)).toBeNull();
     });

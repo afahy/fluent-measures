@@ -19,11 +19,7 @@ interface UnitLookup {
   fuzzy: Map<number, FuzzyCandidate[]>;
 }
 
-function buildLookup(
-  groups: [Unit, ...string[]][],
-  type?: MeasurementType,
-  extra?: readonly [string, Unit][]
-): UnitLookup {
+function buildLookup(groups: [Unit, ...string[]][], extra: readonly [string, Unit][]): UnitLookup {
   const exact = new Map<string, Unit>(extra);
   const fuzzy = new Map<number, FuzzyCandidate[]>();
   for (const aliases of groups) {
@@ -38,33 +34,21 @@ function buildLookup(
   }
   const fuzzyExact = new Map(exact);
   for (const [typo, unit] of FUZZY_TYPOS) {
-    const typoType = UNIT_TYPES[unit as Unit];
-    if (type ? typoType === type : typoType) fuzzyExact.set(typo, unit as Unit);
+    if (UNIT_TYPES[unit as Unit]) fuzzyExact.set(typo, unit as Unit);
   }
   return { exact, fuzzyExact, fuzzy };
 }
 
-const BY_TYPE: Partial<Record<MeasurementType, UnitLookup>> = {};
-const allGroups: [Unit, ...string[]][] = [];
-
-for (const [type, groups] of Object.entries(UNIT_ALIASES) as [
-  MeasurementType,
-  [Unit, ...string[]][],
-][]) {
-  BY_TYPE[type] = buildLookup(groups, type);
-  allGroups.push(...groups);
-}
-
-const ANY_UNIT = buildLookup(allGroups, undefined, [
+const ANY_UNIT = buildLookup(Object.values(UNIT_ALIASES).flat(), [
   ['′', 'ft'],
   ['″', 'in'],
 ]);
 
-function lookupUnit(table: UnitLookup, word: string, fuzzy?: boolean): Unit | null {
-  const direct = (fuzzy ? table.fuzzyExact : table.exact).get(word);
+export function matchAnyUnit(word: string, fuzzy?: boolean): Unit | null {
+  const direct = (fuzzy ? ANY_UNIT.fuzzyExact : ANY_UNIT.exact).get(word);
   if (direct) return direct;
   if (!fuzzy) return null;
-  const candidates = table.fuzzy.get(word.charCodeAt(0));
+  const candidates = ANY_UNIT.fuzzy.get(word.charCodeAt(0));
   if (candidates) {
     for (const [alias, unit] of candidates) {
       if (isOneEdit(word, alias)) return unit;
@@ -74,9 +58,7 @@ function lookupUnit(table: UnitLookup, word: string, fuzzy?: boolean): Unit | nu
 }
 
 export function matchUnit(word: string, type: MeasurementType, fuzzy?: boolean): Unit | null {
-  return lookupUnit(BY_TYPE[type]!, word, fuzzy);
-}
-
-export function matchAnyUnit(word: string, fuzzy?: boolean): Unit | null {
-  return lookupUnit(ANY_UNIT, word, fuzzy);
+  if (word === '′' || word === '″') return null;
+  const unit = matchAnyUnit(word, fuzzy);
+  return UNIT_TYPES[unit as Unit] === type ? unit : null;
 }
