@@ -141,6 +141,41 @@ describe('call isolation across hoisted parser state', () => {
     }
   });
 
+  it('restores number-reading state on re-entrant calls inside readNumber', () => {
+    const original = Number.isInteger;
+    const nestedResults: ReturnType<typeof parseMeasurement>[] = [];
+    const spy = vi.spyOn(Number, 'isInteger').mockImplementationOnce(value => {
+      nestedResults.push(parseMeasurement('ft five eleven and weight 70 kg', { type: 'height' }));
+      return original(value);
+    });
+    try {
+      expect(parseMeasurement('5 ft one point five and 70 kg', { type: 'height' })).toEqual({
+        value: 61.5,
+        unit: 'in',
+        type: 'height',
+        raw: '5 ft one point five and 70 kg',
+        matches: [
+          { value: 5, unit: 'ft' },
+          { value: 1.5, unit: 'in' },
+        ],
+      });
+      expect(nestedResults).toEqual([
+        {
+          value: 71,
+          unit: 'in',
+          type: 'height',
+          raw: 'ft five eleven and weight 70 kg',
+          matches: [
+            { value: 5, unit: 'ft' },
+            { value: 11, unit: 'in' },
+          ],
+        },
+      ]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('ignores inherited Object.prototype unit keys on NEXT_PART lookups', () => {
     let getterCalls = 0;
     Object.defineProperty(Object.prototype, 'lb', {
