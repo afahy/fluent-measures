@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { levenshtein } from '../src/levenshtein';
+import { isOneEdit, levenshtein } from '../src/levenshtein';
 
 describe('levenshtein', () => {
   describe('identical strings', () => {
@@ -75,5 +75,92 @@ describe('levenshtein', () => {
       expect(levenshtein('hello', 'Hello')).toBe(1);
       expect(levenshtein('WORLD', 'world')).toBe(5);
     });
+  });
+});
+
+describe('isOneEdit', () => {
+  it('returns false for identical strings', () => {
+    expect(isOneEdit('', '')).toBe(false);
+    expect(isOneEdit('a', 'a')).toBe(false);
+    expect(isOneEdit('feet', 'feet')).toBe(false);
+  });
+
+  it('returns true for single insertions and deletions at start, middle, and end', () => {
+    expect(isOneEdit('', 'a')).toBe(true);
+    expect(isOneEdit('a', '')).toBe(true);
+    expect(isOneEdit('cat', 'xcat')).toBe(true);
+    expect(isOneEdit('xcat', 'cat')).toBe(true);
+    expect(isOneEdit('cat', 'cxat')).toBe(true);
+    expect(isOneEdit('cxat', 'cat')).toBe(true);
+    expect(isOneEdit('cat', 'cats')).toBe(true);
+    expect(isOneEdit('cats', 'cat')).toBe(true);
+  });
+
+  it('returns true for single substitutions at start, middle, and end', () => {
+    expect(isOneEdit('a', 'b')).toBe(true);
+    expect(isOneEdit('cat', 'bat')).toBe(true);
+    expect(isOneEdit('cat', 'cut')).toBe(true);
+    expect(isOneEdit('cat', 'car')).toBe(true);
+  });
+
+  it('returns false for two or more edits', () => {
+    expect(isOneEdit('', 'ab')).toBe(false);
+    expect(isOneEdit('ab', '')).toBe(false);
+    expect(isOneEdit('cat', 'catch')).toBe(false);
+    expect(isOneEdit('catch', 'cat')).toBe(false);
+    expect(isOneEdit('cat', 'xcatx')).toBe(false);
+    expect(isOneEdit('xcatx', 'cat')).toBe(false);
+    expect(isOneEdit('cat', 'dog')).toBe(false);
+    expect(isOneEdit('ab', 'ba')).toBe(false);
+    expect(isOneEdit('cat', 'xats')).toBe(false);
+    expect(isOneEdit('xats', 'cat')).toBe(false);
+    expect(isOneEdit('cat', 'cutx')).toBe(false);
+    expect(isOneEdit('cutx', 'cat')).toBe(false);
+    expect(isOneEdit('feet', 'fxxt')).toBe(false);
+    expect(isOneEdit('😀', '')).toBe(false);
+  });
+
+  it('handles UTF-16 surrogate pairs consistently with levenshtein', () => {
+    expect(isOneEdit('😀', '😁')).toBe(true);
+    expect(isOneEdit('f😀et', 'f😁et')).toBe(true);
+    expect(isOneEdit('😀', '𝄞')).toBe(false);
+  });
+
+  it('agrees with levenshtein(a, b) === 1 across pairs of short and Unicode strings', () => {
+    const sample = [
+      '',
+      'a',
+      'b',
+      'ab',
+      'ba',
+      'aa',
+      'abc',
+      'axc',
+      'abx',
+      'xbc',
+      'abcd',
+      'xabc',
+      'axbc',
+      'abxc',
+      'abcx',
+      'feet',
+      'fett',
+      'foots',
+      'fxxt',
+      '′',
+      '″',
+      'a′',
+      'é',
+      'e',
+      '😀',
+      '😁',
+      '𝄞',
+    ];
+    const mismatches = sample.flatMap(a =>
+      sample
+        .filter(b => isOneEdit(a, b) !== (levenshtein(a, b) === 1))
+        .map(b => `${JSON.stringify(a)} vs ${JSON.stringify(b)}`)
+    );
+    expect(mismatches).toEqual([]);
   });
 });

@@ -1,5 +1,5 @@
-import { matchUnit } from './matchUnit';
-import { tokenize } from './tokenize';
+import { matchAnyUnit } from './matchUnit';
+import { digitOrPeriod, tokenize } from './tokenize';
 import { MULTIPLIERS, NUMBER_WORDS, readNumberTokens, type NumberReading } from './wordsToNumber';
 import { LABEL_ALIASES, NEXT_PART, UNIT_TYPES, unitConversions } from './units';
 import { ParseOptions, ParsedValue, Match, MeasurementType, Unit } from './types';
@@ -138,10 +138,12 @@ function numeric(word: string): boolean {
 }
 
 function unitAt(at: number): Unit | null {
-  const word = text(at)?.replace(/\.$/, '');
-  if (word === '′') return 'ft';
-  if (word === '″') return 'in';
-  return word ? matchUnit(word, 'height', isFuzzy) || matchUnit(word, 'weight', isFuzzy) : null;
+  const raw = text(at);
+  if (!raw) return null;
+  // Stryker disable next-line ConditionalExpression: the false branch is an equivalent shortcut (no unit starts with '.' or a digit); Stryker disables ConditionalExpression per line.
+  if (digitOrPeriod(raw.charCodeAt(0))) return null;
+  const word = raw.charCodeAt(raw.length - 1) === 46 ? raw.slice(0, -1) : raw;
+  return matchAnyUnit(word, isFuzzy);
 }
 
 /**
@@ -334,7 +336,9 @@ function prefixPart(start: number, split: number, unit: Unit): Part | null {
 }
 
 function readPart(start: number, limit: number, bareUnit?: Unit): Part | null {
-  const prefix = readUnit(start, true);
+  const first = text(start);
+  // Stryker disable next-line ConditionalExpression: the true branch is an equivalent shortcut (no unit or bracket starts with '.' or a digit); Stryker disables ConditionalExpression per line.
+  const prefix = first && !digitOrPeriod(first.charCodeAt(0)) ? readUnit(start, true) : null;
   if (prefix) {
     const number = readNumber(prefix.end, limit);
     if (number.value !== null) {
