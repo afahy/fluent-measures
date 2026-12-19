@@ -50,6 +50,10 @@ describe('early rejection skips tokenization', () => {
     ['heavy 70 kg', { fuzzy: true }],
     ['zebra 70 kg', { fuzzy: true }],
     ['x5 70 kg', { fuzzy: true }],
+    ['x'.repeat(200_000), { maxLength: Infinity }, '200k letters'],
+    [`${'x'.repeat(200_000)}é`, { maxLength: Infinity }, '200k letters + non-ASCII'],
+    [`f${'a'.repeat(200_000)}`, { fuzzy: true, maxLength: Infinity }, '200k fuzzy word'],
+    [`${'a'.repeat(14)}é`, {}],
     ['from 5 ft', { fuzzy: true }],
     ['item 5 ft', { fuzzy: true }],
     ['cat 5 ft', { fuzzy: true }],
@@ -104,4 +108,88 @@ describe('lazy scanning bounds token reads on valid-prefix invalid inputs', () =
       }
     }
   );
+});
+
+describe('early admission preserves legacy quirky prefixes', () => {
+  it.each([
+    ['↉-5', { type: 'height' }],
+    ['ft.5', {}],
+    ['inch5 5', { fuzzy: true }],
+    ['kilo5.5', { fuzzy: true }],
+    ['kil5.5', { fuzzy: true }],
+    ['poun..5', { fuzzy: true }],
+  ] as [string, ParseOptions][])('admits %j to the tokenizer', (raw, options) => {
+    const open = vi.spyOn(tokenizeModule, 'openTokens');
+    try {
+      expect(parseMeasurement(raw, options)).not.toBeNull();
+      expect(open).toHaveBeenCalledTimes(1);
+    } finally {
+      open.mockRestore();
+    }
+  });
+});
+
+describe('lazy chunking bounds characters normalized on valid-prefix invalid inputs', () => {
+  it.each([
+    ['kg-1;'.repeat(120_000), {}, 64, 64],
+    [`kg-1;${'a'.repeat(10_000)}`, {}, 64, 64],
+    ['1’'.repeat(100_000), {}, 64, 64],
+    ['kg-1;'.repeat(120_000), { fuzzy: true }, 64, 71],
+    [`kg-1;${'a'.repeat(10_000)}`, { fuzzy: true }, 65, 71],
+    [`70 kg ;${'1'.repeat(10_000)}`, { fuzzy: true }, 65, 71],
+  ] as [string, ParseOptions, number, number][])(
+    'normalizes between %i and %i characters per chunk for case %#',
+    (raw, options, minChunk, maxChunk) => {
+      let maxNormalized = 0;
+      const original = String.prototype.replace;
+      const replace = vi.spyOn(String.prototype, 'replace').mockImplementation(function (
+        this: string,
+        ...args: Parameters<typeof original>
+      ) {
+        maxNormalized = Math.max(maxNormalized, this.length);
+        return Reflect.apply(original, this, args) as string;
+      });
+      try {
+        expect(parseMeasurement(raw, { ...options, maxLength: Infinity })).toBeNull();
+        expect(maxNormalized).toBeGreaterThanOrEqual(minChunk);
+        expect(maxNormalized).toBeLessThanOrEqual(maxChunk);
+      } finally {
+        replace.mockRestore();
+      }
+    }
+  );
+});
+
+describe('tokenizer cleanup on normalization error', () => {
+  it('closes module state when chunk normalization throws in parseMeasurement', () => {
+    const close = vi.spyOn(tokenizeModule, 'closeTokens');
+    const normalize = vi.spyOn(String.prototype, 'normalize').mockImplementationOnce(() => {
+      throw new Error('boom');
+    });
+    try {
+      expect(() => parseMeasurement('５ kg')).toThrow('boom');
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(parseMeasurement('5 ft')).toMatchObject({ value: 5, unit: 'ft' });
+    } finally {
+      normalize.mockRestore();
+      close.mockRestore();
+    }
+  });
+
+  it('releases module buffers after tokenize returns or throws', () => {
+    const normalize = vi.spyOn(String.prototype, 'normalize').mockImplementationOnce(() => {
+      throw new Error('boom');
+    });
+    try {
+      expect(() => tokenizeModule.tokenize('５ kg')).toThrow('boom');
+      expect(tokenizeModule.tokenAt(0)).toBeUndefined();
+      expect(tokenizeModule.tokenize('5 ft')).toEqual([
+        { text: '5', start: 0, end: 1 },
+        { text: 'ft', start: 2, end: 4 },
+      ]);
+      expect(tokenizeModule.tokenAt(0)).toBeUndefined();
+    } finally {
+      normalize.mockRestore();
+    }
+  });
 });

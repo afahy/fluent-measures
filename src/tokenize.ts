@@ -137,10 +137,17 @@ const needsMore = (end: number): boolean => end >= text.length && rawAt < raw.le
 function grow(): void {
   let end = Math.min(raw.length, rawAt + chunkSize);
   if (useFuzzy) {
-    while (isWord(raw.charCodeAt(end))) end++;
+    for (let left = 6; left && isWord(raw.charCodeAt(end)); left--) end++;
   }
   let chunk = raw.slice(rawAt, end).replace(FORM, form => FORMS[form] ?? form.normalize('NFKC'));
-  if (useFuzzy) chunk = chunk.replace(NUMBER_TYPOS, typo => FUZZY_TYPOS.get(typo.toLowerCase())!);
+  if (useFuzzy) {
+    const lead = isWord(raw.charCodeAt(rawAt - 1));
+    const trail = isWord(raw.charCodeAt(end));
+    chunk = (lead ? 'a' : '')
+      .concat(chunk, trail ? 'a' : '')
+      .replace(NUMBER_TYPOS, typo => FUZZY_TYPOS.get(typo.toLowerCase())!)
+      .slice(+lead, trail ? -1 : undefined);
+  }
   if (end === raw.length) chunk += '\n';
   text += chunk;
   rawAt = end;
@@ -355,6 +362,11 @@ function piece(at: number): number {
       DIGITS_AND_LETTERS.test(text);
       end = DIGITS_AND_LETTERS.lastIndex;
     }
+    // Stryker disable next-line ConditionalExpression,BlockStatement: without growing here, PIECE re-scans chunk-spanning alphanumeric runs quadratically.
+    if (needsMore(end)) {
+      grow();
+      return at;
+    }
     // Stryker disable next-line ConditionalExpression,EqualityOperator: the pattern below reads the same letters, and a letter that isn't ASCII after them.
     if (text.charCodeAt(end) < 128) return word(at, text.slice(at, end), isUnit);
   }
@@ -371,10 +383,6 @@ function piece(at: number): number {
   if (code === 32) {
     let end = at + 1;
     while (text.charCodeAt(end) === 32) end++;
-    if (needsMore(end)) {
-      grow();
-      return at;
-    }
     space(end - at);
     return end;
   }
@@ -401,12 +409,7 @@ function piece(at: number): number {
   return at;
 }
 
-export function openTokens(
-  input: string,
-  fuzzy = false,
-  start = 0,
-  initialChunk = INITIAL_CHUNK
-): Token[] {
+function startTokens(input: string, fuzzy: boolean, start: number, initialChunk: number): Token[] {
   raw = input;
   rawAt = start;
   chunkSize = initialChunk;
@@ -425,9 +428,13 @@ export function openTokens(
   return tokens;
 }
 
+export function openTokens(input: string, fuzzy = false, start = 0): Token[] {
+  return startTokens(input, fuzzy, start, INITIAL_CHUNK);
+}
+
 export function tokenAt(index: number): Token | undefined {
-  while (tokens.length <= index && pos < text.length) {
-    if (needsMore(pos + 3)) grow();
+  while (tokens.length <= index && (pos < text.length || rawAt < raw.length)) {
+    while (needsMore(pos + 3)) grow();
     pos = piece(pos);
   }
   return tokens[index];
@@ -438,11 +445,12 @@ export function closeTokens(): void {
   tokens = [];
 }
 
-export function tokenize(input: string, fuzzy?: boolean): Token[] {
-  openTokens(input, fuzzy, 0, input.length);
-  while (pos < text.length) pos = piece(pos);
-  const result = invalid ? [] : tokens;
-  // Stryker disable next-line CallExpression: releases module buffers for GC; openTokens resets them on the next call.
-  closeTokens();
-  return result;
+export function tokenize(input: string, fuzzy = false): Token[] {
+  try {
+    startTokens(input, fuzzy, 0, input.length);
+    while (pos < text.length) pos = piece(pos);
+    return invalid ? [] : tokens;
+  } finally {
+    closeTokens();
+  }
 }

@@ -48,6 +48,16 @@ describe('lazy tokenizer parity across chunk boundaries', () => {
     [`5 kg −a${' '.repeat(70)}five`, false],
     [`${'é'.repeat(70)} 5`, false],
     [`${'a'.repeat(65)} fourty`, true],
+    [`${'a'.repeat(70)}fourty`, true],
+    [`${' '.repeat(64)}fourty${'a'.repeat(10)}`, true],
+    [`${' '.repeat(63)}fourty kg`, true],
+    [`${' '.repeat(64)}fourty kg`, true],
+    [`${' '.repeat(64)}ｆｏｕｒｔｙ${'ａ'.repeat(10)}`, true],
+    [`${' '.repeat(64)}fourty㎝`, true],
+    [`${'a'.repeat(69)}㎝fourty`, true],
+    [`5 ft${' '.repeat(70)}11 in`, false],
+    [`70 kg${' '.repeat(200)}`, false],
+    [`5 ft ${'a5'.repeat(100)}`, false],
     [`${' '.repeat(60)}fourty kg`, true],
     [`${' '.repeat(58)}fourty5 kg`, true],
     [`${' '.repeat(58)}fourty㎝`, true],
@@ -82,8 +92,53 @@ describe('lazy tokenizer parity across chunk boundaries', () => {
 
   it('keeps chunk-boundary signed-prefix checks accurate after non-ASCII punctuation', () => {
     const input = `€−a${' '.repeat(70)}five`;
-    expect(drainLazy(input)).toEqual(tokenize(input));
-    expect(drainLazy(input)[1]?.text).toBe('-');
+    expect(drainLazy(input)).toEqual([
+      { text: '€', start: 0, end: 1 },
+      { text: '-', start: 1, end: 2 },
+      { text: 'a', start: 2, end: 3 },
+      { text: 'five', start: 73, end: 77 },
+    ]);
+  });
+
+  it('produces exact independent tokens across chunk boundaries', () => {
+    const imTokens = drainLazy(`${';'.repeat(61)}I'm 5`);
+    expect(imTokens).toHaveLength(63);
+    expect(imTokens.slice(61)).toEqual([
+      { text: "i'm", start: 61, end: 64 },
+      { text: '5', start: 65, end: 66 },
+    ]);
+
+    expect(drainLazy('−5 −2')).toEqual([
+      { text: '-', start: 0, end: 1 },
+      { text: '5', start: 1, end: 2 },
+      { text: '−', start: 3, end: 4 },
+      { text: '2', start: 4, end: 5 },
+    ]);
+    expect(drainLazy('5−2')).toEqual([
+      { text: '5', start: 0, end: 1 },
+      { text: '−', start: 1, end: 2 },
+      { text: '2', start: 2, end: 3 },
+    ]);
+    expect(drainLazy(`${' '.repeat(60)}fourty kg`, true)).toEqual([
+      { text: 'forty', start: 60, end: 65 },
+      { text: 'kg', start: 66, end: 68 },
+    ]);
+    expect(drainLazy(`${'a'.repeat(70)}fourty`, true)).toEqual([
+      { text: `${'a'.repeat(70)}fourty`, start: 0, end: 76 },
+    ]);
+    expect(drainLazy(`${' '.repeat(64)}fourty${'a'.repeat(10)}`, true)).toEqual([
+      { text: `fourty${'a'.repeat(10)}`, start: 64, end: 80 },
+    ]);
+    expect(drainLazy(`5 ft${' '.repeat(70)}11 in`)).toEqual([
+      { text: '5', start: 0, end: 1 },
+      { text: 'ft', start: 2, end: 4 },
+      { text: '11', start: 74, end: 76 },
+      { text: 'in', start: 77, end: 79 },
+    ]);
+    expect(drainLazy(`70 kg${' '.repeat(200)}`)).toEqual([
+      { text: '70', start: 0, end: 2 },
+      { text: 'kg', start: 3, end: 5 },
+    ]);
   });
 
   it('checks skipSpaces and normAscii boundaries', () => {

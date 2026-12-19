@@ -61,7 +61,9 @@ function canStart(input: string, start: number, fuzzy?: boolean): boolean {
     if (first !== 95 && asciiLetter(first)) {
       if (code > 127) return true;
       let end = start + 1;
-      while (asciiLetter(input.charCodeAt(end))) end++;
+      while (asciiLetter(input.charCodeAt(end))) {
+        if (++end - start > 13) return false;
+      }
       const after = input.charCodeAt(end);
       if (after > 127) return true;
       const word = input.slice(start, end).toLowerCase();
@@ -215,10 +217,9 @@ export function parseMeasurement(input: string, options: ParseOptions = {}): Par
   const start = skipSpaces(input, 0);
   if (start === input.length || !canStart(input, start, fuzzy)) return null;
 
-  const tokens = openTokens(input, fuzzy, start);
   try {
     return parseOpened(
-      tokens,
+      openTokens(input, fuzzy, start),
       input,
       requestedType,
       normalizedUnit,
