@@ -1,7 +1,7 @@
 import { matchAnyUnit } from './matchUnit';
 import { digitOrPeriod, tokenize } from './tokenize';
 import { MULTIPLIERS, NUMBER_WORDS, parseDecimal, readNumberTokens } from './wordsToNumber';
-import { LABEL_ALIASES, NEXT_PART, UNIT_TYPES, unitConversions } from './units';
+import { LABEL_ALIASES, NEXT_PART, UNIT_ALIASES, UNIT_TYPES, unitConversions } from './units';
 import { ParseOptions, ParsedValue, Match, MeasurementType, Unit } from './types';
 
 type Tokens = ReturnType<typeof tokenize>;
@@ -21,6 +21,187 @@ const NUMERIC_WORDS = new Set([
 ]);
 const QUALIFIERS = new Set(['about', 'around', 'roughly', 'approximately', 'approx.']);
 const PAIR_SEPARATORS = new Set([',', ';', '/', 'and', '(', '[']);
+const LONG_ASCII_UNITS = new Map<string, Unit>();
+for (const group of [UNIT_ALIASES.height, UNIT_ALIASES.weight]) {
+  for (const aliases of group) {
+    for (const alias of aliases) {
+      // Stryker disable next-line ConditionalExpression: matchAsciiUnit handles lengths 1..3 inline, so shorter aliases in this map are never looked up.
+      if (alias.length >= 4) LONG_ASCII_UNITS.set(alias, aliases[0]);
+    }
+  }
+}
+
+const isAsciiSpace = (code: number): boolean => code === 32 || (code >= 9 && code <= 13);
+const isAsciiDigit = (code: number): boolean => code >= 48 && code <= 57;
+const isAsciiLetter = (code: number): boolean => {
+  const lower = code | 32;
+  if (lower < 97) return false;
+  // Stryker disable next-line EqualityOperator: '>= 122' drops only 'z'/'Z'; no unit alias contains 'z', and stopping before 'z' still leaves a non-space, non-digit character so parseAsciiFast falls back.
+  if (lower > 122) return false;
+  return true;
+};
+
+let scanPos = 0;
+
+function skipAsciiSpaces(input: string, i: number, len: number): number {
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: prevents out-of-bounds charCodeAt(len) deopts; isAsciiSpace(NaN) breaks immediately.
+  while (i < len) {
+    if (!isAsciiSpace(input.charCodeAt(i))) break;
+    i++;
+  }
+  return i;
+}
+
+function scanAsciiNumber(input: string, start: number, len: number): number {
+  let i = start;
+  let mantissa = 0;
+  let digits = 0;
+  let scale = 0;
+  while (i < len) {
+    const code = input.charCodeAt(i);
+    if (isAsciiDigit(code)) {
+      if (++digits > 15) return NaN;
+      mantissa = mantissa * 10 + (code - 48);
+      scale *= 10;
+      i++;
+    } else if (code === 46 && scale === 0) {
+      scale = 1;
+      i++;
+    } else break;
+  }
+  if (digits === 0 || scale === 1) return NaN;
+  scanPos = i;
+  return scale ? mantissa / scale : mantissa;
+}
+
+function matchAsciiUnit(input: string, start: number, len: number): Unit | undefined {
+  if (len === 1) return (input.charCodeAt(start) | 32) === 109 ? 'm' : undefined;
+  if (len === 2 || len === 3) {
+    const pair = ((input.charCodeAt(start) | 32) << 8) | (input.charCodeAt(start + 1) | 32);
+    if (len === 3 && (input.charCodeAt(start + 2) | 32) !== 115) return undefined;
+    if (pair === 0x6c62) return 'lb';
+    if (pair === 0x636d) return 'cm';
+    if (pair === 0x6b67) return 'kg';
+    if (len === 2) {
+      if (pair === 0x6674) return 'ft';
+      if (pair === 0x696e) return 'in';
+    }
+    return undefined;
+  }
+  return LONG_ASCII_UNITS.get(input.slice(start, start + len).toLowerCase());
+}
+
+function scanAsciiUnit(
+  input: string,
+  start: number,
+  len: number,
+  hadSpace: boolean
+): Unit | undefined {
+  const code = input.charCodeAt(start);
+  if (code === 39) {
+    const next = start + 1;
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: prevents out-of-bounds charCodeAt(len) deopts; NaN === 39 is already false.
+    if (next < len) {
+      if (input.charCodeAt(next) === 39) {
+        if (hadSpace) return undefined;
+        scanPos = start + 2;
+        return 'in';
+      }
+    }
+    scanPos = next;
+    return 'ft';
+  }
+  if (code === 34) {
+    scanPos = start + 1;
+    return 'in';
+  }
+  if (code === 35) {
+    if (hadSpace) return undefined;
+    scanPos = start + 1;
+    return 'lb';
+  }
+  let end = start;
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: prevents out-of-bounds charCodeAt(len) deopts; isAsciiLetter(NaN) breaks immediately.
+  while (end < len) {
+    if (!isAsciiLetter(input.charCodeAt(end))) break;
+    end++;
+    // Stryker disable next-line ConditionalExpression: longest unit alias is 11 chars, so longer words fail lookup either way; early exit avoids slicing long non-unit words.
+    if (end - start > 11) return undefined;
+  }
+  scanPos = end;
+  return matchAsciiUnit(input, start, end - start);
+}
+
+export function parseAsciiFast(
+  input: string,
+  onlyType: MeasurementType | undefined,
+  defaultUnit: Unit | undefined,
+  normalizedUnit: Unit | undefined
+): ParsedValue | null | undefined {
+  const len = input.length;
+  let i = skipAsciiSpaces(input, 0, len);
+  if (i === len) return null;
+
+  const v1 = scanAsciiNumber(input, i, len);
+  if (Number.isNaN(v1)) return undefined;
+  i = scanPos;
+
+  const space1Start = i;
+  i = skipAsciiSpaces(input, i, len);
+  if (i === len) {
+    return defaultUnit ? result([{ value: v1, unit: defaultUnit }], input, normalizedUnit) : null;
+  }
+
+  const u1Start = i;
+  const u1 = scanAsciiUnit(input, i, len, i > space1Start);
+  if (!u1) return undefined;
+  i = scanPos;
+  const u1WasWord = isAsciiLetter(input.charCodeAt(u1Start));
+
+  const space2Start = i;
+  i = skipAsciiSpaces(input, i, len);
+  if (i === len) {
+    if (onlyType && UNIT_TYPES[u1] !== onlyType) return null;
+    return result([{ value: v1, unit: u1 }], input, normalizedUnit);
+  }
+
+  const nextUnit = NEXT_PART[u1];
+  if (!nextUnit) return undefined;
+  if (i === space2Start && u1WasWord && input.charCodeAt(i) === 46) return undefined;
+
+  const v2 = scanAsciiNumber(input, i, len);
+  if (Number.isNaN(v2)) return undefined;
+  i = scanPos;
+
+  const space3Start = i;
+  i = skipAsciiSpaces(input, i, len);
+  let explicitUnit2 = false;
+  if (i < len) {
+    const u2 = scanAsciiUnit(input, i, len, i > space3Start);
+    if (u2 !== nextUnit) return undefined;
+    i = skipAsciiSpaces(input, scanPos, len);
+    if (i !== len) return undefined;
+    explicitUnit2 = true;
+  }
+
+  if (
+    onlyType === 'weight' ||
+    !Number.isInteger(v1) ||
+    v2 >= (u1 === 'ft' ? 12 : 100) ||
+    (!explicitUnit2 && v2 === 0)
+  ) {
+    return null;
+  }
+  return result(
+    [
+      { value: v1, unit: u1 },
+      { value: v2, unit: nextUnit },
+    ],
+    input,
+    normalizedUnit
+  );
+}
+
 const DASH = /[\p{Dash}−]/u;
 const isDash = (word: string): boolean => {
   if (word === '-') return true;
@@ -224,6 +405,9 @@ export function parseMeasurement(
     }
   }
   if (input.length > maxLength) return null;
+
+  const fast = parseAsciiFast(input, onlyType, defaultUnit, normalizedUnit);
+  if (fast !== undefined) return fast;
 
   const parsedTokens = tokenize(input.trim(), fuzzy);
   if (!parsedTokens.length) return null;
