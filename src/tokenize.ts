@@ -1,7 +1,7 @@
 import { FUZZY_TYPOS } from './units';
 import { MULTIPLIERS, NUMBER_WORDS } from './wordsToNumber';
 
-interface Token {
+export interface Token {
   text: string;
   start: number;
   end: number;
@@ -39,6 +39,8 @@ const SIGNED = new RegExp(
   String.raw`[.,]?\d|[${FRACTIONS}]|(?:an?[\s-]+)?(?:${NUMBER_WORD})\b`,
   'iy'
 );
+const SIGNED_PREFIX = /(?:an?[\s-]+)?[a-z]*/iy;
+const INITIAL_CHUNK = 64;
 const WORD_END = new RegExp(String.raw`(?:^|\W)(?:${NUMBER_WORD})$`, 'i');
 const UNIT = /^(?:ft|foot|feet|m|meters?|metres?)$/iu;
 
@@ -54,10 +56,24 @@ const UNICODE_FRACTION = new RegExp(
 const LABEL_NUMERALS = new RegExp(`^[\\d.${FRACTIONS}]*,`);
 const COMMA_NUMBER = /[.,]?\d(?:[\d.,]*\d)?/g;
 
-const digit = (code: number): boolean => code > 47 && code < 58;
+export const digit = (code: number): boolean => code > 47 && code < 58;
 const digitOrPeriod = (code: number): boolean => code === 46 || digit(code);
-const asciiLetter = (code: number): boolean =>
+export const asciiLetter = (code: number): boolean =>
   code === 95 || ((code | 32) > 96 && (code | 32) < 123);
+export const normAscii = (code: number): number =>
+  code >= 0xff01 && code <= 0xff5e ? code - 0xfee0 : code;
+const isWord = (code: number): boolean => {
+  const normalized = normAscii(code);
+  return asciiLetter(normalized) || digit(normalized) || code === 0x339d || code === 0x338f;
+};
+export function skipSpaces(input: string, from: number): number {
+  while (from < input.length) {
+    const code = input.charCodeAt(from);
+    if (code !== 32 && (code < 9 || code > 13) && !(code > 127 && SPACE.test(input[from]))) break;
+    from++;
+  }
+  return from;
+}
 // Stryker disable next-line Regex: a shorter match leaves the rest to the next pieces, which add it to the same word.
 const DIGITS_AND_LETTERS = /(?:\d+[A-Za-z_]+)*/y;
 
@@ -100,7 +116,12 @@ const NO_TOKEN = 0;
 const WORD_TOKEN = 1;
 const NUMBER_TOKEN = 2;
 
+let raw: string;
+let rawAt: number;
+let chunkSize: number;
+let useFuzzy: boolean;
 let text: string;
+let pos: number;
 let tokens: Token[];
 let place: number;
 let token: string;
@@ -109,6 +130,22 @@ let solid: string;
 let label: boolean;
 let first: number | undefined;
 let unitEnd: number;
+let invalid: boolean;
+
+const needsMore = (end: number): boolean => end >= text.length && rawAt < raw.length;
+
+function grow(): void {
+  let end = Math.min(raw.length, rawAt + chunkSize);
+  if (useFuzzy) {
+    while (isWord(raw.charCodeAt(end))) end++;
+  }
+  let chunk = raw.slice(rawAt, end).replace(FORM, form => FORMS[form] ?? form.normalize('NFKC'));
+  if (useFuzzy) chunk = chunk.replace(NUMBER_TYPOS, typo => FUZZY_TYPOS.get(typo.toLowerCase())!);
+  if (end === raw.length) chunk += '\n';
+  text += chunk;
+  rawAt = end;
+  chunkSize *= 2;
+}
 
 function push(word: string): void {
   tokens.push({ text: word, start: place, end: (place += word.length) });
@@ -222,7 +259,9 @@ function readRun(at: number, run: string): number {
   else {
     read = readNumber(run, label, /[\p{L}'"′″]$/u.test(solid));
     if (read === undefined) {
-      tokens = [];
+      invalid = true;
+      push('\0');
+      rawAt = raw.length;
       return Infinity;
     }
     label &&= NUMERALS.test(run);
@@ -255,9 +294,20 @@ function other(at: number): number {
   let character = String.fromCodePoint(text.codePointAt(at)!);
   const end = at + character.length;
   if (character === '−' || character === '﹣') {
-    first ??= text.search(NUMBER);
+    SIGNED_PREFIX.lastIndex = end;
+    SIGNED_PREFIX.test(text);
+    if (needsMore(SIGNED_PREFIX.lastIndex + 1)) {
+      grow();
+      return at;
+    }
     SIGNED.lastIndex = end;
-    if (first >= end && SIGNED.test(text)) character = '-';
+    if (SIGNED.test(text)) {
+      first ??= text.slice(0, at).search(NUMBER);
+      if (first < 0) {
+        first = 0;
+        character = '-';
+      }
+    }
   } else if ((character === '’' || character === '”') && afterNumber(at)) {
     character = character === '’' ? "'" : '"';
   }
@@ -311,12 +361,20 @@ function piece(at: number): number {
   if (code > 127 ? NUMBER_START.test(text[at]) : code > 43 && code < 58 && code !== 45) {
     NUMBER_RUN.lastIndex = at;
     NUMBER_RUN.test(text);
+    if (needsMore(NUMBER_RUN.lastIndex + 3)) {
+      grow();
+      return at;
+    }
     // Stryker disable next-line MethodExpression: spaces at the end of a run change nothing in it, and readRun reads them as spaces.
     return readRun(at, text.slice(at, NUMBER_RUN.lastIndex).trimEnd());
   }
   if (code === 32) {
     let end = at + 1;
     while (text.charCodeAt(end) === 32) end++;
+    if (needsMore(end)) {
+      grow();
+      return at;
+    }
     space(end - at);
     return end;
   }
@@ -331,16 +389,30 @@ function piece(at: number): number {
   if (MARKS.includes(text[at])) return other(at);
   PIECE.lastIndex = at;
   const [, spaces, letters] = PIECE.exec(text)!;
+  const pieceEnd = PIECE.lastIndex;
+  if (needsMore(pieceEnd + 3)) {
+    grow();
+    return at;
+  }
   if (spaces) space(spaces.length);
   at += spaces.length;
   if (letters) return word(at, letters, unit(at, at + letters.length));
-  while (at < PIECE.lastIndex) at = other(at);
+  while (at < pieceEnd) at = other(at);
   return at;
 }
 
-export function tokenize(input: string, fuzzy?: boolean): Token[] {
-  text = `${input.replace(FORM, form => FORMS[form] ?? form.normalize('NFKC'))}\n`;
-  if (fuzzy) text = text.replace(NUMBER_TYPOS, typo => FUZZY_TYPOS.get(typo.toLowerCase())!);
+export function openTokens(
+  input: string,
+  fuzzy = false,
+  start = 0,
+  initialChunk = INITIAL_CHUNK
+): Token[] {
+  raw = input;
+  rawAt = start;
+  chunkSize = initialChunk;
+  useFuzzy = fuzzy;
+  text = '';
+  pos = 0;
   tokens = [];
   place = 0;
   kind = NO_TOKEN;
@@ -348,7 +420,29 @@ export function tokenize(input: string, fuzzy?: boolean): Token[] {
   label = false;
   first = undefined;
   unitEnd = -1;
-  for (let at = 0; at < text.length; ) at = piece(at);
-  text = '';
+  invalid = false;
+  grow();
   return tokens;
+}
+
+export function tokenAt(index: number): Token | undefined {
+  while (tokens.length <= index && pos < text.length) {
+    if (needsMore(pos + 3)) grow();
+    pos = piece(pos);
+  }
+  return tokens[index];
+}
+
+export function closeTokens(): void {
+  raw = text = token = solid = '';
+  tokens = [];
+}
+
+export function tokenize(input: string, fuzzy?: boolean): Token[] {
+  openTokens(input, fuzzy, 0, input.length);
+  while (pos < text.length) pos = piece(pos);
+  const result = invalid ? [] : tokens;
+  // Stryker disable next-line CallExpression: releases module buffers for GC; openTokens resets them on the next call.
+  closeTokens();
+  return result;
 }
