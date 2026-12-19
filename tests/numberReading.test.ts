@@ -20,6 +20,9 @@ describe('shared complete number reading', () => {
     [['one', 'point', 'five', 'and', 'two'], 3],
     [['one', 'point', '2.5'], 2],
     [['1.5', 'point', 'two'], 1],
+    [['1.2.3'], 0],
+    [['.'], 0],
+    [['one', 'point', 'ten'], 2],
     [['one', 'point'], 2],
     [['one', 'point', 'and'], 2],
   ] as const)('keeps the supplied-token failure coordinate in %j', (tokens, invalidAt) => {
@@ -34,6 +37,7 @@ describe('shared complete number reading', () => {
     [['one', 'hundred', 'and', 'fifty', 'point', 'two', 'five'], 150.25],
     [['point', 'zero', 'zero', 'five'], 0.005],
     [['point', '005'], 0.005],
+    [['one', 'point', '9'], 1.9],
     [['zero', 'point', 'zero'], 0],
     [['one', 'point', 'five', 'and', 'and'], 1.5],
   ] as const)('returns only the complete value for %j', (tokens, value) => {

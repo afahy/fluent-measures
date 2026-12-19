@@ -69,8 +69,7 @@ describe('complete prefix-pair reader work', () => {
 describe('complete prefix scalar reader work', () => {
   it.each([
     ['kg seventy two', 72, 'kg', 'weight'],
-    ['kg 72.5.', 72.5, 'kg', 'weight'],
-    ['kg: ½.', 0.5, 'kg', 'weight'],
+    ['kg seventy two.', 72, 'kg', 'weight'],
     ['m: one point eight', 1.8, 'm', 'height'],
     ['ft five', 5, 'ft', 'height'],
     ['ft a hundred and five', 105, 'ft', 'height'],
@@ -96,6 +95,32 @@ describe('complete prefix scalar reader work', () => {
       reader.mockRestore();
     }
   });
+
+  it.each([
+    ['kg 72.5.', 72.5, 'kg', 'weight', '72.5'],
+    ['kg: ½.', 0.5, 'kg', 'weight', '0.5'],
+  ] as const)(
+    'reads standalone digit prefix scalar %s once via parseDecimal without readNumberTokens',
+    (raw, value, unit, type, token) => {
+      const reader = vi.spyOn(numbers, 'readNumberTokens');
+      const decimal = vi.spyOn(numbers, 'parseDecimal');
+      try {
+        expect(parseMeasurement(raw)).toEqual({
+          value,
+          unit,
+          type,
+          raw,
+          matches: [{ value, unit }],
+        });
+        expect(reader).not.toHaveBeenCalled();
+        expect(decimal).toHaveBeenCalledTimes(1);
+        expect(decimal).toHaveBeenCalledWith(token);
+      } finally {
+        reader.mockRestore();
+        decimal.mockRestore();
+      }
+    }
+  );
 });
 
 describe('marked compound reader work', () => {
@@ -103,6 +128,7 @@ describe('marked compound reader work', () => {
     'reads each complete numeric part once in %s',
     raw => {
       const reader = vi.spyOn(numbers, 'readNumberTokens');
+      const decimal = vi.spyOn(numbers, 'parseDecimal');
       try {
         expect(parseMeasurement(raw)).toEqual({
           value: 71,
@@ -114,11 +140,12 @@ describe('marked compound reader work', () => {
             { value: 11, unit: 'in' },
           ],
         });
-        const calls = reader.mock.calls.filter(([tokens]) => tokens.length > 0);
-        expect(calls).toHaveLength(2);
-        expect(calls.reduce((sum, [tokens]) => sum + tokens.join(' ').length, 0)).toBe(3);
+        expect(reader).not.toHaveBeenCalled();
+        expect(decimal).toHaveBeenCalledTimes(2);
+        expect(decimal.mock.calls.reduce((sum, [token]) => sum + token.length, 0)).toBe(3);
       } finally {
         reader.mockRestore();
+        decimal.mockRestore();
       }
     }
   );
@@ -230,6 +257,7 @@ describe('pair reader work', () => {
     '5\'11" [70 kg]',
   ])('reads the three numeric parts once in %s', raw => {
     const reader = vi.spyOn(numbers, 'readNumberTokens');
+    const decimal = vi.spyOn(numbers, 'parseDecimal');
     try {
       expect(parseMeasurement(raw, { type: 'height' })).toEqual({
         value: 71,
@@ -241,12 +269,71 @@ describe('pair reader work', () => {
           { value: 11, unit: 'in' },
         ],
       });
-      const calls = reader.mock.calls.filter(([tokens]) => tokens.length > 0);
-      expect(calls).toHaveLength(3);
-      expect(calls.reduce((sum, [tokens]) => sum + tokens.join(' ').length, 0)).toBe(5);
+      expect(reader).not.toHaveBeenCalled();
+      expect(decimal).toHaveBeenCalledTimes(3);
+      expect(decimal.mock.calls.reduce((sum, [token]) => sum + token.length, 0)).toBe(5);
+    } finally {
+      reader.mockRestore();
+      decimal.mockRestore();
+    }
+  });
+});
+
+describe('fast-path boundary and non-numeric reader work', () => {
+  it.each(['kg .', '. kg', 'foo kg'])('skips readNumberTokens for non-numeric start in %s', raw => {
+    const reader = vi.spyOn(numbers, 'readNumberTokens');
+    try {
+      expect(parseMeasurement(raw)).toBeNull();
+      expect(reader).not.toHaveBeenCalled();
     } finally {
       reader.mockRestore();
     }
+  });
+
+  it.each([
+    ['1-hundred lbs', 100, 'lb', 'weight'],
+    ['5-and-a-half feet', 5.5, 'ft', 'height'],
+  ] as const)(
+    'falls through from digit fast path for hyphenated phrase %s',
+    (raw, value, unit, type) => {
+      expect(parseMeasurement(raw)).toEqual({
+        value,
+        unit,
+        type,
+        raw,
+        matches: [{ value, unit }],
+      });
+    }
+  );
+
+  it('maps hyphenated failure boundaries back to token indices', () => {
+    expect(parseMeasurement('ft twenty-one five')).toEqual({
+      value: 257,
+      unit: 'in',
+      type: 'height',
+      raw: 'ft twenty-one five',
+      matches: [
+        { value: 21, unit: 'ft' },
+        { value: 5, unit: 'in' },
+      ],
+    });
+    expect(parseMeasurement('ft twenty-one point')).toBeNull();
+    expect(parseMeasurement('ft a hundred and and five')).toBeNull();
+    expect(parseMeasurement('one hundred and twenty and and five lbs')).toBeNull();
+    expect(parseMeasurement('ft a hundred and weight 70 kg', { type: 'height' })).toEqual({
+      value: 100,
+      unit: 'ft',
+      type: 'height',
+      raw: 'ft a hundred and weight 70 kg',
+      matches: [{ value: 100, unit: 'ft' }],
+    });
+    expect(parseMeasurement('ft a hundred and a half and 70 kg', { type: 'height' })).toEqual({
+      value: 100.5,
+      unit: 'ft',
+      type: 'height',
+      raw: 'ft a hundred and a half and 70 kg',
+      matches: [{ value: 100.5, unit: 'ft' }],
+    });
   });
 });
 

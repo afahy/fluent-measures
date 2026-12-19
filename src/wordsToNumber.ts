@@ -14,69 +14,110 @@ export interface NumberReading {
   invalidAt: number;
 }
 
+function isDigits(word: string): boolean {
+  for (let i = 0; i < word.length; i++) {
+    const code = word.charCodeAt(i);
+    if (!(code >= 48 && code <= 57)) return false;
+  }
+  return true;
+}
+
+export function parseDecimal(word: string): number | undefined {
+  let dots = 0;
+  for (let i = 0; i < word.length; i++) {
+    const code = word.charCodeAt(i);
+    if (code === 46) {
+      if (++dots > 1) return undefined;
+    } else if (!(code >= 48 && code <= 57)) {
+      return undefined;
+    }
+  }
+  return word.length > dots ? +word : undefined;
+}
+
 export function readNumberTokens(tokens: readonly string[]): NumberReading {
   let end = tokens.length;
   while (tokens[end - 1] === 'and') end--;
-  const point = tokens.indexOf('point');
-  const words = tokens
-    .slice(0, point < 0 ? end : point)
-    .map((word, index) => ({ word, index }))
-    .filter(part => part.word !== 'and');
 
+  let point = -1;
+  let wordCount = 0;
+  let previousWordNumber = 0;
+  let previousMultiplier = 0;
   let hasHundred = false;
   let hasThousand = false;
   let total = 0;
   let current = 0;
-  for (let index = 0; index < words.length; index++) {
-    const word = words[index].word;
-    const number =
-      NUMBER_WORDS.get(word) ?? (/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(word) ? +word : undefined);
-    const multiplier = MULTIPLIERS.get(word);
+  for (let index = 0; index < end; index++) {
+    const word = tokens[index];
+    if (word === 'and') continue;
+    if (word === 'point') {
+      point = index;
+      break;
+    }
+
+    let number = parseDecimal(word);
+    let wordNumber: number | undefined;
+    if (number === undefined) number = wordNumber = NUMBER_WORDS.get(word);
 
     if (number !== undefined) {
-      if (index > 0) {
-        const previous = words[index - 1].word;
-        const previousMultiplier = MULTIPLIERS.get(previous);
-        const previousNumber = NUMBER_WORDS.get(previous) ?? 0;
-        const followsTens =
-          previousNumber >= 10 && previousNumber % 10 === 0 && number > 0 && number < 10;
-        if (index === 1 && previousNumber && previousNumber < 10 && NUMBER_WORDS.get(word)! >= 20) {
+      if (wordCount > 0) {
+        if (
+          wordCount === 1 &&
+          previousWordNumber > 0 &&
+          previousWordNumber < 10 &&
+          wordNumber! >= 20
+        ) {
           current *= 100;
           hasHundred = true;
-        } else if (previousMultiplier !== undefined ? number >= previousMultiplier : !followsTens) {
-          return { value: null, invalidAt: words[index].index };
+        } else if (
+          previousMultiplier
+            ? number >= previousMultiplier
+            : !(
+                previousWordNumber >= 10 &&
+                previousWordNumber % 10 === 0 &&
+                number > 0 &&
+                number < 10
+              )
+        ) {
+          return { value: null, invalidAt: index };
         }
       }
       current += number;
-    } else if (multiplier !== undefined) {
-      if (word === 'hundred') {
-        if (hasHundred) return { value: null, invalidAt: words[index].index };
-        hasHundred = true;
-      } else {
-        if (hasThousand) return { value: null, invalidAt: words[index].index };
-        hasThousand = true;
-        hasHundred = false;
-      }
-      current = current === 0 ? multiplier : current * multiplier;
-
-      if (word === 'thousand') {
-        total += current;
-        current = 0;
-      }
+      previousWordNumber = wordNumber ?? 0;
+      previousMultiplier = 0;
+      wordCount++;
+    } else if (word === 'hundred') {
+      if (hasHundred) return { value: null, invalidAt: index };
+      hasHundred = true;
+      current = current === 0 ? 100 : current * 100;
+      previousMultiplier = 100;
+      wordCount++;
+    } else if (word === 'thousand') {
+      if (hasThousand) return { value: null, invalidAt: index };
+      hasThousand = true;
+      hasHundred = false;
+      total += current === 0 ? 1000 : current * 1000;
+      current = 0;
+      previousMultiplier = 1000;
+      wordCount++;
     } else {
-      return { value: null, invalidAt: words[index].index };
+      return { value: null, invalidAt: index };
     }
   }
-  const whole = words.length ? total + current : point === 0 ? 0 : null;
+
+  const whole = wordCount ? total + current : point === 0 ? 0 : null;
   if (point < 0) return { value: whole, invalidAt: tokens.length };
   if (!Number.isInteger(whole)) return { value: null, invalidAt: point };
   let digits = '';
   for (let index = point + 1; index < end; index++) {
     const word = tokens[index];
-    const number = NUMBER_WORDS.get(word) ?? 10;
-    const digit = number < 10 ? String(number) : word;
-    if (!/^\d*$/.test(digit)) return { value: null, invalidAt: index };
-    digits += digit;
+    if (isDigits(word)) {
+      digits += word;
+    } else {
+      const number = NUMBER_WORDS.get(word);
+      if (number === undefined || number >= 10) return { value: null, invalidAt: index };
+      digits += number;
+    }
   }
   return digits
     ? { value: whole! + Number(`0.${digits}`), invalidAt: tokens.length }
