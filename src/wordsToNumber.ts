@@ -47,7 +47,7 @@ export function readNumberTokens(tokens: readonly string[]): NumberReading {
   let hasThousand = false;
   let total = 0;
   let current = 0;
-  for (let index = 0; index < end; index++) {
+  for (let index = 0; index !== end; index++) {
     const word = tokens[index];
     if (word === undefined || word === 'and') continue;
     if (word === 'point') {

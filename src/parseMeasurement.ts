@@ -306,7 +306,7 @@ export function parseMeasurement(input: string, options: ParseOptions = {}): Par
         return { value, unit: prefix.unit, end };
       }
       const left = leftPart(numberInvalidAt);
-      if (!left) numberInvalidAt = limit;
+      numberInvalidAt = limit;
       return left;
     }
     const value = readNumber(start, limit);
