@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
+  FUZZY_TYPOS,
+  UNIT_ALIASES,
+  UNIT_TYPES,
   ftToIn,
   inToFt,
   mToCm,
@@ -11,6 +14,7 @@ import {
   lbToKg,
   kgToLb,
 } from '../src/units';
+import type { Unit } from '../src/types';
 
 describe('unit conversions', () => {
   describe('height conversions', () => {
@@ -65,5 +69,32 @@ describe('unit conversions', () => {
       expect(kgToLb(0.45359237)).toBe(1);
       expect(kgToLb(45.359237)).toBe(100);
     });
+  });
+});
+
+describe('unit table invariants', () => {
+  it('never starts a unit alias or unit-typo key with a digit or period', () => {
+    const aliases = Object.values(UNIT_ALIASES).flatMap(groups => groups.flat());
+    const unitTypos = [...FUZZY_TYPOS.entries()]
+      .filter(([, target]) => Boolean(UNIT_TYPES[target as Unit]))
+      .map(([typo]) => typo);
+    const bad = [...aliases, ...unitTypos].filter(word => /^[0-9.]/.test(word));
+    expect(bad).toEqual([]);
+  });
+
+  it('keeps aliases unique across units and fuzzy-eligible first letters disjoint across types', () => {
+    const allAliases = [...Object.values(UNIT_ALIASES).flatMap(groups => groups.flat()), '′', '″'];
+    expect(new Set(allAliases).size).toBe(allAliases.length);
+
+    const heightStarts = new Set(
+      UNIT_ALIASES.height
+        .flat()
+        .filter(alias => alias.length > 3)
+        .map(alias => alias[0])
+    );
+    const sharedStarts = UNIT_ALIASES.weight
+      .flat()
+      .filter(alias => alias.length > 3 && heightStarts.has(alias[0]));
+    expect(sharedStarts).toEqual([]);
   });
 });

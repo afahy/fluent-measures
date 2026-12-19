@@ -428,6 +428,27 @@ describe('fast-path boundary and non-numeric reader work', () => {
       reader.mockRestore();
     }
   });
+
+  it('does not probe compound continuation after non-compound first unit', () => {
+    const raw = '70 kg, 5\'11"';
+    const reader = vi.spyOn(numbers, 'readNumberTokens');
+    const decimal = vi.spyOn(numbers, 'parseDecimal');
+    try {
+      expect(parseMeasurement(raw, { type: 'weight' })).toEqual({
+        value: 70,
+        unit: 'kg',
+        type: 'weight',
+        raw,
+        matches: [{ value: 70, unit: 'kg' }],
+      });
+      expect(reader).not.toHaveBeenCalled();
+      expect(decimal).toHaveBeenCalledTimes(3);
+      expect(decimal.mock.calls.reduce((sum, [token]) => sum + token.length, 0)).toBe(5);
+    } finally {
+      reader.mockRestore();
+      decimal.mockRestore();
+    }
+  });
 });
 
 describe('wrapped entry reader work', () => {
@@ -458,4 +479,109 @@ describe('wrapped entry reader work', () => {
       reader.mockRestore();
     }
   });
+});
+
+describe('end-of-input scalar compound guard', () => {
+  it.each([
+    ['ft five', 5, 'ft', 'height'],
+    ['m: one point eight', 1.8, 'm', 'height'],
+    ['six ft', 6, 'ft', 'height'],
+    ['six ft.', 6, 'ft', 'height'],
+    ['one hundred eighty cm tall', 180, 'cm', 'height'],
+  ] as const)(
+    'calls readNumberTokens once with no empty compound retries for word scalar %s',
+    (raw, value, unit, type) => {
+      const reader = vi.spyOn(numbers, 'readNumberTokens');
+      try {
+        expect(parseMeasurement(raw)).toEqual({
+          value,
+          unit,
+          type,
+          raw,
+          matches: [{ value, unit }],
+        });
+        expect(reader).toHaveBeenCalledTimes(1);
+        expect(reader.mock.calls.every(([words]) => words.length > 0)).toBe(true);
+      } finally {
+        reader.mockRestore();
+      }
+    }
+  );
+
+  it.each([
+    ['6 ft', 6, 'ft', 'height', ['6']],
+    ["5'", 5, 'ft', 'height', ['5']],
+    ['1.80 m', 1.8, 'm', 'height', ['1.80']],
+    ['6 ft.', 6, 'ft', 'height', ['6']],
+    ['180 cm tall', 180, 'cm', 'height', ['180']],
+  ] as const)(
+    'reads standalone digit scalar %s without readNumberTokens or empty retries',
+    (raw, value, unit, type, tokens) => {
+      const reader = vi.spyOn(numbers, 'readNumberTokens');
+      const decimal = vi.spyOn(numbers, 'parseDecimal');
+      try {
+        expect(parseMeasurement(raw)).toEqual({
+          value,
+          unit,
+          type,
+          raw,
+          matches: [{ value, unit }],
+        });
+        expect(reader).not.toHaveBeenCalled();
+        expect(decimal.mock.calls.map(([token]) => token)).toEqual(tokens);
+      } finally {
+        reader.mockRestore();
+        decimal.mockRestore();
+      }
+    }
+  );
+
+  it.each([
+    ['180 lbs (5 ft)', { type: 'height' }, 5, 'ft', 'height', ['180', '5']],
+    ['70 kg [1.80 m]', { type: 'height' }, 1.8, 'm', 'height', ['70', '1.80']],
+    ['70 kg, 6 ft', { type: 'height' }, 6, 'ft', 'height', ['70', '6']],
+  ] as const)(
+    'avoids empty compound retries at inner and pair limits for digits in %s',
+    (raw, options, value, unit, type, tokens) => {
+      const reader = vi.spyOn(numbers, 'readNumberTokens');
+      const decimal = vi.spyOn(numbers, 'parseDecimal');
+      try {
+        expect(parseMeasurement(raw, options)).toEqual({
+          value,
+          unit,
+          type,
+          raw,
+          matches: [{ value, unit }],
+        });
+        expect(reader).not.toHaveBeenCalled();
+        expect(decimal.mock.calls.map(([token]) => token)).toEqual(tokens);
+      } finally {
+        reader.mockRestore();
+        decimal.mockRestore();
+      }
+    }
+  );
+
+  it.each([
+    ['eighty kg (five ft)', { type: 'height' }, 5, 'ft', 'height'],
+    ['seventy kg, six ft', { type: 'height' }, 6, 'ft', 'height'],
+  ] as const)(
+    'avoids empty compound retries at inner and pair limits for words in %s',
+    (raw, options, value, unit, type) => {
+      const reader = vi.spyOn(numbers, 'readNumberTokens');
+      try {
+        expect(parseMeasurement(raw, options)).toEqual({
+          value,
+          unit,
+          type,
+          raw,
+          matches: [{ value, unit }],
+        });
+        expect(reader).toHaveBeenCalledTimes(2);
+        expect(reader.mock.calls.every(([words]) => words.length > 0)).toBe(true);
+      } finally {
+        reader.mockRestore();
+      }
+    }
+  );
 });
