@@ -99,26 +99,29 @@ describe('complete prefix scalar reader work', () => {
 });
 
 describe('marked compound reader work', () => {
-  it.each(['5′11″', 'about 5′11″', '5’11”'])('reads each complete numeric part once in %s', raw => {
-    const reader = vi.spyOn(numbers, 'readNumberTokens');
-    try {
-      expect(parseMeasurement(raw)).toEqual({
-        value: 71,
-        unit: 'in',
-        type: 'height',
-        raw,
-        matches: [
-          { value: 5, unit: 'ft' },
-          { value: 11, unit: 'in' },
-        ],
-      });
-      const calls = reader.mock.calls.filter(([tokens]) => tokens.length > 0);
-      expect(calls).toHaveLength(2);
-      expect(calls.reduce((sum, [tokens]) => sum + tokens.join(' ').length, 0)).toBe(3);
-    } finally {
-      reader.mockRestore();
+  it.each(['5′11″', 'about 5′11″', '5’11”', 'about 5\'11"', "about 5'11''"])(
+    'reads each complete numeric part once in %s',
+    raw => {
+      const reader = vi.spyOn(numbers, 'readNumberTokens');
+      try {
+        expect(parseMeasurement(raw)).toEqual({
+          value: 71,
+          unit: 'in',
+          type: 'height',
+          raw,
+          matches: [
+            { value: 5, unit: 'ft' },
+            { value: 11, unit: 'in' },
+          ],
+        });
+        const calls = reader.mock.calls.filter(([tokens]) => tokens.length > 0);
+        expect(calls).toHaveLength(2);
+        expect(calls.reduce((sum, [tokens]) => sum + tokens.join(' ').length, 0)).toBe(3);
+      } finally {
+        reader.mockRestore();
+      }
     }
-  });
+  );
 
   it.each(['5\'11"', "5'11''"])('reads plain ASCII marked compound %s on the fast path', raw => {
     const reader = vi.spyOn(numbers, 'readNumberTokens');

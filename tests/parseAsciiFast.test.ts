@@ -1,8 +1,27 @@
+import fc from 'fast-check';
+import { env } from 'node:process';
 import { describe, expect, it, vi } from 'vitest';
-import { parseMeasurement, type MeasurementType, type ParseOptions, type Unit } from '../src';
+import {
+  parseMeasurement,
+  type MeasurementType,
+  type ParsedValue,
+  type ParseOptions,
+  type Unit,
+} from '../src';
 import { parseAsciiFast } from '../src/parseMeasurement';
 import * as tokenizer from '../src/tokenize';
 import * as numbers from '../src/wordsToNumber';
+
+const PARITY_RUNS = {
+  numRuns: env.STRYKER_MUTATOR_WORKER === undefined ? 500 : 40,
+  seed: 20261219,
+};
+
+function stripRaw(result: ParsedValue | null): Omit<ParsedValue, 'raw'> | null {
+  if (!result) return null;
+  const { raw: _raw, ...rest } = result;
+  return rest;
+}
 
 describe('parseAsciiFast direct behavior', () => {
   it.each(['', ' ', '   ', '\t\n\v\f\r '])('returns null for empty or ASCII whitespace %j', raw => {
@@ -63,7 +82,9 @@ describe('parseAsciiFast direct behavior', () => {
     ['72 inches', 72, 'in', 'height'],
     ['\t\n\v\f\r 90\t\n\v\f\r kg\t\n\v\f\r ', 90, 'kg', 'weight'],
     ['999999999999999 kg', 999999999999999, 'kg', 'weight'],
+    ['000000000000001 kg', 1, 'kg', 'weight'],
     ['.123456789012345 kg', 0.123456789012345, 'kg', 'weight'],
+    ['5.00000000000001 m', 5.00000000000001, 'm', 'height'],
   ] as const)('parses scalar %j on the fast path', (raw, value, unit, type) => {
     expect(parseAsciiFast(raw, undefined, undefined, undefined)).toEqual({
       value,
@@ -77,6 +98,8 @@ describe('parseAsciiFast direct behavior', () => {
   it.each([
     ['5\'11"', 5, 'ft', 11, 'in', 71],
     ['5\' 11"', 5, 'ft', 11, 'in', 71],
+    ["5' 11 in", 5, 'ft', 11, 'in', 71],
+    ['5 ft 11"', 5, 'ft', 11, 'in', 71],
     ["5'11''", 5, 'ft', 11, 'in', 71],
     ["5'11'' ", 5, 'ft', 11, 'in', 71],
     ['5\'0"', 5, 'ft', 0, 'in', 60],
@@ -88,6 +111,7 @@ describe('parseAsciiFast direct behavior', () => {
     ['5 ft 11 in ', 5, 'ft', 11, 'in', 71],
     ['5 ft 11', 5, 'ft', 11, 'in', 71],
     ['5ft11', 5, 'ft', 11, 'in', 71],
+    ['5foot11', 5, 'ft', 11, 'in', 71],
     ['5ft11in', 5, 'ft', 11, 'in', 71],
     ['5ft11in ', 5, 'ft', 11, 'in', 71],
     ['5ft0in', 5, 'ft', 0, 'in', 60],
@@ -95,9 +119,12 @@ describe('parseAsciiFast direct behavior', () => {
     ['5.0ft11', 5, 'ft', 11, 'in', 71],
     ['5 feet 11 inches', 5, 'ft', 11, 'in', 71],
     ['5 ft 11.5 in', 5, 'ft', 11.5, 'in', 71.5],
+    ['5 ft 11.0000000000001 in', 5, 'ft', 11.0000000000001, 'in', 71.0000000000001],
     ['1 m 80 cm', 1, 'm', 80, 'cm', 180],
     ['1 m 80', 1, 'm', 80, 'cm', 180],
     ['1m80', 1, 'm', 80, 'cm', 180],
+    ['1meter80', 1, 'm', 80, 'cm', 180],
+    ['1metre80', 1, 'm', 80, 'cm', 180],
     ['1m80cm', 1, 'm', 80, 'cm', 180],
     ['1 m 0 cm', 1, 'm', 0, 'cm', 100],
     ['1 m .80', 1, 'm', 0.8, 'cm', 100.8],
@@ -119,17 +146,50 @@ describe('parseAsciiFast direct behavior', () => {
   });
 
   it.each([
-    ['72', undefined, 'in', undefined, 72, 'in', 'height'],
-    ['72', 'height', 'in', 'cm', 182.88, 'cm', 'height'],
-    [' 80 ', 'weight', 'kg', 'kg', 80, 'kg', 'weight'],
-    ['180 lbs', 'weight', undefined, 'kg', 81.6466266, 'kg', 'weight'],
-    ['5\'11"', 'height', undefined, 'cm', 180.34, 'cm', 'height'],
-    ['5 ft 11', 'height', 'kg', undefined, 71, 'in', 'height'],
+    ['72', undefined, 'in', undefined, 72, 'in', 'height', [{ value: 72, unit: 'in' }]],
+    ['72', 'height', 'in', 'cm', 182.88, 'cm', 'height', [{ value: 72, unit: 'in' }]],
+    [' 80 ', 'weight', 'kg', 'kg', 80, 'kg', 'weight', [{ value: 80, unit: 'kg' }]],
+    [
+      '180 lbs',
+      'weight',
+      undefined,
+      'kg',
+      81.6466266,
+      'kg',
+      'weight',
+      [{ value: 180, unit: 'lb' }],
+    ],
+    [
+      '5\'11"',
+      'height',
+      undefined,
+      'cm',
+      180.34,
+      'cm',
+      'height',
+      [
+        { value: 5, unit: 'ft' },
+        { value: 11, unit: 'in' },
+      ],
+    ],
+    [
+      '5 ft 11',
+      'height',
+      'in',
+      undefined,
+      71,
+      'in',
+      'height',
+      [
+        { value: 5, unit: 'ft' },
+        { value: 11, unit: 'in' },
+      ],
+    ],
   ] as const)(
     'handles options for %j',
-    (raw, onlyType, defaultUnit, normalizedUnit, value, unit, type) => {
+    (raw, onlyType, defaultUnit, normalizedUnit, value, unit, type, matches) => {
       const actual = parseAsciiFast(raw, onlyType, defaultUnit, normalizedUnit);
-      expect(actual).toMatchObject({ unit, type, raw });
+      expect(actual).toMatchObject({ unit, type, raw, matches });
       expect(actual?.value).toBeCloseTo(value, 10);
     }
   );
@@ -185,7 +245,9 @@ describe('parseAsciiFast direct behavior', () => {
     '5..5 kg',
     '1.2.3 kg',
     '1000000000000000 kg',
+    '0000000000000001 kg',
     '0.000000000000001 kg',
+    '5 ft 11.00000000000001 in',
     '/5 lbs',
     ':5 lbs',
     '5/ lbs',
@@ -209,6 +271,19 @@ describe('parseAsciiFast direct behavior', () => {
     '180 lb`',
     '180 lb{',
     '180 lb_',
+    '60 k\u0167',
+    '5 f\u6674',
+    '180 d\u6862',
+    '180 l\u6c42',
+    '5 ft 11 a\u696e',
+    '5 l\u0442',
+    '180,\u6c42',
+    '1m80!\u426d',
+    '5$\u6674',
+    '5 ft 11 $\u696e',
+    '175 centimeters' + 'x',
+    '180 ' + 'x'.repeat(20),
+    '180 ' + 'x'.repeat(990),
     '5 @ft',
     '5 [ft',
     '5 `ft',
@@ -234,7 +309,9 @@ describe('parseAsciiFast direct behavior', () => {
     '180 lbs 2',
     '180 lbs2',
     '1m.80',
+    '1 m.80',
     '5ft.5',
+    '5 ft.5',
     '5ft.11in.',
     '5ft11in2',
     '5ft11in\x08',
@@ -261,6 +338,26 @@ describe('parseAsciiFast direct behavior', () => {
 });
 
 describe('parseMeasurement ASCII fast path integration', () => {
+  it('preserves parseMeasurement function arity', () => {
+    expect(parseMeasurement.length).toBe(1);
+  });
+
+  it.each([
+    '60 k\u0167',
+    '5 f\u6674',
+    '180 d\u6862',
+    '180 l\u6c42',
+    '5 ft 11 a\u696e',
+    '5 l\u0442',
+    '180,\u6c42',
+    '1m80!\u426d',
+    '5$\u6674',
+    '5 ft 11 $\u696e',
+  ])('rejects non-ASCII code points whose lower bits collide with ASCII units: %j', raw => {
+    expect(parseAsciiFast(raw, undefined, undefined, undefined)).toBeUndefined();
+    expect(parseMeasurement(raw)).toBeNull();
+  });
+
   it.each([
     ['180 lbs', undefined, 180, 'lb', 'weight'],
     ['175 cm', undefined, 175, 'cm', 'height'],
@@ -292,13 +389,16 @@ describe('parseMeasurement ASCII fast path integration', () => {
 
   it.each([
     ['1m.80', undefined, 180, 'cm'],
+    ['1 m.80', undefined, 180, 'cm'],
     ['5ft.5', undefined, 65, 'in'],
+    ['5 ft.5', undefined, 65, 'in'],
     ['about 185#', undefined, 185, 'lb'],
     ['5 ft 11 inc', { fuzzy: true }, 71, 'in'],
     ['180 ponds', { fuzzy: true }, 180, 'lb'],
     ['72.5 kg.', undefined, 72.5, 'kg'],
     ['5\'11", 180 lbs', { type: 'weight' }, 180, 'lb'],
     ['1000000000000000 kg', undefined, 1e15, 'kg'],
+    ['0000000000000001 kg', undefined, 1, 'kg'],
   ] as readonly (readonly [string, ParseOptions | undefined, number, Unit])[])(
     'falls back to the general parser cleanly for %j',
     (raw, options, value, unit) => {
@@ -311,4 +411,93 @@ describe('parseMeasurement ASCII fast path integration', () => {
       }
     }
   );
+
+  it('matches the general parser across generated ASCII inputs and options', () => {
+    expect.hasAssertions();
+    const space = fc.constantFrom('', ' ', '  ', '\t', '\n', '\r\n');
+    const num = fc.oneof(
+      fc.integer({ min: 0, max: 300 }).map(String),
+      fc
+        .tuple(fc.integer({ min: 0, max: 99 }), fc.integer({ min: 0, max: 99 }))
+        .map(([whole, frac]) => `${whole}.${frac}`),
+      fc.integer({ min: 0, max: 99 }).map(frac => `.${frac}`),
+      fc.constantFrom('0', '0.0', '5.0', '1.0', '0000000000000001', '999999999999999')
+    );
+    const unit = fc.constantFrom(
+      'ft',
+      'FT',
+      'foot',
+      'feet',
+      "'",
+      'in',
+      'IN',
+      'inch',
+      'inches',
+      '"',
+      "''",
+      'cm',
+      'cms',
+      'centimeter',
+      'centimeters',
+      'centimetre',
+      'centimetres',
+      'm',
+      'M',
+      'meter',
+      'meters',
+      'metre',
+      'metres',
+      'lb',
+      'lbs',
+      'LBS',
+      'pound',
+      'pounds',
+      '#',
+      'kg',
+      'kgs',
+      'kilo',
+      'kilos',
+      'kilogram',
+      'kilograms',
+      'kilogramme',
+      'kilogrammes',
+      'oz',
+      'xyz',
+      'a'.repeat(12)
+    );
+    const tail = fc.constantFrom('', '.', ' extra', '!', '\u0167', '\u6674');
+    const candidate = fc.oneof(
+      fc.tuple(space, num, space).map(([s0, n1, s1]) => `${s0}${n1}${s1}`),
+      fc
+        .tuple(space, num, space, unit, tail, space)
+        .map(([s0, n1, s1, u1, t, s2]) => `${s0}${n1}${s1}${u1}${t}${s2}`),
+      fc
+        .tuple(space, num, space, unit, space, num, space, fc.option(unit, { nil: '' }), tail)
+        .map(
+          ([s0, n1, s1, u1, s2, n2, s3, u2, t]) => `${s0}${n1}${s1}${u1}${s2}${n2}${s3}${u2}${t}`
+        )
+    );
+    const options = fc.constantFrom<ParseOptions | undefined>(
+      undefined,
+      {},
+      { type: 'height' },
+      { type: 'weight' },
+      { defaultUnit: 'in' },
+      { defaultUnit: 'kg' },
+      { normalizedUnit: 'cm' },
+      { normalizedUnit: 'kg' },
+      { type: 'height', defaultUnit: 'in', normalizedUnit: 'cm' },
+      { type: 'weight', defaultUnit: 'lb', normalizedUnit: 'kg' },
+      { fuzzy: true }
+    );
+
+    fc.assert(
+      fc.property(candidate, options, (raw, opts) => {
+        expect(stripRaw(parseMeasurement(raw, opts))).toEqual(
+          stripRaw(parseMeasurement(`\u00a0${raw}`, opts))
+        );
+      }),
+      PARITY_RUNS
+    );
+  });
 });

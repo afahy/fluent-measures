@@ -2,4 +2,4 @@
 '@afahy/fluent-measures': patch
 ---
 
-Add a single-pass ASCII fast path in `parseMeasurement` for common plain-ASCII scalar, compound, and bare-number inputs without allocating intermediate tokens or invoking regular expressions.
+Speed up parsing of common plain-ASCII height and weight inputs (such as `180 lbs` and `5'11"`); no results change.
