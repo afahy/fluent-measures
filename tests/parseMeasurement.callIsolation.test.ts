@@ -54,8 +54,16 @@ describe('call isolation across hoisted parser state', () => {
   it('does not leak bareNumber from an unqualified input into a following defaultUnit call', () => {
     expect(parseMeasurement('80')).toBeNull();
     expect(parseMeasurement('hello', { defaultUnit: 'kg' })).toBeNull();
+    expect(parseMeasurement('72,5')).toBeNull();
+    expect(parseMeasurement('hello', { defaultUnit: 'kg' })).toBeNull();
     expect(parseMeasurement('80', { defaultUnit: 'kg' })).toMatchObject({
       value: 80,
+      unit: 'kg',
+      type: 'weight',
+    });
+    expect(parseMeasurement('hello', { defaultUnit: 'kg' })).toBeNull();
+    expect(parseMeasurement('72,5', { defaultUnit: 'kg' })).toMatchObject({
+      value: 72.5,
       unit: 'kg',
       type: 'weight',
     });
@@ -113,33 +121,39 @@ describe('call isolation across hoisted parser state', () => {
     expect(parseMeasurement('5 foots 10 inc')).toBeNull();
   });
 
-  it('restores outer parser state on re-entrant calls during token processing', () => {
-    const original = Number.isInteger;
-    const nestedResults: ReturnType<typeof parseMeasurement>[] = [];
-    const spy = vi.spyOn(Number, 'isInteger').mockImplementationOnce(value => {
-      nestedResults.push(parseMeasurement('180 lbs', { normalizedUnit: 'kg', fuzzy: true }));
-      return original(value);
-    });
-    try {
-      const outer = parseMeasurement('5 ft 11 in', { normalizedUnit: 'cm' });
-      expect(outer).toMatchObject({
-        unit: 'cm',
-        type: 'height',
-        raw: '5 ft 11 in',
-        matches: [
-          { value: 5, unit: 'ft' },
-          { value: 11, unit: 'in' },
-        ],
+  it.each([
+    ['5 ft 11 in', '180 lbs'],
+    ['about 5 ft 11 in', 'about 180 lbs'],
+  ] as const)(
+    'restores outer parser state on re-entrant calls during token processing (%s)',
+    (outerRaw, innerRaw) => {
+      const original = Number.isInteger;
+      const nestedResults: ReturnType<typeof parseMeasurement>[] = [];
+      const spy = vi.spyOn(Number, 'isInteger').mockImplementationOnce(value => {
+        nestedResults.push(parseMeasurement(innerRaw, { normalizedUnit: 'kg', fuzzy: true }));
+        return original(value);
       });
-      expect(outer?.value).toBeCloseTo(180.34, 10);
-      expect(nestedResults).toHaveLength(1);
-      expect(nestedResults[0]).toMatchObject({ unit: 'kg', type: 'weight', raw: '180 lbs' });
-      expect(nestedResults[0]?.value).toBeCloseTo(81.6466266, 6);
-      expect(parseMeasurement('5 foots 10 inc')).toBeNull();
-    } finally {
-      spy.mockRestore();
+      try {
+        const outer = parseMeasurement(outerRaw, { normalizedUnit: 'cm' });
+        expect(outer).toMatchObject({
+          unit: 'cm',
+          type: 'height',
+          raw: outerRaw,
+          matches: [
+            { value: 5, unit: 'ft' },
+            { value: 11, unit: 'in' },
+          ],
+        });
+        expect(outer?.value).toBeCloseTo(180.34, 10);
+        expect(nestedResults).toHaveLength(1);
+        expect(nestedResults[0]).toMatchObject({ unit: 'kg', type: 'weight', raw: innerRaw });
+        expect(nestedResults[0]?.value).toBeCloseTo(81.6466266, 6);
+        expect(parseMeasurement('5 foots 10 inc')).toBeNull();
+      } finally {
+        spy.mockRestore();
+      }
     }
-  });
+  );
 
   it('restores number-reading state on re-entrant calls inside readNumber', () => {
     const original = Number.isInteger;
@@ -194,6 +208,14 @@ describe('call isolation across hoisted parser state', () => {
         raw: '180 lbs',
         matches: [{ value: 180, unit: 'lb' }],
       });
+      expect(parseMeasurement('about 180 lbs')).toEqual({
+        value: 180,
+        unit: 'lb',
+        type: 'weight',
+        raw: 'about 180 lbs',
+        matches: [{ value: 180, unit: 'lb' }],
+      });
+      expect(parseMeasurement('180 lbs 2')).toBeNull();
       expect(getterCalls).toBe(0);
     } finally {
       delete (Object.prototype as Record<string, unknown>).lb;

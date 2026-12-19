@@ -124,7 +124,7 @@ describe('complete prefix scalar reader work', () => {
 });
 
 describe('marked compound reader work', () => {
-  it.each(['5′11″', '5\'11"', 'about 5′11″', '5’11”', "5'11''"])(
+  it.each(['5′11″', 'about 5′11″', '5’11”', 'about 5\'11"', "about 5'11''"])(
     'reads each complete numeric part once in %s',
     raw => {
       const reader = vi.spyOn(numbers, 'readNumberTokens');
@@ -149,6 +149,28 @@ describe('marked compound reader work', () => {
       }
     }
   );
+
+  it.each(['5\'11"', "5'11''"])('reads plain ASCII marked compound %s on the fast path', raw => {
+    const reader = vi.spyOn(numbers, 'readNumberTokens');
+    const decimal = vi.spyOn(numbers, 'parseDecimal');
+    try {
+      expect(parseMeasurement(raw)).toEqual({
+        value: 71,
+        unit: 'in',
+        type: 'height',
+        raw,
+        matches: [
+          { value: 5, unit: 'ft' },
+          { value: 11, unit: 'in' },
+        ],
+      });
+      expect(reader).not.toHaveBeenCalled();
+      expect(decimal).not.toHaveBeenCalled();
+    } finally {
+      reader.mockRestore();
+      decimal.mockRestore();
+    }
+  });
 });
 
 describe('earlier prefix numeric failure reader work', () => {
@@ -509,9 +531,35 @@ describe('end-of-input scalar compound guard', () => {
   );
 
   it.each([
-    ['6 ft', 6, 'ft', 'height', ['6']],
-    ["5'", 5, 'ft', 'height', ['5']],
-    ['1.80 m', 1.8, 'm', 'height', ['1.80']],
+    ['6 ft', 6, 'ft', 'height'],
+    ["5'", 5, 'ft', 'height'],
+    ['1.80 m', 1.8, 'm', 'height'],
+  ] as const)(
+    'reads plain ASCII digit scalar %s on the fast path without readNumberTokens or parseDecimal',
+    (raw, value, unit, type) => {
+      const reader = vi.spyOn(numbers, 'readNumberTokens');
+      const decimal = vi.spyOn(numbers, 'parseDecimal');
+      try {
+        expect(parseMeasurement(raw)).toEqual({
+          value,
+          unit,
+          type,
+          raw,
+          matches: [{ value, unit }],
+        });
+        expect(reader).not.toHaveBeenCalled();
+        expect(decimal).not.toHaveBeenCalled();
+      } finally {
+        reader.mockRestore();
+        decimal.mockRestore();
+      }
+    }
+  );
+
+  it.each([
+    ['about 6 ft', 6, 'ft', 'height', ['6']],
+    ["about 5'", 5, 'ft', 'height', ['5']],
+    ['about 1.80 m', 1.8, 'm', 'height', ['1.80']],
     ['6 ft.', 6, 'ft', 'height', ['6']],
     ['180 cm tall', 180, 'cm', 'height', ['180']],
   ] as const)(
