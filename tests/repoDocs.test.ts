@@ -74,6 +74,7 @@ const agentDocFiles = markdownFiles.filter(
     file === 'AGENTS.md' ||
     file === 'CONTRIBUTING.md' ||
     file === 'RELEASING.md' ||
+    file === 'SECURITY.md' ||
     file.startsWith('.claude/skills/')
 );
 
@@ -270,6 +271,18 @@ describe('agent-facing and contributor doc references', () => {
       .map(match => match[1].replace(/\/$/, ''))
       .filter(ref => !existsSync(join(root, ref)));
     expect(missing).toEqual([]);
+  });
+
+  it('names only existing root and workflow files in SECURITY.md', () => {
+    const names = [
+      ...readText('SECURITY.md').matchAll(/`([\w.-]+\.(?:json|md|mjs|ts|ya?ml))`/g),
+    ].map(match => match[1]);
+    expect(names).toContain('package.json');
+    expect(
+      names.filter(
+        name => !['', '.github/workflows'].some(dir => existsSync(join(root, dir, name)))
+      )
+    ).toEqual([]);
   });
 
   it.each(agentDocFiles)('references only valid pnpm scripts in %s', file => {

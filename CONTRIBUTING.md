@@ -63,7 +63,7 @@ The second file is only for ESLint. If a rule is wrong for this code, turn it of
 
 ### Bundle size
 
-The budgets are 6.0 kB for `dist/index.js` and 6.0 kB for `dist/index.cjs`, minified and
+The budgets are 6.5 kB for `dist/index.js` and 6.5 kB for `dist/index.cjs`, minified and
 Brotli-compressed. `.size-limit.cjs` sets them; if this note disagrees, that file is right.
 
 ### Measurement corpus

@@ -1,17 +1,24 @@
 import { matchAnyUnit } from './matchUnit';
 import { digitOrPeriod, tokenize } from './tokenize';
-import { MULTIPLIERS, NUMBER_WORDS, readNumberTokens, type NumberReading } from './wordsToNumber';
+import { MULTIPLIERS, NUMBER_WORDS, parseDecimal, readNumberTokens } from './wordsToNumber';
 import { LABEL_ALIASES, NEXT_PART, UNIT_TYPES, unitConversions } from './units';
 import { ParseOptions, ParsedValue, Match, MeasurementType, Unit } from './types';
 
 type Tokens = ReturnType<typeof tokenize>;
 type QualifiedMatch = Match & { unit: NonNullable<Match['unit']> };
-type NumberRead = { value: number | null; end: number; invalidAt: number };
 type Part = QualifiedMatch & { end: number; suffix?: boolean };
 type Expression = { parsed: ParsedValue; end: number };
 const closeOf = (word: string | undefined): string | undefined =>
   word === '(' ? ')' : word === '[' ? ']' : undefined;
-const NUMBER_CONNECTORS = new Set(['and', 'a', 'an', 'half', 'point']);
+const NUMERIC_WORDS = new Set([
+  ...NUMBER_WORDS.keys(),
+  ...MULTIPLIERS.keys(),
+  'and',
+  'a',
+  'an',
+  'half',
+  'point',
+]);
 const QUALIFIERS = new Set(['about', 'around', 'roughly', 'approximately', 'approx.']);
 const PAIR_SEPARATORS = new Set([',', ';', '/', 'and', '(', '[']);
 const DASH = /[\p{Dash}−]/u;
@@ -28,42 +35,62 @@ let isFuzzy: boolean | undefined;
 let targetNormalizedUnit: Unit | undefined;
 let targetUnitType: MeasurementType | undefined;
 let bareNumber: number;
+let readingInvalidAt: number;
+let numberEnd: number;
+let numberInvalidAt: number;
 
-function failNumber(invalidAt: number, offset: number): NumberReading {
-  return { value: null, invalidAt: invalidAt + offset };
+function failReading(invalidAt: number): null {
+  readingInvalidAt = invalidAt;
+  return null;
 }
 
-function numberValue(words: string[]): NumberReading {
-  const length = words.length;
+function setNumber(value: number | null, end: number, invalidAt: number): number | null {
+  numberEnd = end;
+  numberInvalidAt = invalidAt;
+  return value;
+}
+
+function isDigitToken(word: string): boolean {
+  for (let i = 0; i < word.length; i++) {
+    if (!digitOrPeriod(word.charCodeAt(i))) return false;
+  }
+  return true;
+}
+
+function isNumericToken(word: string): boolean {
+  return isDigitToken(word) || NUMERIC_WORDS.has(word);
+}
+
+function numberValue(words: string[]): number | null {
   let offset = 0;
   if (words[0] === 'a' || words[0] === 'an') {
-    if (!NUMBER_WORDS.has(words[1]) && !MULTIPLIERS.has(words[1]))
-      // Stryker disable next-line ObjectLiteral: {} yields undefined, which cannot pass compound bounds or produce a positive total (329deb9 mutant 99).
-      return { value: null, invalidAt: 0 };
+    if (!NUMBER_WORDS.has(words[1]) && !MULTIPLIERS.has(words[1])) return failReading(0);
     words = words.slice(1);
     offset = 1;
   }
   const half = words.indexOf('half');
   const whole = readNumberTokens(half < 0 ? words : words.slice(0, Math.max(0, half - 2)));
-  if (words[0] === 'and') return failNumber(0, offset);
-  if (whole.value === null) return failNumber(whole.invalidAt, offset);
-  if (words[words.length - 1] === 'and') return failNumber(words.length - 1, offset);
-  for (let i = 1; i !== words.length; i++) {
-    // Stryker disable next-line ArithmeticOperator: either adjacent-and member maps back to the same conjunction-run boundary in readNumber (329deb9 mutant 134).
-    if (words[i] === 'and' && words[i - 1] === 'and') return failNumber(i, offset);
+  if (words[0] === 'and') return failReading(offset);
+  if (whole.value === null) return failReading(whole.invalidAt + offset);
+  if (words[words.length - 1] === 'and') return failReading(words.length - 1 + offset);
+  for (let i = words.indexOf('and'); i !== -1; i = words.indexOf('and', i + 1)) {
+    // Stryker disable next-line ArithmeticOperator: either adjacent-and member maps back to the same conjunction-run boundary in readNumber.
+    if (words[i + 1] === 'and') {
+      return failReading(i + offset);
+    }
   }
-  if (half < 0) return { value: whole.value, invalidAt: length };
+  if (half === -1) return whole.value;
   if (words[half - 1] !== 'a' || words[half - 2] !== 'and' || !Number.isInteger(whole.value))
-    return failNumber(0, offset);
+    return failReading(offset);
   let value = whole.value + 0.5;
   let previous = whole.value;
   for (let at = half + 1; at < words.length; at++) {
     const multiplier = MULTIPLIERS.get(words[at]);
-    if (!multiplier || multiplier <= previous) return failNumber(at, offset);
+    if (!multiplier || multiplier <= previous) return failReading(at + offset);
     value *= multiplier;
     previous = multiplier;
   }
-  return { value, invalidAt: length };
+  return value;
 }
 
 function total(parts: QualifiedMatch[], targetUnit: Unit): number {
@@ -122,19 +149,6 @@ function text(at: number): string {
 
 function adjacent(left: number, right: number): boolean {
   return tokens[left]?.end === tokens[right]?.start;
-}
-
-function digitToken(word: string): boolean {
-  return /^[\d.]+$/.test(word);
-}
-
-function numeric(word: string): boolean {
-  return (
-    NUMBER_WORDS.has(word) ||
-    MULTIPLIERS.has(word) ||
-    NUMBER_CONNECTORS.has(word) ||
-    digitToken(word)
-  );
 }
 
 function unitAt(at: number): Unit | null {
@@ -233,6 +247,9 @@ export function parseMeasurement(
   const prevNormalizedUnit = targetNormalizedUnit;
   const prevUnitType = targetUnitType;
   const prevBareNumber = bareNumber;
+  const prevReadingInvalidAt = readingInvalidAt;
+  const prevNumberEnd = numberEnd;
+  const prevNumberInvalidAt = numberInvalidAt;
   tokens = parsedTokens;
   rawInput = input;
   isFuzzy = fuzzy;
@@ -248,6 +265,9 @@ export function parseMeasurement(
     targetNormalizedUnit = prevNormalizedUnit;
     targetUnitType = prevUnitType;
     bareNumber = prevBareNumber;
+    readingInvalidAt = prevReadingInvalidAt;
+    numberEnd = prevNumberEnd;
+    numberInvalidAt = prevNumberInvalidAt;
   }
 }
 
@@ -278,32 +298,61 @@ function parseTokens(
   return null;
 }
 
-function readNumber(start: number, limit: number): NumberRead {
-  const words: string[] = [];
-  const positions: number[] = [];
-  let end = start;
+function readNumber(start: number, limit: number): number | null {
+  if (start >= limit) return setNumber(null, start, start);
+  const first = tokens[start].text;
+  const firstDecimal = parseDecimal(first);
+  if (firstDecimal !== undefined) {
+    const nextIndex = start + 1;
+    if (nextIndex >= limit) return setNumber(firstDecimal, nextIndex, nextIndex);
+    const next = tokens[nextIndex].text;
+    if (
+      next === '.' ||
+      (!isNumericToken(next) &&
+        !(
+          next === '-' &&
+          adjacent(start, nextIndex) &&
+          adjacent(nextIndex, nextIndex + 1) &&
+          NUMERIC_WORDS.has(tokens[nextIndex + 1].text)
+        ))
+    ) {
+      return setNumber(firstDecimal, nextIndex, nextIndex);
+    }
+  } else if (first === '.' || !isNumericToken(first)) {
+    return setNumber(null, start, start);
+  }
+
+  const words: string[] = [first];
+  let end = start + 1;
   while (end < limit) {
-    const word = text(end);
+    const word = tokens[end].text;
     if (word === '.') break;
-    if (numeric(word)) {
-      positions.push(end);
+    if (isNumericToken(word)) {
       words.push(word);
       end++;
     } else if (
       word === '-' &&
       adjacent(end - 1, end) &&
       adjacent(end, end + 1) &&
-      numeric(text(end + 1)) &&
-      words.length &&
-      (!digitToken(words[words.length - 1]) || !digitToken(text(end + 1)))
+      isNumericToken(tokens[end + 1].text) &&
+      (!isDigitToken(words[words.length - 1]) || !isDigitToken(tokens[end + 1].text))
     ) {
       end++;
     } else break;
   }
-  const reading = numberValue(words);
-  let boundary = reading.invalidAt;
+  const value = numberValue(words);
+  if (value !== null) return setNumber(value, end, end);
+  let boundary = readingInvalidAt;
   while (boundary > 0 && words[boundary - 1] === 'and') boundary--;
-  return { value: reading.value, end, invalidAt: positions[boundary] ?? end };
+  let invalidAt = end;
+  if (boundary < words.length) {
+    invalidAt = start;
+    for (let seen = 0; seen <= boundary; invalidAt++) {
+      if (tokens[invalidAt].text !== '-') seen++;
+    }
+    invalidAt--;
+  }
+  return setNumber(null, end, invalidAt);
 }
 
 function readUnit(start: number, prefix: boolean): { unit: Unit; end: number } | null {
@@ -332,7 +381,7 @@ function readUnit(start: number, prefix: boolean): { unit: Unit; end: number } |
 
 function prefixPart(start: number, split: number, unit: Unit): Part | null {
   const left = readNumber(start, split);
-  return left.value === null ? null : { value: left.value, unit, end: left.end };
+  return left === null ? null : { value: left, unit, end: numberEnd };
 }
 
 function readPart(start: number, limit: number, bareUnit?: Unit): Part | null {
@@ -340,28 +389,32 @@ function readPart(start: number, limit: number, bareUnit?: Unit): Part | null {
   // Stryker disable next-line ConditionalExpression: the true branch is an equivalent shortcut (no unit or bracket starts with '.' or a digit); Stryker disables ConditionalExpression per line.
   const prefix = first && !digitOrPeriod(first.charCodeAt(0)) ? readUnit(start, true) : null;
   if (prefix) {
-    const number = readNumber(prefix.end, limit);
-    if (number.value !== null) {
-      const following = readUnit(number.end, false);
+    const value = readNumber(prefix.end, limit);
+    if (value !== null) {
+      const end = numberEnd;
+      const following = readUnit(end, false);
       if (
         following &&
-        // Stryker disable next-line ConditionalExpression: limit is tokens.length, a matched closing bracket, or readNumber's invalidAt (where any prefix unit yields split === start and number.value === null), so any matched following unit ends at or before limit.
+        // Stryker disable next-line ConditionalExpression: limit is tokens.length, a matched closing bracket, or readNumber's invalidAt (where any prefix unit yields split === start and value === null), so any matched following unit ends at or before limit.
         following.end <= limit
       ) {
-        for (let split = prefix.end; split !== number.end; split++) {
+        for (let split = prefix.end; split !== end; split++) {
           if (text(split) === 'and') return prefixPart(prefix.end, split, prefix.unit);
         }
       }
-      return { value: number.value, unit: prefix.unit, end: number.end };
+      return { value, unit: prefix.unit, end };
     }
-    return prefixPart(prefix.end, number.invalidAt, prefix.unit);
+    const left = prefixPart(prefix.end, numberInvalidAt, prefix.unit);
+    numberInvalidAt = limit;
+    return left;
   }
-  const number = readNumber(start, limit);
-  if (number.value === null) return null;
-  if (start === 0 && number.end === tokens.length) {
-    bareNumber = number.value;
+  const value = readNumber(start, limit);
+  if (value === null) return null;
+  const end = numberEnd;
+  if (start === 0 && end === tokens.length) {
+    bareNumber = value;
   }
-  let at = number.end;
+  let at = end;
   if (
     text(at) === '-' &&
     adjacent(at - 1, at) &&
@@ -372,10 +425,8 @@ function readPart(start: number, limit: number, bareUnit?: Unit): Part | null {
     at++;
   // Stryker disable next-line ConditionalExpression,EqualityOperator: at >= limit only lands on tokens.length, a closing bracket, or a numeric split token, where readUnit returns null.
   const suffix = at < limit ? readUnit(at, false) : null;
-  if (suffix) return { value: number.value, unit: suffix.unit, end: suffix.end, suffix: true };
-  return bareUnit && number.value > 0
-    ? { value: number.value, unit: bareUnit, end: number.end }
-    : null;
+  if (suffix) return { value, unit: suffix.unit, end: suffix.end, suffix: true };
+  return bareUnit && value > 0 ? { value, unit: bareUnit, end } : null;
 }
 
 function joinAfter(part: Part): { start: number; close?: string; bare: boolean } | null {
@@ -467,9 +518,8 @@ function expression(start: number, limit: number, close?: string): Expression | 
         next = readPart(first.end, limit);
         join.close = undefined;
       }
-      if (!next) {
-        const split = readNumber(join.start, limit).invalidAt;
-        next = readPart(join.start, split, bare);
+      if (!next && bare && numberInvalidAt < limit) {
+        next = readPart(join.start, numberInvalidAt, bare);
       }
       if (
         next &&
