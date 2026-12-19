@@ -298,3 +298,57 @@ describe('wrapped entry reader work', () => {
     }
   });
 });
+
+describe('end-of-input scalar compound guard', () => {
+  it.each([
+    ['6 ft', 6, 'ft', 'height'],
+    ["5'", 5, 'ft', 'height'],
+    ['1.80 m', 1.8, 'm', 'height'],
+    ['6 ft.', 6, 'ft', 'height'],
+    ['ft five', 5, 'ft', 'height'],
+    ['m: one point eight', 1.8, 'm', 'height'],
+    ['180 cm tall', 180, 'cm', 'height'],
+  ] as const)(
+    'calls readNumberTokens once with no empty compound retries for %s',
+    (raw, value, unit, type) => {
+      const reader = vi.spyOn(numbers, 'readNumberTokens');
+      try {
+        expect(parseMeasurement(raw)).toEqual({
+          value,
+          unit,
+          type,
+          raw,
+          matches: [{ value, unit }],
+        });
+        expect(reader).toHaveBeenCalledTimes(1);
+        expect(reader.mock.calls.every(([words]) => words.length > 0)).toBe(true);
+      } finally {
+        reader.mockRestore();
+      }
+    }
+  );
+
+  it.each([
+    ['180 lbs (5 ft)', { type: 'height' }, 5, 'ft', 'height'],
+    ['70 kg [1.80 m]', { type: 'height' }, 1.8, 'm', 'height'],
+    ['70 kg, 6 ft', { type: 'height' }, 6, 'ft', 'height'],
+  ] as const)(
+    'avoids empty compound retries at inner and pair limits in %s',
+    (raw, options, value, unit, type) => {
+      const reader = vi.spyOn(numbers, 'readNumberTokens');
+      try {
+        expect(parseMeasurement(raw, options)).toEqual({
+          value,
+          unit,
+          type,
+          raw,
+          matches: [{ value, unit }],
+        });
+        expect(reader).toHaveBeenCalledTimes(2);
+        expect(reader.mock.calls.every(([words]) => words.length > 0)).toBe(true);
+      } finally {
+        reader.mockRestore();
+      }
+    }
+  );
+});
