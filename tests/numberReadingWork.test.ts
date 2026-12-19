@@ -291,6 +291,45 @@ describe('fast-path boundary and non-numeric reader work', () => {
   });
 
   it.each([
+    ['5-lb', 5, 'lb', 'weight', '5'],
+    ['180-lbs', 180, 'lb', 'weight', '180'],
+  ] as const)(
+    'keeps hyphenated digit-unit %s on the digit fast path',
+    (raw, value, unit, type, token) => {
+      const reader = vi.spyOn(numbers, 'readNumberTokens');
+      const decimal = vi.spyOn(numbers, 'parseDecimal');
+      try {
+        expect(parseMeasurement(raw)).toEqual({
+          value,
+          unit,
+          type,
+          raw,
+          matches: [{ value, unit }],
+        });
+        expect(reader).not.toHaveBeenCalled();
+        expect(decimal).toHaveBeenCalledTimes(1);
+        expect(decimal).toHaveBeenCalledWith(token);
+      } finally {
+        reader.mockRestore();
+        decimal.mockRestore();
+      }
+    }
+  );
+
+  it.each(['5-', '5 -hundred', '5(one)'])(
+    'stays on the digit fast path for non-continuing token after digit in %s',
+    raw => {
+      const reader = vi.spyOn(numbers, 'readNumberTokens');
+      try {
+        expect(parseMeasurement(raw)).toBeNull();
+        expect(reader).not.toHaveBeenCalled();
+      } finally {
+        reader.mockRestore();
+      }
+    }
+  );
+
+  it.each([
     ['1-hundred lbs', 100, 'lb', 'weight'],
     ['5-and-a-half feet', 5.5, 'ft', 'height'],
   ] as const)(
@@ -306,7 +345,7 @@ describe('fast-path boundary and non-numeric reader work', () => {
     }
   );
 
-  it('maps hyphenated failure boundaries back to token indices', () => {
+  it('maps single- and multi-hyphen failure boundaries back to token indices', () => {
     expect(parseMeasurement('ft twenty-one five')).toEqual({
       value: 257,
       unit: 'in',
@@ -317,8 +356,31 @@ describe('fast-path boundary and non-numeric reader work', () => {
         { value: 5, unit: 'in' },
       ],
     });
+    expect(parseMeasurement('ft one hundred-and-twenty-one five')).toEqual({
+      value: 1457,
+      unit: 'in',
+      type: 'height',
+      raw: 'ft one hundred-and-twenty-one five',
+      matches: [
+        { value: 121, unit: 'ft' },
+        { value: 5, unit: 'in' },
+      ],
+    });
     expect(parseMeasurement('ft twenty-one point')).toBeNull();
-    expect(parseMeasurement('ft a hundred and and five')).toBeNull();
+  });
+
+  it('preserves article-offset and repeated-and failure boundaries', () => {
+    const reader = vi.spyOn(numbers, 'readNumberTokens');
+    try {
+      expect(parseMeasurement('ft a hundred and and five')).toBeNull();
+      expect(reader.mock.calls.map(([tokens]) => tokens)).toEqual([
+        ['hundred', 'and', 'and', 'five'],
+        ['hundred'],
+        ['and', 'five'],
+      ]);
+    } finally {
+      reader.mockRestore();
+    }
     expect(parseMeasurement('one hundred and twenty and and five lbs')).toBeNull();
     expect(parseMeasurement('ft a hundred and weight 70 kg', { type: 'height' })).toEqual({
       value: 100,
@@ -334,6 +396,37 @@ describe('fast-path boundary and non-numeric reader work', () => {
       raw: 'ft a hundred and a half and 70 kg',
       matches: [{ value: 100.5, unit: 'ft' }],
     });
+  });
+
+  it('avoids stale-split retries and duplicate reads in compound fallbacks', () => {
+    const reader = vi.spyOn(numbers, 'readNumberTokens');
+    try {
+      expect(parseMeasurement('5 ft 11 and 70 kg', { type: 'height' })).toEqual({
+        value: 71,
+        unit: 'in',
+        type: 'height',
+        raw: '5 ft 11 and 70 kg',
+        matches: [
+          { value: 5, unit: 'ft' },
+          { value: 11, unit: 'in' },
+        ],
+      });
+      expect(reader.mock.calls.map(([tokens]) => tokens)).toEqual([['11', 'and', '70']]);
+
+      reader.mockClear();
+      expect(parseMeasurement('5 ft in: one and a half one and')).toBeNull();
+      expect(reader.mock.calls.map(([tokens]) => tokens)).toEqual([['one'], ['one']]);
+
+      reader.mockClear();
+      expect(parseMeasurement('5 ft, one two')).toBeNull();
+      expect(reader.mock.calls.map(([tokens]) => tokens)).toEqual([['one', 'two']]);
+
+      reader.mockClear();
+      expect(parseMeasurement('5 ft zero')).toBeNull();
+      expect(reader.mock.calls.map(([tokens]) => tokens)).toEqual([['zero']]);
+    } finally {
+      reader.mockRestore();
+    }
   });
 });
 

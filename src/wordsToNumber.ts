@@ -49,7 +49,7 @@ export function readNumberTokens(tokens: readonly string[]): NumberReading {
   let current = 0;
   for (let index = 0; index < end; index++) {
     const word = tokens[index];
-    if (word === 'and') continue;
+    if (word === undefined || word === 'and') continue;
     if (word === 'point') {
       point = index;
       break;
@@ -111,6 +111,7 @@ export function readNumberTokens(tokens: readonly string[]): NumberReading {
   let digits = '';
   for (let index = point + 1; index < end; index++) {
     const word = tokens[index];
+    if (word === undefined) return { value: null, invalidAt: index };
     if (isDigits(word)) {
       digits += word;
     } else {

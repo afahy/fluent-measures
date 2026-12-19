@@ -20,18 +20,10 @@ const NUMERIC_WORDS = new Set([
 const QUALIFIERS = new Set(['about', 'around', 'roughly', 'approximately', 'approx.']);
 const PAIR_SEPARATORS = new Set([',', ';', '/', 'and', '(', '[']);
 let readingInvalidAt = 0;
-let numberEnd = 0;
-let numberInvalidAt = 0;
 
 function failReading(invalidAt: number): null {
   readingInvalidAt = invalidAt;
   return null;
-}
-
-function setNumber(value: number | null, end: number, invalidAt: number): number | null {
-  numberEnd = end;
-  numberInvalidAt = invalidAt;
-  return value;
 }
 
 function isDigitToken(word: string): boolean {
@@ -59,8 +51,10 @@ function numberValue(words: string[]): number | null {
   if (whole.value === null) return failReading(whole.invalidAt + offset);
   if (words[words.length - 1] === 'and') return failReading(words.length - 1 + offset);
   for (let i = words.indexOf('and'); i !== -1; i = words.indexOf('and', i + 1)) {
-    // Stryker disable next-line ArithmeticOperator: either adjacent-and member maps back to the same conjunction-run boundary in readNumber (329deb9 mutant 134).
-    if (words[i + 1] === 'and') return failReading(i + offset);
+    // Stryker disable next-line ArithmeticOperator: either adjacent-and member maps back to the same conjunction-run boundary in readNumber.
+    if (words[i + 1] === 'and') {
+      return failReading(i + offset);
+    }
   }
   if (half === -1) return whole.value;
   if (words[half - 1] !== 'a' || words[half - 2] !== 'and' || !Number.isInteger(whole.value))
@@ -201,6 +195,15 @@ export function parseMeasurement(input: string, options: ParseOptions = {}): Par
     );
   }
 
+  let numberEnd = 0;
+  let numberInvalidAt = 0;
+
+  function setNumber(value: number | null, end: number, invalidAt: number): number | null {
+    numberEnd = end;
+    numberInvalidAt = invalidAt;
+    return value;
+  }
+
   function readNumber(start: number, limit: number): number | null {
     if (start >= limit) return setNumber(null, start, start);
     const first = tokens[start].text;
@@ -209,7 +212,16 @@ export function parseMeasurement(input: string, options: ParseOptions = {}): Par
       const nextIndex = start + 1;
       if (nextIndex >= limit) return setNumber(firstDecimal, nextIndex, nextIndex);
       const next = tokens[nextIndex].text;
-      if (next === '.' || (next !== '-' && !isNumericToken(next))) {
+      if (
+        next === '.' ||
+        (!isNumericToken(next) &&
+          !(
+            next === '-' &&
+            adjacent(start, nextIndex) &&
+            adjacent(nextIndex, nextIndex + 1) &&
+            NUMERIC_WORDS.has(tokens[nextIndex + 1].text)
+          ))
+      ) {
         return setNumber(firstDecimal, nextIndex, nextIndex);
       }
     } else if (first === '.' || !isNumericToken(first)) {
@@ -293,7 +305,9 @@ export function parseMeasurement(input: string, options: ParseOptions = {}): Par
         }
         return { value, unit: prefix.unit, end };
       }
-      return leftPart(numberInvalidAt);
+      const left = leftPart(numberInvalidAt);
+      if (!left) numberInvalidAt = limit;
+      return left;
     }
     const value = readNumber(start, limit);
     if (value === null) return null;
@@ -400,7 +414,7 @@ export function parseMeasurement(input: string, options: ParseOptions = {}): Par
           next = readPart(first.end, limit);
           join.close = undefined;
         }
-        if (!next) {
+        if (!next && bare && numberInvalidAt < limit) {
           next = readPart(join.start, numberInvalidAt, bare);
         }
         if (

@@ -49,4 +49,26 @@ describe('shared complete number reading', () => {
     expect(wordsToNumber('one point five ')).toBe(1.5);
     expect(wordsToNumber('one point five and ')).toBeNull();
   });
+
+  it('matches sparse token array handling without throwing', () => {
+    const leadingHole = new Array<string>(2);
+    leadingHole[1] = 'one';
+    expect(readNumberTokens(leadingHole)).toEqual({ value: 1, invalidAt: 2 });
+
+    const middleHole = new Array<string>(3);
+    middleHole[0] = 'twenty';
+    middleHole[2] = 'one';
+    expect(readNumberTokens(middleHole)).toEqual({ value: 21, invalidAt: 3 });
+
+    const decimalHole = new Array<string>(4);
+    decimalHole[0] = 'one';
+    decimalHole[1] = 'point';
+    decimalHole[3] = 'five';
+    expect(readNumberTokens(decimalHole)).toEqual({ value: null, invalidAt: 2 });
+
+    const leadingPointHole = new Array<string>(3);
+    leadingPointHole[0] = 'point';
+    leadingPointHole[2] = 'five';
+    expect(readNumberTokens(leadingPointHole)).toEqual({ value: null, invalidAt: 1 });
+  });
 });
