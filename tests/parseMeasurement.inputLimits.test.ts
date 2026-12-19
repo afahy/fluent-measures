@@ -11,7 +11,7 @@ describe('measurement input limits', () => {
     { input: true },
     { input: Symbol('6 ft') },
     { input: 72n },
-    { input: Object('6 ft') },
+    { input: Object('6 ft') as unknown },
   ])('returns null for non-string input $input', ({ input }) => {
     expect(parseMeasurement(input as string)).toBeNull();
   });

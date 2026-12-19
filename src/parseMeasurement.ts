@@ -103,7 +103,7 @@ function shorthand(parsedTokens: Tokens): [feet: number, inches: number] | undef
 function unitOption(value: unknown, name: 'defaultUnit' | 'normalizedUnit'): Unit | undefined {
   if (value === undefined || (name === 'normalizedUnit' && (value === null || value === '')))
     return undefined;
-  if (typeof value !== 'string' || !UNIT_TYPES[value as Unit]) {
+  if (typeof value !== 'string' || !(UNIT_TYPES as Partial<typeof UNIT_TYPES>)[value as Unit]) {
     throw new TypeError(`${name} must be ft, in, cm, m, lb or kg`);
   }
   return value as Unit;
@@ -131,7 +131,7 @@ function numeric(word: string): boolean {
 }
 
 function unitAt(at: number): Unit | null {
-  const word = text(at)?.replace(/\.$/, '');
+  const word = (text(at) as string | undefined)?.replace(/\.$/, '');
   if (word === '′') return 'ft';
   if (word === '″') return 'in';
   return word ? matchUnit(word, 'height', isFuzzy) || matchUnit(word, 'weight', isFuzzy) : null;
@@ -149,7 +149,7 @@ function unitAt(at: number): Unit | null {
 export function parseMeasurement(input: string, options?: ParseOptions): ParsedValue | null;
 export function parseMeasurement(
   input: string,
-  options: ParseOptions | undefined = undefined
+  options: ParseOptions | null | undefined = undefined
 ): ParsedValue | null {
   if (typeof input !== 'string') return null;
   let maxLength = 1000;
@@ -193,7 +193,7 @@ export function parseMeasurement(
     }
     unitType = normalizedUnit && UNIT_TYPES[normalizedUnit];
     if (requestedType && unitType && requestedType !== unitType) {
-      throw new Error(`normalizedUnit ${normalizedUnit} is not a ${requestedType} unit`);
+      throw new Error(`normalizedUnit ${normalizedUnit!} is not a ${requestedType} unit`);
     }
     onlyType = requestedType || unitType;
     if (defaultUnit && onlyType && UNIT_TYPES[defaultUnit] !== onlyType) {

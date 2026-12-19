@@ -101,8 +101,8 @@ function describeResult(raw: string, options: ParseOptions): string {
   try {
     const result = parseMeasurement(raw, options);
     if (!result) return 'null';
-    const total = `${result.value} ${result.unit}`;
-    const parts = result.matches.map(({ value, unit }) => `${value} ${unit}`).join(' + ');
+    const total = `${result.value} ${String(result.unit)}`;
+    const parts = result.matches.map(({ value, unit }) => `${value} ${String(unit)}`).join(' + ');
     return `${total} ${result.type}${parts === total ? '' : ` = ${parts}`}`;
   } catch (error) {
     return `throws: ${error instanceof Error ? error.message : String(error)}`;

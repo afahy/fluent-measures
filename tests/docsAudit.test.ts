@@ -9,7 +9,9 @@ function scriptBodies(html: string): string[] {
 
 describe('the docs Lighthouse gate', () => {
   it('provides the audit command and engines used by CI', () => {
-    const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+    const manifest = JSON.parse(
+      readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+    ) as { scripts: Record<string, string>; devDependencies: Record<string, string> };
     expect(manifest.scripts['docs:audit']).toBe('node .github/scripts/docs-audit.mjs');
     expect(Object.keys(manifest.devDependencies)).toEqual(
       expect.arrayContaining(['lighthouse', 'axe-core'])

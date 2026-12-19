@@ -1,7 +1,15 @@
 import tsParser from '@typescript-eslint/parser';
 import { ESLint } from 'eslint';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, matchesGlob, relative } from 'node:path';
@@ -268,15 +276,58 @@ describe('the lint config for each test format', () => {
     }
   );
 
-  it('uses the configured source libraries without building a TypeScript program', async () => {
+  it('uses the configured source libraries without building a TypeScript program for a path outside the project', async () => {
     const { compilerOptions } = readJson('tsconfig.json') as {
       compilerOptions: { lib: string[] };
     };
-    const config = await eslint.calculateConfigForFile('src/x.ts');
+    const config = (await eslint.calculateConfigForFile('src/x.ts')) as {
+      languageOptions: { parserOptions: Record<string, unknown> };
+    };
     expect(config.languageOptions.parserOptions.lib).toEqual(compilerOptions.lib);
     expect(config.languageOptions.parserOptions.project).toBeUndefined();
     expect(config.languageOptions.parserOptions.projectService).toBeUndefined();
   });
+
+  it('turns on the rules that need types for each file in src/, tests/ and the script types', async () => {
+    const files = ['src', 'tests', '.github/scripts'].flatMap(directory =>
+      readdirSync(join(root, directory), { encoding: 'utf8', recursive: true })
+        .map(file => `${directory}/${file.replace(/\\/g, '/')}`)
+        .filter(file =>
+          directory === '.github/scripts' ? file.endsWith('.d.mts') : /\.[cm]?tsx?$/.test(file)
+        )
+    );
+    expect(files).toEqual(
+      expect.arrayContaining(['src/index.ts', 'tests/timing.ts', '.github/scripts/pr-state.d.mts'])
+    );
+    const configs = await Promise.all(
+      [...files, 'tsup.config.ts', 'vitest.config.ts', 'vitest.package.config.ts'].map(
+        async file => {
+          const config = (await eslint.calculateConfigForFile(file)) as {
+            languageOptions: { parserOptions: Record<string, unknown> };
+            rules: Record<string, [number, ...unknown[]]>;
+          };
+          return {
+            file,
+            types: config.languageOptions.parserOptions.projectService !== undefined,
+            severity: config.rules['@typescript-eslint/no-floating-promises'][0],
+          };
+        }
+      )
+    );
+    expect(configs.filter(({ types, severity }) => !types || severity !== 2)).toEqual([]);
+  });
+
+  it.each(['src/units.ts', 'tests/timing.ts', 'vitest.config.ts', 'tsup.config.ts'])(
+    'finds a promise that nothing handles in %s',
+    { timeout: 30_000 },
+    async filePath => {
+      const code = 'export const start = (): void => {\n  Promise.resolve();\n};\n';
+      const [result] = await eslint.lintText(code, { filePath });
+      expect(result.messages.map(message => message.ruleId)).toEqual([
+        '@typescript-eslint/no-floating-promises',
+      ]);
+    }
+  );
 
   it.each([
     "export const u = (): URL => new URL('http://a');",

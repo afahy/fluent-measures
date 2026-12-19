@@ -573,12 +573,13 @@ function documentSection(section: string): string {
 const CODE_LANGUAGES = new Set(['typescript', 'ts', 'tsx', 'javascript', 'js', 'jsx']);
 
 function evaluate(source: string): unknown {
-  return new Function(`return (${source});`)();
+  return (new Function(`return (${source});`) as () => unknown)();
 }
 
 function commentIn(line = ''): string | null {
-  const match = /^\s*(?:\/\/\s*(.*?)|\/\*\s*(.*?)\s*\*\/)\s*$/.exec(line);
-  return match ? (match[1] ?? match[2]) : null;
+  const match: (string | undefined)[] =
+    /^\s*(?:\/\/\s*(.*?)|\/\*\s*(.*?)\s*\*\/)\s*$/.exec(line) ?? [];
+  return match[1] ?? match[2] ?? null;
 }
 
 function examplesIn(
@@ -624,7 +625,7 @@ function leadingObject(text: string): string {
   for (let token = scanner.scan(); token !== ts.SyntaxKind.EndOfFileToken; token = scanner.scan()) {
     if (token === ts.SyntaxKind.OpenBraceToken) depth++;
     else if (token === ts.SyntaxKind.CloseBraceToken && --depth === 0) {
-      return text.slice(0, scanner.getTextPos());
+      return text.slice(0, scanner.getTokenEnd());
     }
   }
   throw new Error(`No } closes the { at the start of ${JSON.stringify(text)}`);
