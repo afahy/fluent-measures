@@ -148,6 +148,12 @@ describe('compact units and metric height shorthand', () => {
     '1meters80',
     '1metre80',
     '1metres80',
+    'about 1meter80',
+    'about 1meters80',
+    'about 1metre80',
+    'about 1metres80',
+    '1meter80.',
+    '1metre80.',
     '1 m80',
     '1m.80',
     'one metre eighty',
@@ -220,7 +226,16 @@ describe('compact units and metric height shorthand', () => {
     }
   );
 
-  it.each(['5feet11', '5 ft11', '5FT11', 'five ft11', 'ft5 11'])('reads feet variants: %s', raw => {
+  it.each([
+    '5feet11',
+    '5 ft11',
+    '5FT11',
+    'five ft11',
+    'ft5 11',
+    'about 5ft11',
+    'about 5foot11',
+    'about 5feet11',
+  ])('reads feet variants: %s', raw => {
     expect(parseMeasurement(raw)).toMatchObject({ value: 71, unit: 'in' });
   });
 
