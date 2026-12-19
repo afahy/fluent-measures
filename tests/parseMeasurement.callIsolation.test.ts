@@ -1,7 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseMeasurement, type ParseOptions } from '../src';
 
 describe('call isolation across hoisted parser state', () => {
+  it('preserves runtime arity of 1 for parseMeasurement', () => {
+    expect(parseMeasurement.length).toBe(1);
+  });
+
   it('does not leak fuzzy matching into a following call without options', () => {
     expect(parseMeasurement('5 foots 10 inc', { fuzzy: true })).toMatchObject({
       value: 70,
@@ -35,6 +39,16 @@ describe('call isolation across hoisted parser state', () => {
         { value: 11, unit: 'in' },
       ],
     });
+    const heightNormalized = parseMeasurement('5 ft', { normalizedUnit: 'cm' });
+    expect(heightNormalized).toMatchObject({ unit: 'cm', type: 'height' });
+    expect(heightNormalized?.value).toBeCloseTo(152.4, 10);
+    expect(parseMeasurement('5 ft, 180 lbs', { type: 'height' })).toEqual({
+      value: 5,
+      unit: 'ft',
+      type: 'height',
+      raw: '5 ft, 180 lbs',
+      matches: [{ value: 5, unit: 'ft' }],
+    });
   });
 
   it('does not leak bareNumber from an unqualified input into a following defaultUnit call', () => {
@@ -65,33 +79,90 @@ describe('call isolation across hoisted parser state', () => {
     });
   });
 
-  it('keeps state isolated when an options getter throws or calls parseMeasurement', () => {
+  it('keeps state isolated when a late options getter throws or calls parseMeasurement', () => {
     expect.assertions(7);
     const throwingOptions = {
-      fuzzy: true,
+      type: 'weight' as const,
       normalizedUnit: 'kg' as const,
-      get defaultUnit(): never {
+      defaultUnit: 'lb' as const,
+      fuzzy: true,
+      get allowUnqualified(): never {
         throw new Error('getter failed');
       },
-    };
+    } as unknown as ParseOptions;
     expect(() => parseMeasurement('180 lbs', throwingOptions)).toThrow('getter failed');
     expect(parseMeasurement('5 foots 10 inc')).toBeNull();
     expect(parseMeasurement('180 lbs')).toMatchObject({ value: 180, unit: 'lb' });
 
-    const reentrantOptions: ParseOptions = {
-      get type(): 'weight' {
+    const reentrantOptions = {
+      type: 'weight' as const,
+      normalizedUnit: 'kg' as const,
+      defaultUnit: 'lb' as const,
+      fuzzy: false,
+      get fuzziness(): undefined {
         expect(parseMeasurement('5 foots 10 inc', { fuzzy: true })).toMatchObject({
           value: 70,
           unit: 'in',
         });
-        return 'weight';
+        return undefined;
       },
-      normalizedUnit: 'kg',
-    };
+    } as unknown as ParseOptions;
     const result = parseMeasurement('6 ft, 180 lbs', reentrantOptions);
     expect(result).toMatchObject({ unit: 'kg', type: 'weight' });
     expect(result?.value).toBeCloseTo(81.6466266, 6);
     expect(parseMeasurement('5 foots 10 inc')).toBeNull();
+  });
+
+  it('restores outer parser state on re-entrant calls during token processing', () => {
+    const original = Number.isInteger;
+    const nestedResults: ReturnType<typeof parseMeasurement>[] = [];
+    const spy = vi.spyOn(Number, 'isInteger').mockImplementationOnce(value => {
+      nestedResults.push(parseMeasurement('180 lbs', { normalizedUnit: 'kg', fuzzy: true }));
+      return original(value);
+    });
+    try {
+      const outer = parseMeasurement('5 ft 11 in', { normalizedUnit: 'cm' });
+      expect(outer).toMatchObject({
+        unit: 'cm',
+        type: 'height',
+        raw: '5 ft 11 in',
+        matches: [
+          { value: 5, unit: 'ft' },
+          { value: 11, unit: 'in' },
+        ],
+      });
+      expect(outer?.value).toBeCloseTo(180.34, 10);
+      expect(nestedResults).toHaveLength(1);
+      expect(nestedResults[0]).toMatchObject({ unit: 'kg', type: 'weight', raw: '180 lbs' });
+      expect(nestedResults[0]?.value).toBeCloseTo(81.6466266, 6);
+      expect(parseMeasurement('5 foots 10 inc')).toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('ignores inherited Object.prototype unit keys on NEXT_PART lookups', () => {
+    let getterCalls = 0;
+    Object.defineProperty(Object.prototype, 'lb', {
+      configurable: true,
+      get(): undefined {
+        getterCalls++;
+        parseMeasurement('1 cm');
+        return undefined;
+      },
+    });
+    try {
+      expect(parseMeasurement('180 lbs')).toEqual({
+        value: 180,
+        unit: 'lb',
+        type: 'weight',
+        raw: '180 lbs',
+        matches: [{ value: 180, unit: 'lb' }],
+      });
+      expect(getterCalls).toBe(0);
+    } finally {
+      delete (Object.prototype as Record<string, unknown>).lb;
+    }
   });
 
   it('handles explicit undefined options on length boundaries', () => {

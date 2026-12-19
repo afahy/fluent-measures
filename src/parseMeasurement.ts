@@ -146,7 +146,11 @@ function unitAt(at: number): Unit | null {
  * parseMeasurement(`5' 11"`); // { value: 71, unit: 'in', type: 'height', ... }
  * parseMeasurement('180 lbs', { normalizedUnit: 'kg' }); // { value: 81.6466266, unit: 'kg', ... }
  */
-export function parseMeasurement(input: string, options?: ParseOptions): ParsedValue | null {
+export function parseMeasurement(input: string, options?: ParseOptions): ParsedValue | null;
+export function parseMeasurement(
+  input: string,
+  options: ParseOptions | undefined = undefined
+): ParsedValue | null {
   if (typeof input !== 'string') return null;
   let maxLength = 1000;
   let requestedType: MeasurementType | undefined;
@@ -214,6 +218,12 @@ export function parseMeasurement(input: string, options?: ParseOptions): ParsedV
     );
   }
 
+  const prevTokens = tokens;
+  const prevRawInput = rawInput;
+  const prevFuzzy = isFuzzy;
+  const prevNormalizedUnit = targetNormalizedUnit;
+  const prevUnitType = targetUnitType;
+  const prevBareNumber = bareNumber;
   tokens = parsedTokens;
   rawInput = input;
   isFuzzy = fuzzy;
@@ -222,17 +232,16 @@ export function parseMeasurement(input: string, options?: ParseOptions): ParsedV
   bareNumber = 0;
   try {
     return parseTokens(onlyType, defaultUnit);
-  } finally /* Stryker disable BlockStatement: entry overwrites all parser state before reads; finally only releases references for GC. */ {
-    tokens = undefined!;
-    rawInput = undefined!;
-    isFuzzy = undefined;
-    targetNormalizedUnit = undefined;
-    targetUnitType = undefined;
-    bareNumber = 0;
+  } finally {
+    tokens = prevTokens;
+    rawInput = prevRawInput;
+    isFuzzy = prevFuzzy;
+    targetNormalizedUnit = prevNormalizedUnit;
+    targetUnitType = prevUnitType;
+    bareNumber = prevBareNumber;
   }
 }
 
-// Stryker restore all
 function parseTokens(
   onlyType: MeasurementType | undefined,
   defaultUnit: Unit | undefined
@@ -325,7 +334,7 @@ function readPart(start: number, limit: number, bareUnit?: Unit): Part | null {
       const following = readUnit(number.end, false);
       if (
         following &&
-        // Stryker disable next-line ConditionalExpression: limit ends at tokens.length or a matched closing bracket, so any matched following unit ends at or before limit.
+        // Stryker disable next-line ConditionalExpression: limit is tokens.length, a matched closing bracket, or readNumber's invalidAt (where any prefix unit yields split === start and number.value === null), so any matched following unit ends at or before limit.
         following.end <= limit
       ) {
         for (let split = prefix.end; split !== number.end; split++) {
