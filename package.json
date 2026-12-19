@@ -111,6 +111,7 @@
     "lighthouse": "13.6.0",
     "lint-staged": "^17.6.0",
     "prettier": "^3.5.3",
+    "recheck": "4.6.2",
     "size-limit": "^11.2.0",
     "tsup": "^8.4.0",
     "typescript": "^5.8.3",
@@ -118,6 +119,9 @@
     "vitest": "^4.1.12"
   },
   "pnpm": {
+    "ignoredOptionalDependencies": [
+      "recheck-*"
+    ],
     "overrides": {
       "typed-rest-client>qs": "^6.16.0"
     }

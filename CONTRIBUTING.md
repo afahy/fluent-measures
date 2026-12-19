@@ -77,6 +77,30 @@ Brotli-compressed. `.size-limit.cjs` sets them; if this note disagrees, that fil
 Run `pnpm test:unit -u` to update `tests/__snapshots__/corpus.test.ts.snap`. A `fix` PR that
 changes `src/` must add an entry whose `source` is the ticket on its `Fixes` or `Part of` line.
 
+### Security checks
+
+- **Regexes:** `tests/regexBacktracking.test.ts` checks each regex in `src/` with
+  [recheck](https://makenowjust-labs.github.io/recheck/). It fails when a regex can backtrack in
+  super-linear time, or when a `RegExp` is not built while its module loads.
+- **Dependencies:** `dependency-audit.yml` runs this command on `main` each night. It fails for each
+  advisory that `.github/accepted-advisories.json` does not list:
+
+  ```bash
+  pnpm audit --json | node .github/scripts/dependency-audit.mjs
+  ```
+
+  Only the maintainer accepts an advisory. An entry names one installed version and the reason:
+  `{ "advisory": "<advisory ID>", "package": "name@1.2.3", "reason": "<reason>" }`.
+
+- **CodeQL:** the repository's default setup scans pull requests, pushes to `main` and, each week,
+  `main`. Do not add a CodeQL workflow: GitHub rejects its results while default setup is on. To
+  read the setup and the open alerts:
+
+  ```bash
+  gh api repos/afahy/fluent-measures/code-scanning/default-setup
+  gh api 'repos/afahy/fluent-measures/code-scanning/alerts?state=open'
+  ```
+
 ## Commit messages
 
 Commits and PR titles follow [Conventional Commits](https://www.conventionalcommits.org/), as

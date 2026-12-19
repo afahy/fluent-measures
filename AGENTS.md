@@ -23,6 +23,8 @@
 - `.changeset/`: pending changesets for the next release.
 - `.github/workflows/`: CI, review and release workflows. `.github/scripts/`: the scripts they
   run.
+- `.github/accepted-advisories.json`: the audit advisories that the maintainer accepted. Never add an
+  entry yourself. "Security checks" in `CONTRIBUTING.md` describes the audit, regex and CodeQL checks.
 - `RELEASING.md`: the maintainer's release process.
 
 ## Skills
