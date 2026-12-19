@@ -102,8 +102,10 @@ describe('hyphenated heights', () => {
   });
 
   it.each([
+    ['5 ft\u{058A}11', 71, 'in', 5, 'ft', 11],
     ['5 ft–11', 71, 'in', 5, 'ft', 11],
     ['5 ft—11', 71, 'in', 5, 'ft', 11],
+    ['5 ft\u{10D6E}11', 71, 'in', 5, 'ft', 11],
     ['5 ft\u{10EAD}11', 71, 'in', 5, 'ft', 11],
     ['1 m\u{10EAD}80', 180, 'cm', 1, 'm', 80],
   ] as const)(

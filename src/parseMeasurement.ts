@@ -15,7 +15,7 @@ const PAIR_SEPARATORS = new Set([',', ';', '/', 'and', '(', '[']);
 const DASH = /[\p{Dash}−]/u;
 const isDash = (word: string): boolean => {
   if (word === '-') return true;
-  // Stryker disable next-line ConditionalExpression,EqualityOperator: ASCII tokens other than '-' never match DASH, so this only skips the regex.
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: tokenize emits DASH chars alone and '-' is the only one <= 128, so if (false) and <= 128 only skip the regex.
   if (word.charCodeAt(0) < 128) return false;
   return DASH.test(word);
 };

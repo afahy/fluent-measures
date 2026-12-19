@@ -302,6 +302,7 @@ describe('end-of-input scalar compound guard', () => {
           matches: [{ value, unit }],
         });
         expect(reader).toHaveBeenCalledTimes(1);
+        expect(reader.mock.calls.every(([words]) => words.length > 0)).toBe(true);
       } finally {
         reader.mockRestore();
       }
@@ -325,6 +326,7 @@ describe('end-of-input scalar compound guard', () => {
           matches: [{ value, unit }],
         });
         expect(reader).toHaveBeenCalledTimes(2);
+        expect(reader.mock.calls.every(([words]) => words.length > 0)).toBe(true);
       } finally {
         reader.mockRestore();
       }
