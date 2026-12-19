@@ -26,6 +26,8 @@
 - `.github/accepted-advisories.json`: the audit advisories that the maintainer accepted. Never add an
   entry yourself. "Security checks" in `CONTRIBUTING.md` describes the audit, regex and CodeQL checks.
 - `RELEASING.md`: the maintainer's release process.
+- `SECURITY.md`: how to report a vulnerability, and the threat model. Update it when a PR changes a
+  mitigation or closes a gap that it names.
 
 ## Skills
 
