@@ -1,5 +1,5 @@
-import { matchUnit } from './matchUnit';
-import { tokenize } from './tokenize';
+import { matchAnyUnit } from './matchUnit';
+import { digitOrPeriod, tokenize } from './tokenize';
 import { MULTIPLIERS, NUMBER_WORDS, readNumberTokens, type NumberReading } from './wordsToNumber';
 import { LABEL_ALIASES, NEXT_PART, UNIT_TYPES, unitConversions } from './units';
 import { ParseOptions, ParsedValue, Match, MeasurementType, Unit } from './types';
@@ -14,6 +14,13 @@ const closeOf = (word: string | undefined): string | undefined =>
 const NUMBER_CONNECTORS = new Set(['and', 'a', 'an', 'half', 'point']);
 const QUALIFIERS = new Set(['about', 'around', 'roughly', 'approximately', 'approx.']);
 const PAIR_SEPARATORS = new Set([',', ';', '/', 'and', '(', '[']);
+const DASH = /[\p{Dash}−]/u;
+const isDash = (word: string): boolean => {
+  if (word === '-') return true;
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: tokenize emits DASH chars alone and '-' is the only one <= 128, so if (false) and <= 128 only skip the regex.
+  if (word.charCodeAt(0) < 128) return false;
+  return DASH.test(word);
+};
 
 let tokens: Tokens;
 let rawInput: string;
@@ -131,10 +138,12 @@ function numeric(word: string): boolean {
 }
 
 function unitAt(at: number): Unit | null {
-  const word = text(at)?.replace(/\.$/, '');
-  if (word === '′') return 'ft';
-  if (word === '″') return 'in';
-  return word ? matchUnit(word, 'height', isFuzzy) || matchUnit(word, 'weight', isFuzzy) : null;
+  const raw = text(at);
+  if (!raw) return null;
+  // Stryker disable next-line ConditionalExpression: the false branch is an equivalent shortcut (no unit starts with '.' or a digit); Stryker disables ConditionalExpression per line.
+  if (digitOrPeriod(raw.charCodeAt(0))) return null;
+  const word = raw.charCodeAt(raw.length - 1) === 46 ? raw.slice(0, -1) : raw;
+  return matchAnyUnit(word, isFuzzy);
 }
 
 /**
@@ -327,7 +336,9 @@ function prefixPart(start: number, split: number, unit: Unit): Part | null {
 }
 
 function readPart(start: number, limit: number, bareUnit?: Unit): Part | null {
-  const prefix = readUnit(start, true);
+  const first = text(start);
+  // Stryker disable next-line ConditionalExpression: the true branch is an equivalent shortcut (no unit or bracket starts with '.' or a digit); Stryker disables ConditionalExpression per line.
+  const prefix = first && !digitOrPeriod(first.charCodeAt(0)) ? readUnit(start, true) : null;
   if (prefix) {
     const number = readNumber(prefix.end, limit);
     if (number.value !== null) {
@@ -375,7 +386,7 @@ function joinAfter(part: Part): { start: number; close?: string; bare: boolean }
   if (word === ',' || word === 'and') return { start: at + 1, bare: word !== ',' };
   const close = closeOf(word);
   if (close) return { start: at + 1, close, bare: false };
-  if (/[\p{Dash}−]/u.test(word)) {
+  if (isDash(word)) {
     return part.suffix && (word !== '-' || adjacent(at - 1, at))
       ? { start: at + 1, bare: true }
       : null;
@@ -447,7 +458,7 @@ function expression(start: number, limit: number, close?: string): Expression | 
   const parts: QualifiedMatch[] = [{ value: first.value, unit: first.unit }];
   let end = first.end;
   const nextUnit = NEXT_PART[first.unit];
-  if (nextUnit) {
+  if (nextUnit && end < limit) {
     const join = joinAfter(first);
     if (join) {
       const bare = join.bare ? nextUnit : undefined;
