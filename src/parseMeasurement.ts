@@ -12,6 +12,13 @@ const closeOf = (word: string | undefined): string | undefined =>
 const NUMBER_CONNECTORS = new Set(['and', 'a', 'an', 'half', 'point']);
 const QUALIFIERS = new Set(['about', 'around', 'roughly', 'approximately', 'approx.']);
 const PAIR_SEPARATORS = new Set([',', ';', '/', 'and', '(', '[']);
+const DASH = /[\p{Dash}−]/u;
+const isDash = (word: string): boolean => {
+  if (word === '-') return true;
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: ASCII tokens other than '-' never match DASH, so this only skips the regex.
+  if (word.charCodeAt(0) < 128) return false;
+  return DASH.test(word);
+};
 
 function numberValue(words: string[]): NumberReading {
   const length = words.length;
@@ -282,7 +289,7 @@ export function parseMeasurement(input: string, options: ParseOptions = {}): Par
     if (word === ',' || word === 'and') return { start: at + 1, bare: word !== ',' };
     const close = closeOf(word);
     if (close) return { start: at + 1, close, bare: false };
-    if (/[\p{Dash}−]/u.test(word)) {
+    if (isDash(word)) {
       return part.suffix && (word !== '-' || adjacent(at - 1, at))
         ? { start: at + 1, bare: true }
         : null;
@@ -350,7 +357,7 @@ export function parseMeasurement(input: string, options: ParseOptions = {}): Par
     const parts: QualifiedMatch[] = [{ value: first.value, unit: first.unit }];
     let end = first.end;
     const nextUnit = NEXT_PART[first.unit];
-    if (nextUnit) {
+    if (nextUnit && end < limit) {
       const join = joinAfter(first);
       if (join) {
         const bare = join.bare ? nextUnit : undefined;
