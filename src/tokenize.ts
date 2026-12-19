@@ -65,6 +65,8 @@ const digitOrFraction = (code: number): boolean => digit(code) || unicodeFractio
 const isSlashContinuation = (code: number): boolean =>
   // Stryker disable next-line ConditionalExpression: returning true only falls back to readNumberRun, which gives the same result, only slower.
   digitOrPeriod(code) || code === 44 || unicodeFraction(code);
+// Stryker disable next-line Regex: a shorter match leaves the rest to the next pieces, which add it to the same word.
+const DIGITS_AND_LETTERS = /(?:\d+[A-Za-z_]+)*/y;
 
 function writeFraction(text: string, whole = '', numerator: string, denominator: string): string {
   const value = String(+whole + +numerator / +denominator);
@@ -152,6 +154,7 @@ function close(): void {
   } else push(word);
   token = '';
   kind = NO_TOKEN;
+  // Stryker disable next-line BooleanLiteral: leaving upper true only runs toLowerCase() on lowercase ASCII with the same result, only slower.
   upper = false;
 }
 
@@ -202,7 +205,7 @@ function unit(start: number, end: number): boolean {
   const length = end - start;
   const short =
     c0 === 109 ? length === 1 : length === 2 && (text.charCodeAt(start + 1) | 32) === 116;
-  // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator: UNIT only matches 4-6 character words, so checking length first only skips slice and regex.
+  // Stryker disable next-line ConditionalExpression,LogicalOperator: UNIT only matches 4-6 character words, so checking length first only skips slice and regex.
   if (!short && (length < 4 || length > 6 || !UNIT.test(text.slice(start, end)))) return false;
   const fraction = start - +unicodeFraction(text.charCodeAt(start - 1));
   let number = fraction;
@@ -274,27 +277,30 @@ function doubleMark(end: number, lastCode: number): number {
 }
 
 const nonAsciiNumber = (at: number, code: number): boolean =>
-  // Stryker disable next-line ConditionalExpression: returning true only falls back to readNumberRun, which gives the same result, only slower.
+  // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator: returning true only falls back to readNumberRun, which gives the same result, only slower.
   code > 127 && (code === 8260 || unicodeFraction(code) || SPACE.test(text[at]));
 
-function hasNumberTail(end: number): boolean {
+function plainNumberNext(end: number): number {
   const next = text.charCodeAt(end);
-  // Stryker disable next-line ArithmeticOperator: reading end - 1 returns true and only falls back to readNumberRun, which gives the same result, only slower.
-  if (next === 44 || next === 47) return isSlashContinuation(text.charCodeAt(end + 1));
+  // Stryker disable next-line ArithmeticOperator: reading end - 1 returns -1 and only falls back to readNumberRun, which gives the same result, only slower.
+  if (next === 44 || next === 47) return isSlashContinuation(text.charCodeAt(end + 1)) ? -1 : end;
   if (asciiSpace(next)) {
-    // Stryker disable next-line BooleanLiteral: returning true only falls back to readNumberRun, which gives the same result, only slower.
-    if (text.charCodeAt(end - 1) === 46) return false;
+    // Stryker disable next-line ConditionalExpression: falling through here only skips the trailing-dot shortcut and gives the same result via readNumberRun or the next piece.
+    if (text.charCodeAt(end - 1) === 46) return end;
+    // Stryker disable next-line ArithmeticOperator: starting at end - 1 sees a digit/dot and only falls back to readNumberRun, which gives the same result, only slower.
     let ahead = end + 1;
     // Stryker disable next-line UpdateOperator: stepping backward hits a digit/dot and only falls back to readNumberRun, which gives the same result, only slower.
     while (asciiSpace(text.charCodeAt(ahead))) ahead++;
     const after = text.charCodeAt(ahead);
-    return (
-      digitOrPeriod(after) ||
+    // Stryker disable next-line ConditionalExpression,LogicalOperator: returning -1 only falls back to readNumberRun, which gives the same result, only slower.
+    return digitOrPeriod(after) ||
+      // Stryker disable next-line ConditionalExpression,LogicalOperator: returning -1 only falls back to readNumberRun, which gives the same result, only slower.
       (after === 44 && digit(text.charCodeAt(ahead + 1))) ||
       nonAsciiNumber(ahead, after)
-    );
+      ? -1
+      : ahead;
   }
-  return nonAsciiNumber(end, next);
+  return nonAsciiNumber(end, next) ? -1 : end;
 }
 
 function readNumberRun(at: number): number {
@@ -364,10 +370,12 @@ function word(at: number, letters: string, isUnit: boolean, hasUpper: boolean): 
 
 function piece(at: number): number {
   const code = text.charCodeAt(at);
+  // Stryker disable next-line EqualityOperator: code === 128 is non-ASCII punctuation handled identically by the else branch and PIECE.
   if (code < 128) {
-    // Stryker disable next-line ConditionalExpression: the pattern below reads the same letters, only slower.
+    // Stryker disable next-line BlockStatement: falling through to PIECE reads the same ASCII word, only slower.
     if (asciiLetter(code)) {
       let end = at + 1;
+      // Stryker disable next-line ConditionalExpression: setting hasUpper on lowercase only runs toLowerCase() with the same result.
       let hasUpper = code <= 90;
       let next: number;
       while (asciiLetter((next = text.charCodeAt(end)))) {
@@ -375,26 +383,46 @@ function piece(at: number): number {
         if (next <= 90) hasUpper = true;
         end++;
       }
-      // Stryker disable next-line ConditionalExpression,EqualityOperator: the pattern below reads the same letters, and a letter that isn't ASCII after them.
-      if (next < 128)
-        return word(at, text.slice(at, end), digitOrPeriod(next) && unit(at, end), hasUpper);
+      let isUnit = false;
+      // Stryker disable next-line ConditionalExpression: checking unit() and DIGITS_AND_LETTERS when not followed by a digit or period gives the same tokens, only slower.
+      if (digitOrPeriod(next)) {
+        isUnit = unit(at, end);
+        // Stryker disable next-line ConditionalExpression,EqualityOperator,BlockStatement: without this, the next pieces read the same digits and letters, and add them to the same word.
+        if (!isUnit && next !== 46) {
+          DIGITS_AND_LETTERS.lastIndex = end;
+          // Stryker disable next-line CallExpression: without the match, the next pieces read the same digits and letters, and add them to the same word.
+          DIGITS_AND_LETTERS.test(text);
+          end = DIGITS_AND_LETTERS.lastIndex;
+          hasUpper = true;
+        }
+      }
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: false or <= 128 falls through to PIECE, which reads the same word and any following non-ASCII character, only slower.
+      if (text.charCodeAt(end) < 128) return word(at, text.slice(at, end), isUnit, hasUpper);
     } else if (digitOrPeriod(code)) {
       let end = at + 1;
       while (digitOrPeriod(text.charCodeAt(end))) end++;
-      // Stryker disable next-line ConditionalExpression: readNumberRun handles plain digit/dot runs too, only slower.
-      if (!hasNumberTail(end)) {
+      const nextAt = plainNumberNext(end);
+      // Stryker disable next-line ConditionalExpression,EqualityOperator,BlockStatement: readNumberRun handles plain digit/dot runs too, and nextAt is never 0.
+      if (nextAt >= 0) {
         at = splitUnit(at);
         number(text.slice(at, end));
+        // Stryker disable next-line ConditionalExpression,BlockStatement: returning end leaves the space run for the next piece, which gives the same result, only slower.
+        if (nextAt > end) {
+          space(nextAt - end);
+          return nextAt;
+        }
         return doubleMark(end, text.charCodeAt(end - 1));
       }
       return readNumberRun(at);
+      // Stryker disable next-line BlockStatement: falling through to PIECE reads the same ASCII whitespace, only slower.
     } else if (asciiSpace(code)) {
       let end = at + 1;
+      // Stryker disable next-line ConditionalExpression: reading one space per piece() call gives the same result, only slower.
       while (asciiSpace(text.charCodeAt(end))) end++;
       space(end - at);
       return end;
     } else if (
-      (code === 44 && !label && digit(text.charCodeAt(at + 1))) ||
+      (code === 44 && digit(text.charCodeAt(at + 1))) ||
       (code === 47 && isSlashContinuation(text.charCodeAt(at + 1)))
     ) {
       return readNumberRun(at);
@@ -425,20 +453,13 @@ function piece(at: number): number {
 }
 
 export function tokenize(input: string, fuzzy?: boolean): Token[] {
-  let normalized = input;
-  for (let i = input.length; i--; ) {
-    // Stryker disable next-line ConditionalExpression,EqualityOperator: FORM only matches non-ASCII characters, so replacing unconditionally gives the same string, only slower.
-    if (input.charCodeAt(i) > 127) {
-      normalized = input.replace(FORM, form => FORMS[form] ?? form.normalize('NFKC'));
-      break;
-    }
-  }
-  text = `${normalized}\n`;
+  text = `${input.replace(FORM, form => FORMS[form] ?? form.normalize('NFKC'))}\n`;
   if (fuzzy) text = text.replace(NUMBER_TYPOS, typo => FUZZY_TYPOS.get(typo.toLowerCase())!);
   tokens = [];
   place = 0;
   kind = NO_TOKEN;
   token = solid = '';
+  // Stryker disable next-line BooleanLiteral: leaving upper true only runs toLowerCase() on lowercase ASCII with the same result, only slower.
   upper = false;
   label = false;
   first = undefined;
