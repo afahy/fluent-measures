@@ -335,8 +335,15 @@ describe('the lint config for each test format', () => {
     'tsup.config.ts',
     '.github/scripts/pr-state.mjs',
   ])('finds a promise that nothing handles in %s', { timeout: 30_000 }, async filePath => {
+    // With CI=true, the parser reads a file of `project` from disk and ignores the text given here.
+    const textLinter = new ESLint({
+      cwd: root,
+      overrideConfig: {
+        languageOptions: { parserOptions: { disallowAutomaticSingleRunInference: true } },
+      },
+    });
     const code = 'export function start() {\n  Promise.resolve();\n}\n';
-    const [result] = await eslint.lintText(code, { filePath });
+    const [result] = await textLinter.lintText(code, { filePath });
     expect(result.messages.map(message => message.ruleId)).toContain(
       '@typescript-eslint/no-floating-promises'
     );
