@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ParsedValue } from '../src';
+import type { ParsedValue, ParseOptions } from '../src';
 import { fuzz } from './unicodeFuzz';
 
-const parser = vi.hoisted(() => ({
-  parse: (_raw: string): unknown => null,
-  cpuTime: 0,
-}));
+type Parse = (raw: string, options: ParseOptions) => unknown;
 
-vi.mock('../src', () => ({ parseMeasurement: (raw: string): unknown => parser.parse(raw) }));
+const parser = vi.hoisted(() => ({ parse: (() => null) as Parse, cpuTime: 0 }));
+
+vi.mock('../src', () => ({
+  parseMeasurement: (raw: string, options: ParseOptions): unknown => parser.parse(raw, options),
+}));
 vi.mock('node:process', async importOriginal => ({
   ...(await importOriginal<typeof import('node:process')>()),
   cpuUsage: (start?: unknown): { user: number; system: number } => ({
@@ -17,14 +18,19 @@ vi.mock('node:process', async importOriginal => ({
 }));
 
 const RUN = { runs: 2000, seed: 7, timeLimit: 60_000 };
-const result = (part: Partial<ParsedValue>): unknown => ({
-  value: 5,
-  unit: 'ft',
-  type: 'height',
-  matches: [],
-  raw: '',
-  ...part,
-});
+const resultWith =
+  (part: Partial<ParsedValue>): Parse =>
+  (raw, { type, normalizedUnit }) => {
+    const weight = type === 'weight' || normalizedUnit === 'lb' || normalizedUnit === 'kg';
+    return {
+      value: 5,
+      unit: normalizedUnit ?? (weight ? 'lb' : 'ft'),
+      type: weight ? 'weight' : 'height',
+      matches: [],
+      raw,
+      ...part,
+    };
+  };
 const throwsOn =
   (pattern: RegExp) =>
   (raw: string): null => {
@@ -32,7 +38,7 @@ const throwsOn =
     return null;
   };
 
-function failure(parse: (raw: string) => unknown, path?: string): string {
+function failure(parse: Parse, path?: string): string {
   parser.parse = parse;
   parser.cpuTime = 0;
   try {
@@ -68,7 +74,11 @@ describe('the Unicode fuzz test with a broken parser', () => {
     ['no unit', { unit: null }],
     ['a unit of the other type', { unit: 'kg' }],
   ] as const)('finds a result with %s', (_name, part) => {
-    expect(failure(() => result(part))).toContain('Property failed after 1 tests');
+    expect(failure(resultWith(part))).toContain('Property failed');
+  });
+
+  it('accepts valid results', () => {
+    expect(failure(resultWith({}))).toBe('no failure');
   });
 
   it('finds a slow parse', () => {
