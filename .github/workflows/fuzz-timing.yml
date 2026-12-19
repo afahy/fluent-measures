@@ -1,0 +1,42 @@
+name: Fuzz timing (temporary)
+
+on:
+  push:
+    branches: [t3/nightly-unicode-fuzz]
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        with:
+          node-version: 24
+
+      - name: Fuzz parseMeasurement with Unicode strings
+        env:
+          FUZZ_RUNS: 5000000
+          FUZZ_SEED: ${{ github.run_number }}
+        run: pnpm test:unit tests/unicodeFuzz.test.ts
+  coverage:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ matrix.node-version }}
+
+      - run: for seed in 1 2 3 4 5; do FUZZ_SEED=$seed pnpm test:unit:coverage --coverage.thresholds.100=false tests/unicodeFuzz || true; done
