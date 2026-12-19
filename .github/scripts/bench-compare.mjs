@@ -14,7 +14,7 @@ export function medians(report) {
     for (const { fullName, benchmarks } of groups) {
       const group = fullName.slice(fullName.indexOf(' > ') + 3);
       for (const { name, median } of benchmarks) {
-        if (Number.isFinite(median)) times.set(JSON.stringify([group, name]), median);
+        times.set(JSON.stringify([group, name]), Number.isFinite(median) ? median : null);
       }
     }
   }
@@ -39,7 +39,7 @@ export function compare(baseRuns, headRuns) {
     const [group, name] = JSON.parse(key);
     const [base, head] = [baseRuns, headRuns].map(runs => {
       const times = runs.map(run => run.get(key));
-      return times.length > 0 && times.every(time => time !== undefined) ? times : null;
+      return times.length > 0 && times.every(Number.isFinite) ? times : null;
     });
     const before = base && middle(base);
     const after = head && middle(head);
@@ -66,13 +66,22 @@ function code(text) {
 
 function duration(milliseconds) {
   if (milliseconds === null) return 'no result';
-  return milliseconds < 1
-    ? `${(milliseconds * 1000).toPrecision(3)} µs`
-    : `${milliseconds.toPrecision(3)} ms`;
+  if (milliseconds < 0.9995) return `${(milliseconds * 1000).toPrecision(3)} µs`;
+  if (milliseconds < 999.5) return `${milliseconds.toPrecision(3)} ms`;
+  return `${(milliseconds / 1000).toFixed(2)} s`;
 }
 
 function percent(change) {
   return change === null ? '' : `${change < 0 ? '' : '+'}${(change * 100).toFixed(1)}%`;
+}
+
+export function problems(rows) {
+  if (rows.length === 0) return ['The reports list no benchmark.'];
+  const found = rows
+    .filter(row => row.after === null)
+    .map(row => `The head build has no result for ${row.group} > ${row.name}.`);
+  if (rows.every(row => row.before === null)) found.push('The base build has no result at all.');
+  return found;
 }
 
 export function summary(rows, rounds) {
@@ -84,7 +93,8 @@ export function summary(rows, rounds) {
     '',
     `Each time is the middle of ${rounds} alternating runs of main and this PR on one runner. ` +
       `"Faster" and "slower" mark a change of at least ${MIN_CHANGE * 100}% where every run of one ` +
-      'side beat every run of the other. Read any other change as noise. No change here fails the PR.',
+      'side beat every run of the other. Noise can still cause a mark. A change with no mark is ' +
+      'inconclusive. No change here fails the PR.',
   ];
   for (const group of new Set(rows.map(row => row.group))) {
     lines.push('', `### ${group}`, '');
@@ -135,9 +145,8 @@ function main() {
   const text = summary(rows, ROUNDS);
   console.log(text);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text);
-  const missing = rows.filter(row => row.after === null);
-  if (rows.length === 0 || missing.length > 0) {
-    console.error(`The head build has no result for: ${missing.map(row => row.name).join(', ')}`);
+  for (const problem of problems(rows)) {
+    console.error(problem);
     process.exitCode = 1;
   }
 }

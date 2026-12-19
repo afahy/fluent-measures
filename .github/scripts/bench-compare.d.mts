@@ -1,4 +1,4 @@
-export type Medians = Map<string, number>;
+export type Medians = Map<string, number | null>;
 
 export interface Report {
   files: {
@@ -17,4 +17,5 @@ export interface Row {
 
 export function medians(report: Report): Medians;
 export function compare(baseRuns: Medians[], headRuns: Medians[]): Row[];
+export function problems(rows: Row[]): string[];
 export function summary(rows: Row[], rounds: number): string;

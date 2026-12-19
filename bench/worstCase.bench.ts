@@ -16,6 +16,8 @@ const TIMING_TESTS: [name: string, input: string][] = [
   ['x-1;', 'x-1;'.repeat(150_000)],
   ['periods before 5, −11 in', `${'.'.repeat(16_000)}5, −11 in`],
   ['slashes before 5, −11 in', `${'/'.repeat(16_000)}5, −11 in`],
+  ['periods before 5, ﹣11 in', `${'.'.repeat(16_000)}5, ﹣11 in`],
+  ['slashes before 5, ﹣11 in', `${'/'.repeat(16_000)}5, ﹣11 in`],
   ['1’', '1’'.repeat(100_000)],
   ['letters before −5', `${'a'.repeat(100_000)}−5`],
   ['−1 and a space', '−1 '.repeat(50_000)],
