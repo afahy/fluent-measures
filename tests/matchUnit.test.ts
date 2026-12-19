@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { matchUnit } from '../src/matchUnit';
+import { matchAnyUnit, matchUnit } from '../src/matchUnit';
 
 describe('matchUnit', () => {
   describe('basic unit matching', () => {
@@ -136,6 +136,43 @@ describe('matchUnit', () => {
       expect(matchUnit('', 'height', false)).toBeNull();
       expect(matchUnit('', 'weight', false)).toBeNull();
       expect(matchUnit('', 'height', true)).toBeNull();
+    });
+
+    it.each(['__proto__', 'constructor', 'toString', 'valueOf', 'hasOwnProperty'])(
+      'returns null for Object prototype property %s',
+      word => {
+        expect(matchUnit(word, 'height', false)).toBeNull();
+        expect(matchUnit(word, 'height', true)).toBeNull();
+        expect(matchUnit(word, 'weight', false)).toBeNull();
+        expect(matchUnit(word, 'weight', true)).toBeNull();
+        expect(matchAnyUnit(word, false)).toBeNull();
+        expect(matchAnyUnit(word, true)).toBeNull();
+      }
+    );
+
+    it('keeps prime marks out of matchUnit and includes them in matchAnyUnit', () => {
+      expect(matchUnit('′', 'height', false)).toBeNull();
+      expect(matchUnit('″', 'height', false)).toBeNull();
+      expect(matchUnit('′', 'height', true)).toBeNull();
+      expect(matchUnit('″', 'height', true)).toBeNull();
+      expect(matchAnyUnit('′', false)).toBe('ft');
+      expect(matchAnyUnit('″', false)).toBe('in');
+      expect(matchAnyUnit('′', true)).toBe('ft');
+      expect(matchAnyUnit('″', true)).toBe('in');
+    });
+
+    it('matches height, weight, and fuzzy units via matchAnyUnit', () => {
+      expect(matchAnyUnit('ft', false)).toBe('ft');
+      expect(matchAnyUnit('lbs', false)).toBe('lb');
+      expect(matchAnyUnit('kilgrm', false)).toBeNull();
+      expect(matchAnyUnit('kilgrm', true)).toBe('kg');
+      expect(matchAnyUnit('cenitmeters', true)).toBe('cm');
+      expect(matchAnyUnit('fett', false)).toBeNull();
+      expect(matchAnyUnit('fett', true)).toBe('ft');
+      expect(matchAnyUnit('ponds', true)).toBe('lb');
+      expect(matchAnyUnit('fourty', true)).toBeNull();
+      expect(matchAnyUnit('180', true)).toBeNull();
+      expect(matchAnyUnit('', true)).toBeNull();
     });
   });
 });
