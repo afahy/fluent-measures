@@ -29,7 +29,8 @@ input length limit. The public TypeScript input parameter stays `string`.
 
 - Source: `src/parseMeasurement.ts`, `src/types.ts`
 - Tests: `tests/parseMeasurement.nullOptionSentinels.test.ts`, `tests/parseMeasurement.defaultUnit.test.ts`, `tests/parseMeasurement.compactUnits.test.ts`, `tests/parseMeasurement.calculator.test.ts`,
-  `tests/parseMeasurement.inputLimits.test.ts`, `tests/timing.test.ts`
+  `tests/parseMeasurement.inputLimits.test.ts`, `tests/parseMeasurement.callIsolation.test.ts`,
+  `tests/timing.test.ts`
 - The existing long-input tests use `maxLength: Infinity` to continue exercising parsing and
   performance with their original inputs, expected results and time limits.
 - The corpus's surrounding-text length boundary and override entries cover the string inputs.

@@ -248,6 +248,25 @@ describe('pair reader work', () => {
       reader.mockRestore();
     }
   });
+
+  it('does not probe compound continuation after non-compound first unit', () => {
+    const raw = '70 kg, 5\'11"';
+    const reader = vi.spyOn(numbers, 'readNumberTokens');
+    try {
+      expect(parseMeasurement(raw, { type: 'weight' })).toEqual({
+        value: 70,
+        unit: 'kg',
+        type: 'weight',
+        raw,
+        matches: [{ value: 70, unit: 'kg' }],
+      });
+      const calls = reader.mock.calls.filter(([tokens]) => tokens.length > 0);
+      expect(calls).toHaveLength(3);
+      expect(calls.reduce((sum, [tokens]) => sum + tokens.join(' ').length, 0)).toBe(5);
+    } finally {
+      reader.mockRestore();
+    }
+  });
 });
 
 describe('wrapped entry reader work', () => {
