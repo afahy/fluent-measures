@@ -58,7 +58,7 @@ A `// Stryker disable next-line <mutator>: <reason>` comment must have a reason.
 
 ### Bundle size
 
-The budgets are 6.0 kB for `dist/index.js` and 6.0 kB for `dist/index.cjs`, minified and
+The budgets are 6.5 kB for `dist/index.js` and 6.5 kB for `dist/index.cjs`, minified and
 Brotli-compressed. `.size-limit.cjs` sets them; if this note disagrees, that file is right.
 
 ### Benchmarks

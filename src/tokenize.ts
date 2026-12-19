@@ -57,7 +57,7 @@ const LABEL_NUMERALS = new RegExp(`^[\\d.${FRACTIONS}]*,`);
 const COMMA_NUMBER = /[.,]?\d(?:[\d.,]*\d)?/g;
 
 const digit = (code: number): boolean => code > 47 && code < 58;
-const digitOrPeriod = (code: number): boolean => code === 46 || digit(code);
+export const digitOrPeriod = (code: number): boolean => code === 46 || digit(code);
 const asciiLetter = (code: number): boolean =>
   code === 95 || ((code | 32) > 96 && (code | 32) < 123);
 const asciiSpace = (code: number): boolean => code === 32 || (code > 8 && code < 14);

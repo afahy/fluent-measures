@@ -25,6 +25,8 @@
 - `.github/workflows/`: CI, review and release workflows. `.github/scripts/`: the scripts they
   run.
 - `RELEASING.md`: the maintainer's release process.
+- `SECURITY.md`: how to report a vulnerability, and the threat model. Update it when a PR changes a
+  mitigation or closes a gap that it names.
 
 ## Skills
 
