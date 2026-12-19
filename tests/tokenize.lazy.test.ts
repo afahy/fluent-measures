@@ -42,6 +42,7 @@ describe('lazy tokenizer parity across chunk boundaries', () => {
     [`${'5'.repeat(63)}''`, false],
     [`5${' '.repeat(70)}ft`, false],
     [`kg −a${' '.repeat(70)}five`, false],
+    [`kg${' '.repeat(57)}−seventeen`, false],
     [`kg −5${' '.repeat(70)}`, false],
     [`kg ﹣a${' '.repeat(70)}five`, false],
     [`kg −a${' '.repeat(70)}x`, false],
@@ -70,6 +71,12 @@ describe('lazy tokenizer parity across chunk boundaries', () => {
     [`${'a'.repeat(63)}㎏`, true],
     [`${'a'.repeat(63)}ａ`, true],
     [`${'a'.repeat(63)}５`, true],
+    [`${';'.repeat(61)}I'mＫ`, false],
+    [`${' '.repeat(59)}five’ｓ`, false],
+    [`${' '.repeat(62)}5´´`, false],
+    [`${' '.repeat(56)}1234,567８`, false],
+    [`${' '.repeat(63)}−１`, false],
+    [`${'a'.repeat(64)}ａ`, false],
     ['5 ft 11 in', false],
     ['', false],
   ] as [string, boolean][])('matches tokenize() for input %# (fuzzy=%s)', (input, fuzzy) => {
@@ -87,6 +94,7 @@ describe('lazy tokenizer parity across chunk boundaries', () => {
       { text: 'ft', start: 2, end: 4 },
       { text: '\0', start: 5, end: 6 },
     ]);
+    expect(drainLazy('a1,12,34,567')).toEqual([{ text: '\0', start: 0, end: 1 }]);
     expect(tokenize('5 ft 12,34,567')).toEqual([]);
   });
 
@@ -139,11 +147,12 @@ describe('lazy tokenizer parity across chunk boundaries', () => {
       { text: '70', start: 0, end: 2 },
       { text: 'kg', start: 3, end: 5 },
     ]);
-    expect(drainLazy(`${'\t'.repeat(61)}I'm 5`)).toEqual([
-      { text: "i'm", start: 61, end: 64 },
-      { text: '5', start: 65, end: 66 },
+    expect(drainLazy(`${'\u00A0'.repeat(61)}I'mK`)).toEqual([
+      { text: 'i', start: 61, end: 62 },
+      { text: "'", start: 62, end: 63 },
+      { text: 'mk', start: 63, end: 65 },
     ]);
-    expect(drainLazy(`five${'\t'.repeat(59)}’a`)).toEqual([
+    expect(drainLazy(`five${'\u00A0'.repeat(59)}’a`)).toEqual([
       { text: 'five', start: 0, end: 4 },
       { text: '’', start: 63, end: 64 },
       { text: 'a', start: 64, end: 65 },
@@ -151,6 +160,11 @@ describe('lazy tokenizer parity across chunk boundaries', () => {
     const emojiTokens = drainLazy(`${'€'.repeat(63)}😀`);
     expect(emojiTokens).toHaveLength(64);
     expect(emojiTokens[63]).toEqual({ text: '😀', start: 63, end: 65 });
+    expect(drainLazy(`kg${' '.repeat(57)}−seventeen`)).toEqual([
+      { text: 'kg', start: 0, end: 2 },
+      { text: '-', start: 59, end: 60 },
+      { text: 'seventeen', start: 60, end: 69 },
+    ]);
   });
 
   it('checks skipSpaces and normAscii boundaries', () => {

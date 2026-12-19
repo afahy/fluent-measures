@@ -1,3 +1,26 @@
+export function isOneEdit(a: string, b: string): boolean {
+  const aLen = a.length;
+  const bLen = b.length;
+  if (aLen > bLen) return isOneEdit(b, a);
+  const diff = bLen - aLen;
+  if (diff > 1) return false;
+  let i = 0;
+  let j = 0;
+  let edited = false;
+  while (i < aLen) {
+    if (a.charCodeAt(i) === b.charCodeAt(j)) {
+      i++;
+      j++;
+    } else {
+      if (edited) return false;
+      edited = true;
+      if (!diff) i++;
+      j++;
+    }
+  }
+  return edited || diff === 1;
+}
+
 export function levenshtein(a: string, b: string): number {
   const row = Array.from({ length: b.length + 1 }, (_, j) => j);
   for (let i = 1; i <= a.length; i++) {

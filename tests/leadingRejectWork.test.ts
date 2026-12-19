@@ -65,6 +65,7 @@ describe('early rejection skips tokenization', () => {
     ['\u0008 5 ft', {}],
     ['\u000E 5 ft', {}],
     ['\u007F 5 ft', {}],
+    ['x\u007F 5 ft', {}],
     ['\u00A1 5 ft', {}],
     ['\uFF00 5 ft', {}],
     ['\uFF5F 5 ft', {}],
@@ -129,32 +130,35 @@ describe('early admission preserves legacy quirky prefixes', () => {
   });
 });
 
-describe('lazy chunking bounds characters normalized on valid-prefix invalid inputs', () => {
+describe('lazy chunking bounds characters scanned on valid-prefix invalid inputs', () => {
   it.each([
     ['kg-1;'.repeat(120_000), {}, 64, 64],
     [`kg-1;${'a'.repeat(10_000)}`, {}, 64, 64],
     ['1’'.repeat(100_000), {}, 64, 64],
-    ['kg-1;'.repeat(120_000), { fuzzy: true }, 64, 71],
-    [`kg-1;${'a'.repeat(10_000)}`, { fuzzy: true }, 65, 71],
-    [`70 kg ;${'1'.repeat(10_000)}`, { fuzzy: true }, 65, 71],
+    [`ｋg-1;${'a'.repeat(10_000)}`, {}, 64, 64],
+    ['kg-1;'.repeat(120_000), { fuzzy: true }, 64, 70],
+    [`kg-1;${'a'.repeat(10_000)}`, { fuzzy: true }, 65, 70],
+    [`70 kg ;${'1'.repeat(10_000)}`, { fuzzy: true }, 65, 70],
   ] as [string, ParseOptions, number, number][])(
-    'normalizes between %i and %i characters per chunk for case %#',
+    'scans bounded chunks for case %#',
     (raw, options, minChunk, maxChunk) => {
-      let maxNormalized = 0;
-      const original = String.prototype.replace;
-      const replace = vi.spyOn(String.prototype, 'replace').mockImplementation(function (
-        this: string,
-        ...args: Parameters<typeof original>
+      let maxScanned = 0;
+      const originalExec = RegExp.prototype.exec;
+      const execSpy = vi.spyOn(RegExp.prototype, 'exec').mockImplementation(function (
+        this: RegExp,
+        value: string
       ) {
-        maxNormalized = Math.max(maxNormalized, this.length);
-        return Reflect.apply(original, this, args) as string;
+        if (!this.global && this.source.includes('㎝')) {
+          maxScanned = Math.max(maxScanned, value.length);
+        }
+        return originalExec.call(this, value);
       });
       try {
         expect(parseMeasurement(raw, { ...options, maxLength: Infinity })).toBeNull();
-        expect(maxNormalized).toBeGreaterThanOrEqual(minChunk);
-        expect(maxNormalized).toBeLessThanOrEqual(maxChunk);
+        expect(maxScanned).toBeGreaterThanOrEqual(minChunk);
+        expect(maxScanned).toBeLessThanOrEqual(maxChunk);
       } finally {
-        replace.mockRestore();
+        execSpy.mockRestore();
       }
     }
   );
