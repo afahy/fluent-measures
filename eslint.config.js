@@ -130,16 +130,17 @@ export default [
     },
   },
   {
+    files: [...TYPE_CHECKED, ...SCRIPT_FILES],
+    languageOptions: { parser: tsParser, parserOptions: { tsconfigRootDir: root } },
+    plugins: { '@typescript-eslint': tseslint },
+  },
+  {
     files: TYPE_CHECKED,
-    languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: root } },
+    languageOptions: { parserOptions: { projectService: true } },
   },
   {
     files: SCRIPT_FILES,
-    languageOptions: {
-      parser: tsParser,
-      parserOptions: { project: SCRIPTS_PROJECT, tsconfigRootDir: root },
-    },
-    plugins: { '@typescript-eslint': tseslint },
+    languageOptions: { parserOptions: { project: SCRIPTS_PROJECT } },
   },
   {
     files: TYPE_CHECKED_SCRIPTS,
