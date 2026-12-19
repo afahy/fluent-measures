@@ -25,7 +25,7 @@ const PIECE = new RegExp(
 const WORD_PART = /[\p{L}\p{M}\p{N}_]/u;
 
 const FORM = /[！-～㎝㎏´ʹʺ]/g;
-const HAS_FORM = /[！-～㎝㎏´ʹʺ]/;
+const HAS_FORM = new RegExp(FORM.source);
 const FORMS: Record<string, string> = { '´': '′', ʹ: '′', ʺ: '″' };
 const normalizeForm = (form: string): string => FORMS[form] ?? form.normalize('NFKC');
 
@@ -125,9 +125,7 @@ function reset(): void {
 }
 
 function normalizeForms(): boolean {
-  // Stryker disable next-line ConditionalExpression: evaluating this guard as false only repeats HAS_FORM.test with the same tokens.
   if (normalized) return false;
-  // Stryker disable next-line BooleanLiteral: leaving normalized false only repeats HAS_FORM.test on later non-ASCII pieces.
   normalized = true;
   const found = HAS_FORM.test(text);
   if (found) text = text.replace(FORM, normalizeForm);

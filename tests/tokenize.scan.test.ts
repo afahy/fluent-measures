@@ -4,20 +4,28 @@ import { tokenize } from '../src/tokenize';
 const tokens = (input: string, fuzzy?: boolean): [string, number, number][] =>
   tokenize(input, fuzzy).map(({ text, start, end }) => [text, start, end]);
 
-function measureFastPathWork(input: string): { replaceCalls: number; pieceExecCalls: number } {
+function measureFastPathWork(
+  input: string,
+  fuzzy?: boolean
+): { formTestCalls: number; formReplaceCalls: number; pieceExecCalls: number } {
   const originalExec = RegExp.prototype.exec;
+  let formTestCalls = 0;
   let pieceExecCalls = 0;
   const execSpy = vi.spyOn(RegExp.prototype, 'exec').mockImplementation(function (
     this: RegExp,
     value: string
   ) {
     if (this.unicode && this.sticky) pieceExecCalls++;
+    else if (!this.global && this.source.includes('㎝')) formTestCalls++;
     return originalExec.call(this, value);
   });
   const replaceSpy = vi.spyOn(String.prototype, 'replace');
   try {
-    tokenize(input);
-    return { replaceCalls: replaceSpy.mock.calls.length, pieceExecCalls };
+    tokenize(input, fuzzy);
+    const formReplaceCalls = replaceSpy.mock.calls.filter(
+      ([pattern]) => pattern instanceof RegExp && pattern.global && pattern.source.includes('㎝')
+    ).length;
+    return { formTestCalls, formReplaceCalls, pieceExecCalls };
   } finally {
     execSpy.mockRestore();
     replaceSpy.mockRestore();
@@ -1015,24 +1023,48 @@ describe('tokenize: the single scan', () => {
     'five feet eleven inches',
     'height\n-5ft',
     'height\t\n\v\f\r 180 lbs',
+    '5\t11\r\n\v\f',
     '5’11”',
     '5′11″',
     '−5 ft',
-  ])('skips FORM replacement and PIECE regex for %j', input => {
-    expect(measureFastPathWork(input)).toEqual({ replaceCalls: 0, pieceExecCalls: 0 });
+  ])('skips FORM test, FORM replacement, and PIECE regex for %j', input => {
+    expect(measureFastPathWork(input)).toEqual({
+      formTestCalls: 0,
+      formReplaceCalls: 0,
+      pieceExecCalls: 0,
+    });
   });
 
-  it.each(['70 kg 🧊', '5　　ft', 'aé'])(
-    'skips FORM replacement for non-form Unicode %j',
+  it.each(['70 kg 🧊', '70 kg 🧊 🧊', 'é é é é', '5　　ft', 'aé'])(
+    'checks HAS_FORM once and skips FORM replacement for non-form Unicode %j',
     input => {
-      expect(measureFastPathWork(input).replaceCalls).toBe(0);
+      const { formTestCalls, formReplaceCalls } = measureFastPathWork(input);
+      expect({ formTestCalls, formReplaceCalls }).toEqual({
+        formTestCalls: 1,
+        formReplaceCalls: 0,
+      });
     }
   );
 
-  it.each(['１８０ｃｍ', '180 ㎝', '70 ㎏', '5´11´´', '5ʹ11ʺ'])(
-    'runs FORM replacement once for %j',
+  it.each(['fourty kg', 'é é é é'])(
+    'checks HAS_FORM once and skips FORM replacement in fuzzy mode for %j',
     input => {
-      expect(measureFastPathWork(input).replaceCalls).toBe(1);
+      const { formTestCalls, formReplaceCalls } = measureFastPathWork(input, true);
+      expect({ formTestCalls, formReplaceCalls }).toEqual({
+        formTestCalls: 1,
+        formReplaceCalls: 0,
+      });
+    }
+  );
+
+  it.each(['１８０ｃｍ', '１８０ 🧊', '180 ㎝', '70 ㎏', '5´11´´', '5ʹ11ʺ'])(
+    'checks HAS_FORM once and runs FORM replacement once for %j',
+    input => {
+      const { formTestCalls, formReplaceCalls } = measureFastPathWork(input);
+      expect({ formTestCalls, formReplaceCalls }).toEqual({
+        formTestCalls: 1,
+        formReplaceCalls: 1,
+      });
     }
   );
 });
