@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const ROUNDS = 5;
+const ROUNDS = 7;
 const MIN_CHANGE = 0.05;
 
 export function medians(report) {
