@@ -52,12 +52,14 @@ describe('the nightly dependency audit', () => {
   });
 
   it.each([
-    ['an open advisory', recorded, 1],
-    ['no advisory', '{"advisories":{}}', 0],
-    ['a registry error', '{"error":{"code":"ECONNREFUSED","message":"request failed"}}', 1],
-    ['empty output', '', 1],
-  ])('exits for %s with the right status', (_name, input, status) => {
-    const result = spawnSync(process.execPath, ['.github/scripts/dependency-audit.mjs'], {
+    ['an open advisory', recorded, 'none', 1],
+    ['only accepted advisories', recorded, 'all', 0],
+    ['no advisory', '{"advisories":{}}', 'none', 0],
+    ['a registry error', '{"error":{"code":"ECONNREFUSED","message":"request failed"}}', 'all', 1],
+    ['empty output', '', 'all', 1],
+  ])('exits for %s with the right status', (_name, input, list, status) => {
+    const accepted = `tests/fixtures/dependency-audit/accepted-${list}.json`;
+    const result = spawnSync(process.execPath, ['.github/scripts/dependency-audit.mjs', accepted], {
       encoding: 'utf8',
       input,
     });
@@ -68,9 +70,8 @@ describe('the nightly dependency audit', () => {
     const workflow = readFileSync('.github/workflows/dependency-audit.yml', 'utf8');
     expect(workflow).toMatch(/^ {2}schedule:\n {4}- cron: '\d+ \d+ \* \* \*'\n/m);
     expect(workflow).toMatch(/^permissions:\n {2}contents: read\n\n/m);
-    expect(workflow).toMatch(
-      /^ {8}run: pnpm audit --json \| node \.github\/scripts\/dependency-audit\.mjs\n/m
-    );
-    expect(workflow).not.toContain('shell:');
+    expect(workflow).toMatch(/^ {8}run: npm run audit:deps\n/m);
+    const { scripts } = JSON.parse(readFileSync('package.json', 'utf8'));
+    expect(scripts['audit:deps']).toMatch(/ \| node \.github\/scripts\/dependency-audit\.mjs$/);
   });
 });

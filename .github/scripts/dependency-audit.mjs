@@ -40,7 +40,7 @@ export function compare(findings, accepted) {
 
 function main() {
   const findings = readReport(readFileSync(0, 'utf8'));
-  const accepted = readAccepted(readFileSync(ACCEPTED, 'utf8'));
+  const accepted = readAccepted(readFileSync(process.argv[2] ?? ACCEPTED, 'utf8'));
   const { open, unused } = compare(findings, accepted);
   for (const finding of open) {
     const { advisory, package: name, summary } = finding;
