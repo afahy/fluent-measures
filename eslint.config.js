@@ -9,8 +9,8 @@ import ts from 'typescript';
 import vitestChains from './eslint-rules/vitest-chains.js';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
-const tsconfig = JSON.parse(readFileSync(new URL('./tsconfig.json', import.meta.url), 'utf8'));
-const { compilerOptions } = tsconfig;
+const readJson = file => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
+const { compilerOptions } = readJson('tsconfig.json');
 const strict = tseslint.configs['strict-type-checked'].rules;
 const compilerChecks = Object.fromEntries(
   Object.entries(tseslint.configs['flat/eslint-recommended'].rules).filter(
@@ -21,20 +21,19 @@ const compilerChecks = Object.fromEntries(
 const TS_TESTS = 'tests/**/*.{ts,mts,cts,tsx}';
 const JS_TESTS = 'tests/**/*.{js,mjs,cjs,jsx}';
 const ROOT_TS_CONFIGS = '*.ts';
-const SCRIPT_TYPES = '.github/scripts/*.d.mts';
+const SCRIPT_TYPES = '.github/scripts/**/*.d.mts';
 // The parser can't give type information for a path that isn't in a TypeScript project, such as the
 // virtual paths in tests/lintFormats.test.ts. Those paths get only the rules without types.
-const PROJECT_FILES = ts
-  .parseJsonConfigFileContent(tsconfig, ts.sys, root)
-  .fileNames.map(file => relative(root, file).replaceAll('\\', '/'));
-const CONFIGS_OUTSIDE_PROJECT = ['tsup.config.ts', 'vitest.package.config.ts'];
-// Tests import vitest.config.ts and each declaration file, so the project contains them too.
-const TYPE_CHECKED = [
-  ...PROJECT_FILES,
-  'vitest.config.ts',
-  SCRIPT_TYPES,
-  ...CONFIGS_OUTSIDE_PROJECT,
-];
+const projectFiles = project =>
+  ts
+    .parseJsonConfigFileContent(readJson(project), ts.sys, root)
+    .fileNames.map(file => relative(root, file).replaceAll('\\', '/'));
+const TYPE_CHECKED = projectFiles('tsconfig.json');
+// Only ESLint uses this project. It has the root configs, the scripts and the .mjs tests.
+const SCRIPTS_PROJECT = 'tsconfig.scripts.json';
+const SCRIPT_FILES = projectFiles(SCRIPTS_PROJECT);
+const TYPE_CHECKED_CONFIGS = SCRIPT_FILES.filter(file => file.endsWith('.ts'));
+const TYPE_CHECKED_SCRIPTS = SCRIPT_FILES.filter(file => !file.endsWith('.ts'));
 const EXAMPLE_TESTS = ['tests/{docsExamples,docsPage,readme}.test.ts'];
 const EXEC_SPY_TEST = 'tests/tokenize.scan.test.ts';
 const NODE_SCRIPTS = [
@@ -132,12 +131,27 @@ export default [
   },
   {
     files: TYPE_CHECKED,
+    languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: root } },
+  },
+  {
+    files: SCRIPT_FILES,
     languageOptions: {
-      parserOptions: {
-        projectService: { allowDefaultProject: CONFIGS_OUTSIDE_PROJECT },
-        tsconfigRootDir: root,
-      },
+      parser: tsParser,
+      parserOptions: { project: SCRIPTS_PROJECT, tsconfigRootDir: root },
     },
+    plugins: { '@typescript-eslint': tseslint },
+  },
+  {
+    files: TYPE_CHECKED_SCRIPTS,
+    // The scripts have few type annotations, so the other rules that need types report each `any`.
+    rules: {
+      '@typescript-eslint/await-thenable': 'error',
+      '@typescript-eslint/no-floating-promises': 'error',
+      '@typescript-eslint/no-misused-promises': 'error',
+    },
+  },
+  {
+    files: [...TYPE_CHECKED, ...TYPE_CHECKED_CONFIGS],
     rules: {
       ...strict,
       '@typescript-eslint/no-unused-vars': ['error', UNUSED],
@@ -148,13 +162,18 @@ export default [
         'error',
         { ...strict['@typescript-eslint/restrict-template-expressions'][1], allowNumber: true },
       ],
+    },
+  },
+  {
+    files: ['src/**/*.ts', TS_TESTS],
+    rules: {
       // `!` adds no code. In src/, a check in its place adds bundle size and a branch that no input
       // reaches, which fails the 100% coverage limit. In a test, a wrong `!` fails the test.
       '@typescript-eslint/no-non-null-assertion': 'off',
     },
   },
   {
-    files: ['src/**/*.ts'],
+    files: ['src/parseMeasurement.ts'],
     rules: {
       // `options = undefined` keeps `parseMeasurement.length` at 1.
       '@typescript-eslint/no-useless-default-assignment': 'off',

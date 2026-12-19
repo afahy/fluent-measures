@@ -288,46 +288,59 @@ describe('the lint config for each test format', () => {
     expect(config.languageOptions.parserOptions.projectService).toBeUndefined();
   });
 
-  it('turns on the rules that need types for each file in src/, tests/ and the script types', async () => {
-    const files = ['src', 'tests', '.github/scripts'].flatMap(directory =>
-      readdirSync(join(root, directory), { encoding: 'utf8', recursive: true })
-        .map(file => `${directory}/${file.replace(/\\/g, '/')}`)
-        .filter(file =>
-          directory === '.github/scripts' ? file.endsWith('.d.mts') : /\.[cm]?tsx?$/.test(file)
-        )
-    );
-    expect(files).toEqual(
-      expect.arrayContaining(['src/index.ts', 'tests/timing.ts', '.github/scripts/pr-state.d.mts'])
-    );
-    const configs = await Promise.all(
-      [...files, 'tsup.config.ts', 'vitest.config.ts', 'vitest.package.config.ts'].map(
-        async file => {
-          const config = (await eslint.calculateConfigForFile(file)) as {
-            languageOptions: { parserOptions: Record<string, unknown> };
-            rules: Record<string, [number, ...unknown[]]>;
-          };
-          return {
-            file,
-            types: config.languageOptions.parserOptions.projectService !== undefined,
-            severity: config.rules['@typescript-eslint/no-floating-promises'][0],
-          };
-        }
+  it('finds promises with type information in each TypeScript file and script', async () => {
+    const nested = ['src', 'tests', '.github', '.claude/skills'].flatMap(directory =>
+      readdirSync(join(root, directory), { encoding: 'utf8', recursive: true }).map(
+        file => `${directory}/${file.replace(/\\/g, '/')}`
       )
     );
-    expect(configs.filter(({ types, severity }) => !types || severity !== 2)).toEqual([]);
+    const files = [
+      ...readdirSync(root).filter(file => file.endsWith('.config.ts')),
+      ...nested,
+    ].filter(file => /\.[cm]?tsx?$/.test(file) || file.endsWith('.mjs'));
+    expect(files).toEqual(
+      expect.arrayContaining([
+        'src/index.ts',
+        'tests/timing.ts',
+        'tsup.config.ts',
+        '.github/scripts/pr-state.d.mts',
+        '.github/scripts/pr-state.mjs',
+        '.claude/skills/usability-hill-climb/grade.mjs',
+        'tests/mutationShards.test.mjs',
+      ])
+    );
+    const configs = await Promise.all(
+      files.map(async file => {
+        const config = (await eslint.calculateConfigForFile(file)) as {
+          languageOptions: { parserOptions: Record<string, unknown> };
+          rules: Partial<Record<string, [number, ...unknown[]]>>;
+        };
+        const { project, projectService } = config.languageOptions.parserOptions;
+        return {
+          file,
+          projects: [project, projectService].filter(Boolean).length,
+          severity: config.rules['@typescript-eslint/no-floating-promises']?.[0],
+        };
+      })
+    );
+    expect(configs.filter(({ projects, severity }) => projects !== 1 || severity !== 2)).toEqual(
+      []
+    );
   });
 
-  it.each(['src/units.ts', 'tests/timing.ts', 'vitest.config.ts', 'tsup.config.ts'])(
-    'finds a promise that nothing handles in %s',
-    { timeout: 30_000 },
-    async filePath => {
-      const code = 'export const start = (): void => {\n  Promise.resolve();\n};\n';
-      const [result] = await eslint.lintText(code, { filePath });
-      expect(result.messages.map(message => message.ruleId)).toEqual([
-        '@typescript-eslint/no-floating-promises',
-      ]);
-    }
-  );
+  it.each([
+    'src/units.ts',
+    'tests/timing.ts',
+    'vitest.config.ts',
+    'tsup.config.ts',
+    '.github/scripts/pr-state.mjs',
+  ])('finds a promise that nothing handles in %s', { timeout: 30_000 }, async filePath => {
+    const code = 'export function start() {\n  Promise.resolve();\n}\n';
+    const [result] = await eslint.lintText(code, { filePath });
+    expect(result.messages.map(message => message.ruleId)).toContain(
+      '@typescript-eslint/no-floating-promises'
+    );
+  });
 
   it.each([
     "export const u = (): URL => new URL('http://a');",
