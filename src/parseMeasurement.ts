@@ -359,6 +359,7 @@ function readPart(start: number, limit: number, bareUnit?: Unit): Part | null {
     unitAt(at + 1)
   )
     at++;
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: at >= limit only lands on tokens.length, a closing bracket, or a numeric split token, where readUnit returns null.
   const suffix = at < limit ? readUnit(at, false) : null;
   if (suffix) return { value: number.value, unit: suffix.unit, end: suffix.end, suffix: true };
   return bareUnit && number.value > 0
@@ -437,7 +438,12 @@ function expression(start: number, limit: number, close?: string): Expression | 
   }
   if (QUALIFIERS.has(text(at))) at++;
   const first = readPart(at, limit);
-  if (!first || first.end > limit) return null;
+  if (
+    !first ||
+    // Stryker disable next-line ConditionalExpression: readPart never crosses tokens.length or a matched closing bracket, so first.end <= limit.
+    first.end > limit
+  )
+    return null;
   const parts: QualifiedMatch[] = [{ value: first.value, unit: first.unit }];
   let end = first.end;
   const nextUnit = NEXT_PART[first.unit];
@@ -456,6 +462,7 @@ function expression(start: number, limit: number, close?: string): Expression | 
       }
       if (
         next &&
+        // Stryker disable next-line ConditionalExpression: readPart never crosses tokens.length or a matched closing bracket, so next.end <= limit.
         next.end <= limit &&
         next.unit === nextUnit &&
         Number.isInteger(first.value) &&
