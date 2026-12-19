@@ -25,7 +25,9 @@ const PIECE = new RegExp(
 const WORD_PART = /[\p{L}\p{M}\p{N}_]/u;
 
 const FORM = /[！-～㎝㎏´ʹʺ]/g;
+const HAS_FORM = new RegExp(FORM.source);
 const FORMS: Record<string, string> = { '´': '′', ʹ: '′', ʺ: '″' };
+const normalizeForm = (form: string): string => FORMS[form] ?? form.normalize('NFKC');
 
 const NUMBER_TYPOS = new RegExp(
   String.raw`\b(?:${[...FUZZY_TYPOS]
@@ -58,6 +60,7 @@ const digit = (code: number): boolean => code > 47 && code < 58;
 export const digitOrPeriod = (code: number): boolean => code === 46 || digit(code);
 const asciiLetter = (code: number): boolean =>
   code === 95 || ((code | 32) > 96 && (code | 32) < 123);
+const asciiSpace = (code: number): boolean => code === 32 || (code > 8 && code < 14);
 // Stryker disable next-line Regex: a shorter match leaves the rest to the next pieces, which add it to the same word.
 const DIGITS_AND_LETTERS = /(?:\d+[A-Za-z_]+)*/y;
 
@@ -101,6 +104,7 @@ const WORD_TOKEN = 1;
 const NUMBER_TOKEN = 2;
 
 let text: string;
+let normalized: boolean;
 let tokens: Token[];
 let place: number;
 let token: string;
@@ -109,6 +113,24 @@ let solid: string;
 let label: boolean;
 let first: number | undefined;
 let unitEnd: number;
+
+function reset(): void {
+  tokens = [];
+  place = 0;
+  kind = NO_TOKEN;
+  token = solid = '';
+  label = false;
+  first = undefined;
+  unitEnd = -1;
+}
+
+function normalizeForms(): boolean {
+  if (normalized) return false;
+  normalized = true;
+  const found = HAS_FORM.test(text);
+  if (found) text = text.replace(FORM, normalizeForm);
+  return found;
+}
 
 function push(word: string): void {
   tokens.push({ text: word, start: place, end: (place += word.length) });
@@ -197,7 +219,7 @@ function afterNumber(at: number): boolean {
   const last = text[end - 1];
   if (DIGIT_OR_FRACTION.test(last) || (MARK.test(last) && DIGIT_OR_FRACTION.test(text[end - 2])))
     return true;
-  if (!/[a-z]/i.test(last) || /[a-z]/i.test(text[at + 1])) return false;
+  if (!/[a-z]/i.test(last) || /[a-z]/i.test(text[at + 1] ?? '')) return false;
   if (wordEnd(end)) return true;
   for (const word of ['half', 'a', 'and']) {
     if (text.slice(end - word.length, end).toLowerCase() !== word) return false;
@@ -222,8 +244,8 @@ function readRun(at: number, run: string): number {
   else {
     read = readNumber(run, label, /[\p{L}'"′″]$/u.test(solid));
     if (read === undefined) {
-      tokens = [];
-      return Infinity;
+      reset();
+      return normalizeForms() ? 0 : Infinity;
     }
     label &&= NUMERALS.test(run);
     for (let start = 0, end = 0; start < read.length; start = end) {
@@ -274,7 +296,7 @@ function word(at: number, letters: string, isUnit: boolean): number {
     (letters === 'i' || letters === 'I') &&
     (text[end] === "'" || text[end] === '’') &&
     (text[end + 1] === 'm' || text[end + 1] === 'M') &&
-    !/[a-z_]/.test(text[end + 2].toLowerCase())
+    !/[a-z_]/.test((text[end + 2] ?? '').toLowerCase())
   ) {
     close();
     push(text.slice(at, end + 2).toLowerCase());
@@ -306,7 +328,7 @@ function piece(at: number): number {
       end = DIGITS_AND_LETTERS.lastIndex;
     }
     // Stryker disable next-line ConditionalExpression,EqualityOperator: the pattern below reads the same letters, and a letter that isn't ASCII after them.
-    if (text.charCodeAt(end) < 128) return word(at, text.slice(at, end), isUnit);
+    if (!(text.charCodeAt(end) > 127)) return word(at, text.slice(at, end), isUnit);
   }
   if (code > 127 ? NUMBER_START.test(text[at]) : code > 43 && code < 58 && code !== 45) {
     NUMBER_RUN.lastIndex = at;
@@ -314,13 +336,14 @@ function piece(at: number): number {
     // Stryker disable next-line MethodExpression: spaces at the end of a run change nothing in it, and readRun reads them as spaces.
     return readRun(at, text.slice(at, NUMBER_RUN.lastIndex).trimEnd());
   }
-  if (code === 32) {
+  if (asciiSpace(code)) {
     let end = at + 1;
-    while (text.charCodeAt(end) === 32) end++;
+    // Stryker disable next-line ConditionalExpression: reading one space per iteration gives the same tokens and offsets, only slower.
+    while (asciiSpace(text.charCodeAt(end))) end++;
     space(end - at);
     return end;
   }
-  if (code < 128 && !asciiLetter(code) && (code < 9 || code > 13)) {
+  if (code < 128 && !asciiLetter(code)) {
     close();
     push(text[at]);
     solid = text[at];
@@ -329,6 +352,10 @@ function piece(at: number): number {
   }
   // Stryker disable next-line ConditionalExpression: the pattern below reads each mark too, only slower.
   if (MARKS.includes(text[at])) return other(at);
+  if (normalizeForms()) {
+    reset();
+    return 0;
+  }
   PIECE.lastIndex = at;
   const [, spaces, letters] = PIECE.exec(text)!;
   if (spaces) space(spaces.length);
@@ -339,16 +366,15 @@ function piece(at: number): number {
 }
 
 export function tokenize(input: string, fuzzy?: boolean): Token[] {
-  text = `${input.replace(FORM, form => FORMS[form] ?? form.normalize('NFKC'))}\n`;
-  if (fuzzy) text = text.replace(NUMBER_TYPOS, typo => FUZZY_TYPOS.get(typo.toLowerCase())!);
-  tokens = [];
-  place = 0;
-  kind = NO_TOKEN;
-  token = solid = '';
-  label = false;
-  first = undefined;
-  unitEnd = -1;
+  text = input;
+  normalized = false;
+  if (fuzzy) {
+    normalizeForms();
+    text = text.replace(NUMBER_TYPOS, typo => FUZZY_TYPOS.get(typo.toLowerCase())!);
+  }
+  reset();
   for (let at = 0; at < text.length; ) at = piece(at);
+  close();
   text = '';
   return tokens;
 }
