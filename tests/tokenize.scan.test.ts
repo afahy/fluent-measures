@@ -1,8 +1,28 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { tokenize } from '../src/tokenize';
 
-const tokens = (input: string): [string, number, number][] =>
-  tokenize(input).map(({ text, start, end }) => [text, start, end]);
+const tokens = (input: string, fuzzy?: boolean): [string, number, number][] =>
+  tokenize(input, fuzzy).map(({ text, start, end }) => [text, start, end]);
+
+function measureFastPathWork(input: string): { replaceCalls: number; pieceExecCalls: number } {
+  const originalExec = RegExp.prototype.exec;
+  let pieceExecCalls = 0;
+  const execSpy = vi.spyOn(RegExp.prototype, 'exec').mockImplementation(function (
+    this: RegExp,
+    value: string
+  ) {
+    if (this.unicode && this.sticky) pieceExecCalls++;
+    return originalExec.call(this, value);
+  });
+  const replaceSpy = vi.spyOn(String.prototype, 'replace');
+  try {
+    tokenize(input);
+    return { replaceCalls: replaceSpy.mock.calls.length, pieceExecCalls };
+  } finally {
+    execSpy.mockRestore();
+    replaceSpy.mockRestore();
+  }
+}
 
 describe('tokenize: the single scan', () => {
   it.each([
@@ -847,7 +867,172 @@ describe('tokenize: the single scan', () => {
     ['aⅫ', [['aⅻ', 0, 2]]],
     ['Ⅰ', [['ⅰ', 0, 1]]],
     ['5/2kg', [['xkg', 0, 3]]],
+    [
+      '\x085\x0e',
+      [
+        ['\x08', 0, 1],
+        ['5', 1, 2],
+        ['\x0e', 2, 3],
+      ],
+    ],
+    ['\t\n\v\f\r 5', [['5', 6, 7]]],
+    [
+      '5 \t\n\v\f\r 11',
+      [
+        ['5', 0, 1],
+        ['11', 8, 10],
+      ],
+    ],
+    [' 5', [['5', 1, 2]]],
+    [
+      '180 lbs\r\n',
+      [
+        ['180', 0, 3],
+        ['lbs', 4, 7],
+      ],
+    ],
+    ["I'm", [["i'm", 0, 3]]],
+    ['I’m', [['i’m', 0, 3]]],
+    [
+      'five”',
+      [
+        ['five', 0, 4],
+        ['"', 4, 5],
+      ],
+    ],
+    ['a1,12,34,567', []],
+    [
+      '5ft',
+      [
+        ['5', 0, 1],
+        ['ft', 1, 3],
+      ],
+    ],
+    [
+      "5'",
+      [
+        ['5', 0, 1],
+        ["'", 1, 2],
+      ],
+    ],
+    [
+      '1234,567８',
+      [
+        ['1234', 0, 4],
+        [',', 4, 5],
+        ['5678', 5, 9],
+      ],
+    ],
+    [
+      'a1,1234,567８',
+      [
+        ['a1', 0, 2],
+        [',', 2, 3],
+        ['1234', 3, 7],
+        [',', 7, 8],
+        ['5678', 8, 12],
+      ],
+    ],
+    ['12,34,567 １', []],
+    [
+      '−１',
+      [
+        ['-', 0, 1],
+        ['1', 1, 2],
+      ],
+    ],
+    [
+      '1,5 a １',
+      [
+        ['1.5', 0, 3],
+        ['a', 4, 5],
+        ['1', 6, 7],
+      ],
+    ],
+    [
+      "I'mＫ",
+      [
+        ['i', 0, 1],
+        ["'", 1, 2],
+        ['mk', 2, 4],
+      ],
+    ],
+    [
+      '5´´',
+      [
+        ['5', 0, 1],
+        ['″', 1, 2],
+      ],
+    ],
+    [
+      "5''´",
+      [
+        ['5', 0, 1],
+        ["'", 1, 2],
+        ["'", 2, 3],
+        ['′', 3, 4],
+      ],
+    ],
+    [
+      'five’ｓ',
+      [
+        ['five', 0, 4],
+        ['’', 4, 5],
+        ['s', 5, 6],
+      ],
+    ],
+    ['aａ', [['aa', 0, 2]]],
+    [
+      '！～',
+      [
+        ['!', 0, 1],
+        ['~', 1, 2],
+      ],
+    ],
+    [
+      '\uFF00｟',
+      [
+        ['\uFF00', 0, 1],
+        ['｟', 1, 2],
+      ],
+    ],
   ] as [string, [string, number, number][]][])('others: reads %j', (input, expected) => {
     expect(tokens(input)).toEqual(expected);
   });
+
+  it('normalizes form characters before fuzzy number-typo replacement', () => {
+    expect(tokens('ｆｏｕｒｔｙ kg', true)).toEqual([
+      ['forty', 0, 5],
+      ['kg', 6, 8],
+    ]);
+  });
+
+  it.each([
+    '5\'11"',
+    '180 lbs',
+    '72.5 kg',
+    '180cm',
+    'five feet eleven inches',
+    'height\n-5ft',
+    'height\t\n\v\f\r 180 lbs',
+    '5’11”',
+    '5′11″',
+    '−5 ft',
+  ])('skips FORM replacement and PIECE regex for %j', input => {
+    expect(measureFastPathWork(input)).toEqual({ replaceCalls: 0, pieceExecCalls: 0 });
+  });
+
+  it.each(['70 kg 🧊', '5　　ft', 'aé'])(
+    'skips FORM replacement for non-form Unicode %j',
+    input => {
+      expect(measureFastPathWork(input).replaceCalls).toBe(0);
+    }
+  );
+
+  it.each(['１８０ｃｍ', '180 ㎝', '70 ㎏', '5´11´´', '5ʹ11ʺ'])(
+    'runs FORM replacement once for %j',
+    input => {
+      expect(measureFastPathWork(input).replaceCalls).toBe(1);
+    }
+  );
 });
