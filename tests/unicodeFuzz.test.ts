@@ -13,8 +13,8 @@ describe('parseMeasurement with any Unicode string', () => {
     'never throws, is never slow, and gives null or a finite value above 0 in a unit of its type',
     { timeout: 2 * timeLimit },
     () => {
-      const { types, slowest } = fuzz({ runs, seed, path: FUZZ_PATH, timeLimit });
-      console.warn(`fuzz: ${runs} runs, seed ${seed}, slowest parse ${Math.round(slowest)} ms`);
+      const { parsed, types, slowest } = fuzz({ runs, seed, path: FUZZ_PATH, timeLimit });
+      console.warn(`fuzz: ${parsed} inputs, seed ${seed}, slowest parse ${Math.round(slowest)} ms`);
       expect(types).toEqual(readTypes);
     }
   );

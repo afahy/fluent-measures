@@ -104,8 +104,15 @@ To replay it:
 3. Add the smallest failing input to a regression test. The path finds the input only while the
    generator stays the same.
 
-If the job stops with no path, such as after a parse that never ends, run the test with the
-`FUZZ_RUNS` and `FUZZ_SEED` values in the job's log.
+If the job stops with no path, a parse possibly never ended. To find its input:
+
+1. In `tests/unicodeFuzz.ts`, temporarily add `writeFileSync('fuzz-input.txt', escaped(raw))`
+   before the `parseWithin` call.
+2. Run the test with the `FUZZ_RUNS` and `FUZZ_SEED` values in the job's log. When it stops, the
+   file has the input.
+
+Each night uses a new seed, so a later pass doesn't show that a failure is fixed. A failure is
+fixed only when its input passes.
 
 ## Commit messages
 

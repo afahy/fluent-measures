@@ -3,8 +3,8 @@ import type { MeasurementType } from '../src';
 import { expectValidResult, validOptions, WORDS } from './invariantModel';
 import { parseWithin } from './timing';
 
-const CPU_LIMIT = 1000;
-const LONGEST_RUN = 50_000;
+export const CPU_LIMIT = 1000;
+const LONGEST_RUN = 100_000;
 
 const MEASUREMENTS = [
   '5 ft 11 in',
@@ -16,6 +16,7 @@ const MEASUREMENTS = [
   'five foot ten',
 ];
 const LONGEST_MEASUREMENT = Math.max(...MEASUREMENTS.map(({ length }) => length));
+const PUNCTUATION = [...'.,;:/()[]=+*_&!?'];
 const SPACES = [' ', '\t', '\n', '\u00a0', '\u2003', '\u3000', '\ufeff'];
 const JOINERS = ['\u200b', '\u200c', '\u200d', '\u2060', '\ufe0e', '\ufe0f', '\u00ad'];
 const BIDI_CONTROLS = [
@@ -29,7 +30,7 @@ const BIDI_CONTROLS = [
   '\u2069',
 ];
 const COMBINING_MARKS = ['\u0301', '\u0338', '\u05b0', '\u093f', '\u20e3', '\u{1d165}'];
-const LOOKALIKES = [...'’”‘“′″´ʹʺ−﹣–—⁄½¾⅓↉٣５．，／ｆｔ＇＂㎝㎏ⅧK²İſßﬁ'];
+const LOOKALIKES = [...'’”‘“′″´ʹʺ−﹣–—⁄½¾⅓↉٣５．，／ｆｔ＇＂㎝㎏Ⅷ²İſßﬁ', '\u212a'];
 
 const codeUnit = (min: number, max: number): fc.Arbitrary<string> =>
   fc.integer({ min, max }).map(code => String.fromCharCode(code));
@@ -41,6 +42,8 @@ const piece = fc.oneof(
     weight: 4,
     arbitrary: fc.constantFrom(...LOOKALIKES, ...COMBINING_MARKS, ...BIDI_CONTROLS, ...JOINERS),
   },
+  { weight: 2, arbitrary: fc.constantFrom(...PUNCTUATION) },
+  { weight: 1, arbitrary: codeUnit(0x20, 0x7e) },
   { weight: 2, arbitrary: fc.string({ unit: 'binary', minLength: 1, maxLength: 4 }) },
   { weight: 1, arbitrary: fc.string({ unit: 'grapheme', minLength: 1, maxLength: 4 }) },
   { weight: 1, arbitrary: codeUnit(0xd800, 0xdfff) },
@@ -64,12 +67,14 @@ const editedMeasurement = fc
     fc.nat(3 * LONGEST_MEASUREMENT),
     fc.array(fc.tuple(fc.nat(LONGEST_MEASUREMENT), piece), { maxLength: 3 })
   )
-  .map(([measurement, length, edits]) =>
-    edits.reduce(
-      (raw, [at, text]) => raw.slice(0, at) + text + raw.slice(at),
-      measurement.slice(0, length)
-    )
-  );
+  .map(([measurement, length, edits]) => {
+    const characters = [...measurement.slice(0, length), ''];
+    for (const [position, text] of edits) {
+      const at = position % characters.length;
+      characters[at] = text + characters[at];
+    }
+    return characters.join('');
+  });
 
 const longRun = fc.tuple(mixture, repeated(LONGEST_RUN), mixture).map(parts => parts.join(''));
 
@@ -99,13 +104,18 @@ export interface FuzzRun {
 }
 
 export function fuzz({ runs, seed, path, timeLimit }: FuzzRun): {
+  parsed: number;
   types: MeasurementType[];
   slowest: number;
 } {
+  if (!Number.isInteger(seed) || !Number.isInteger(runs) || runs < 1)
+    throw new RangeError(`Invalid seed ${seed} or number of runs ${runs}`);
   const types = new Set<MeasurementType>();
+  let parsed = 0;
   let slowest = 0;
   fc.assert(
     fc.property(input, options, ({ raw }, parseOptions) => {
+      parsed++;
       const result = parseWithin(raw, CPU_LIMIT, parseOptions, time => {
         slowest = Math.max(slowest, time);
       });
@@ -122,5 +132,6 @@ export function fuzz({ runs, seed, path, timeLimit }: FuzzRun): {
       plugins: [fc.interruptAfterTimeLimit(timeLimit, { failOnInterrupt: true })],
     }
   );
-  return { types: [...types].sort(), slowest };
+  if (!parsed) throw new Error(`No input at path ${path} for seed ${seed}`);
+  return { parsed, types: [...types].sort(), slowest };
 }
