@@ -87,7 +87,7 @@ the number of inputs for each night in `FUZZ_RUNS`, with a new seed.
 A failure prints the seed, the path and the smallest failing input, such as:
 
 ```text
-{ seed: 412, path: "48213:1:0", endOnFailure: true }
+{ seed: 20261219, path: "9:1:1:1:1:1:1:1:1:1:1", endOnFailure: true }
 Counterexample: ["\ud800",{"type":undefined,"normalizedUnit":undefined, ...}]
 ```
 
@@ -98,7 +98,7 @@ To replay it:
 2. Run the test with the printed seed and path:
 
    ```bash
-   FUZZ_SEED=412 FUZZ_PATH=48213:1:0 pnpm test:unit tests/unicodeFuzz.test.ts
+   FUZZ_SEED=20261219 FUZZ_PATH=9:1:1:1:1:1:1:1:1:1:1 pnpm test:unit tests/unicodeFuzz.test.ts
    ```
 
 3. Add the smallest failing input to a regression test. The path finds the input only while the

@@ -55,6 +55,9 @@ Mitigations:
 - Tests parse strings far above that limit and fail when the CPU time is too high. They use
   `parseWithin` from `tests/timing.ts`. Examples are `tests/parseMeasurement.longRuns.test.ts`,
   `tests/parseMeasurement.unicodeMinusCost.test.ts` and `tests/tokenize.forms.test.ts`.
+- `tests/unicodeFuzz.test.ts` gives the parser random strings from all of Unicode, with runs of up
+  to 100,000 characters. It fails when a parse throws or its CPU time is too high. The `fuzz` job in
+  `.github/workflows/nightly.yml` runs it with more strings and a new seed each night.
 - CodeQL scans `main` with queries for slow regular expressions (`js/redos` and
   `js/polynomial-redos`). Threat 4 says how CodeQL runs.
 
@@ -62,8 +65,9 @@ Gaps:
 
 - A large `maxLength` weakens the limit, and `Infinity` removes it. The repository states no safe
   upper value.
-- The timing tests cover only the patterns that they list. No check generates attack strings for the
-  regular expressions of the parser. A dedicated ReDoS check is planned.
+- The other timing tests cover only the patterns that they list. The strings of
+  `tests/unicodeFuzz.test.ts` are random, so no check generates attack strings for the regular
+  expressions of the parser. A dedicated ReDoS check is planned.
 - No test measures memory.
 - The limit applies to one call. The caller must limit the number of calls.
 
@@ -97,7 +101,9 @@ Gaps:
   reads `180 ponds` as 180 pounds. The caller must decide if that is safe.
 - `raw` is the input without changes, so it can contain quotation marks and line breaks. The caller
   must pass it to SQL as a bound parameter, encode it for HTML, and escape line breaks in a log.
-- The generated tests use fixed seeds, so each run tests the same entries.
+- The generated tests use fixed seeds, so each run tests the same entries. Only the nightly run of
+  `tests/unicodeFuzz.test.ts` uses a new seed. That test does not know the correct result of an
+  entry, so it cannot find a wrong result that has a valid form.
 
 ### 3. Hostile option values
 
