@@ -385,3 +385,19 @@ Add a test with and without `fuzzy`, and corpus entries for both.
 than on each call. When `cacheSize` is a positive safe integer, the parser caches results for
 strings up to `Math.min(maxCachedInputLength, maxLength)` UTF-16 code units (default 64) in a
 private bounded `Map` with oldest-first eviction, returning a fresh clone on every miss and hit.
+
+## Batch Parsing
+
+`parseMeasurements` and `parseMeasurementsColumnar` apply the exact same entry grammar, unit
+conversions and `ParseOptions` rules as `parseMeasurement` to every element of an input array.
+
+- `inputs` must be an array. Non-array values throw `TypeError` before `options` is read.
+- `options` is validated once per call in the same order as `parseMeasurement`, including when
+  `inputs` is empty or contains non-string elements.
+- Each element is read via standard index access (`inputs[i]`) and string elements are checked
+  against `maxLength` independently. Non-string values and unset elements (such as ordinary sparse
+  array holes) produce `null` in `parseMeasurements`, and `NaN` with unit code `0`
+  (`UNIT_CODES.none`) and type code `0` (`TYPE_CODES.none`) in `parseMeasurementsColumnar`.
+- Valid entries in `parseMeasurementsColumnar` write the exact same `value` into `values`,
+  `UNIT_CODES[unit]` into `units` (`1` = `ft`, `2` = `in`, `3` = `cm`, `4` = `m`, `5` = `lb`,
+  `6` = `kg`), and `TYPE_CODES[type]` into `types` (`1` = `height`, `2` = `weight`).

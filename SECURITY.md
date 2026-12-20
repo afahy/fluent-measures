@@ -23,9 +23,9 @@ agents that work on this repository. Each threat lists the mitigations on `main`
 
 ### What the library protects
 
-`parseMeasurement` and `createMeasurementParser` are synchronous functions. Their source imports
-no package and no Node.js module. They open no file and no network connection. These are the things
-to protect:
+`parseMeasurement`, `createMeasurementParser`, `parseMeasurements` and `parseMeasurementsColumnar`
+are synchronous functions. Their source imports no package and no Node.js module. They open no file
+and no network connection. These are the things to protect:
 
 - **Availability:** the CPU time and memory of the process that calls the parser.
 - **Correctness:** a result that agrees with the text, or `null`.
@@ -37,13 +37,13 @@ and a cached parser retains up to `cacheSize` raw input strings in memory until 
 
 ### Attackers and entry points
 
-| Attacker                                     | Entry point                                                                  | Threats |
-| -------------------------------------------- | ---------------------------------------------------------------------------- | ------- |
-| A person who types or says a measurement     | The `input` of `parseMeasurement` or a parser from `createMeasurementParser` | 1, 2    |
-| A person who controls the caller's options   | The `options` of `parseMeasurement` or `createMeasurementParser`             | 1, 2, 3 |
-| A person who controls a dependency or action | `pnpm-lock.yaml`, `.github/workflows/`                                       | 4       |
-| A person who gets the maintainer's access    | The npm account, the GitHub account, the release checkout                    | 4, 5    |
-| Any GitHub user                              | The title, body, code and comments of a PR, or an issue text                 | 6       |
+| Attacker                                     | Entry point                                                   | Threats |
+| -------------------------------------------- | ------------------------------------------------------------- | ------- |
+| A person who types or says a measurement     | `input` / `inputs` of the parse functions or a created parser | 1, 2    |
+| A person who controls the caller's options   | `options` of the parse functions or `createMeasurementParser` | 1, 2, 3 |
+| A person who controls a dependency or action | `pnpm-lock.yaml`, `.github/workflows/`                        | 4       |
+| A person who gets the maintainer's access    | The npm account, the GitHub account, the release checkout     | 4, 5    |
+| Any GitHub user                              | The title, body, code and comments of a PR, or an issue text  | 6       |
 
 ### 1. CPU or memory exhaustion from untrusted input
 
@@ -86,7 +86,10 @@ Gaps:
   some regular expressions with a lookaround, `recheck` searches for an attack string and gives no
   proof that none exists.
 - No test measures memory.
-- The limit applies to one call. The caller must limit the number of calls.
+- The limit applies to each string element, not to the number of calls or batch size. For
+  `parseMeasurements` and `parseMeasurementsColumnar`, the parser allocates output arrays of size
+  `inputs.length` and parses all elements synchronously; callers control the input array size and
+  must bound `inputs.length` when accepting untrusted arrays.
 
 ### 2. A wrong result that looks valid
 
@@ -141,8 +144,11 @@ Mitigations:
 - The unit tables that check an option have no prototype, so `__proto__` and `constructor` are not
   units. See `src/units.ts`. Per-parser caches use a `Map`, so prototype property names cannot
   collide with cached entries.
-- The parser reads each option one time. An option getter that throws, or that calls the parser,
-  does not change a later result. `tests/parseMeasurement.callIsolation.test.ts` tests this.
+- The parser reads each option one time per call (once at creation for `createMeasurementParser`,
+  and once per batch for `parseMeasurements` and `parseMeasurementsColumnar`). An option getter
+  that throws, or that calls the parser, does not change a later result.
+  `tests/parseMeasurement.callIsolation.test.ts`, `tests/parseMeasurement.createParser.test.ts` and
+  `tests/parseMeasurements.test.ts` test this.
 
 Gaps:
 
@@ -152,8 +158,9 @@ Gaps:
   source.
 - The parser ignores an unknown option name, except three retired names that throw. A misspelled
   option thus has no effect and gives no error.
-- The parser reads inherited properties. If other code changes `Object.prototype`, a call with an
-  options object can use the changed value.
+- The parser reads inherited properties. If other code changes `Object.prototype` or
+  `Array.prototype`, a call with an options object or a sparse input array can use the changed
+  value.
 - An option getter is the caller's code. It runs before the length check, and the parser passes on
   each error that it throws.
 
@@ -168,7 +175,12 @@ Mitigations:
   installs with `--frozen-lockfile`.
 - pnpm 10 does not run the install scripts of dependencies unless the project allows them.
   `package.json` pins the pnpm version and allows none.
-- The workflows pin `pnpm/action-setup` and `anthropics/claude-code-action` to a commit SHA.
+- Each workflow and `.github/actions/setup/action.yml` use each action by commit SHA, with its
+  version in a comment. `tests/workflowActionPins.test.ts` tests this. A repository setting also
+  makes a job fail if it uses an action by tag or branch.
+- Each month, Dependabot opens a PR for the new minor and patch versions of the actions, and a PR
+  for the new major versions. Each PR updates the commit SHA and the version comment.
+  `.github/dependabot.yml` configures this.
 - Each workflow in `.github/workflows/` declares `contents: read` as its default token permission.
   Only `release-candidate.yml` (`actions: read`) and `release-docs.yml` (`actions: write`) add to
   that default. A job that needs more access declares it.
@@ -187,16 +199,22 @@ Gaps:
   the package. The second build uses the same lock file, so it could contain the same change.
 - The job in `deploy-docs.yml` installs and runs development dependencies with a token that can
   write to the repository and to GitHub Pages. A compromised dependency could use that token.
-- The pinned pnpm 10.10.0 has known vulnerabilities. GHSA-379q-355j-w6rj lets a Git dependency run
-  install scripts, but the lock file has no Git dependency. GHSA-hwx4-2j3j-g496 lets a package
-  replace project files during an install.
+- A release tag keeps the pnpm version of its commit, and pnpm changes to that version in the source
+  of the tag. `deploy-docs.yml` thus installs and builds each tag up to `v0.3.1` with pnpm 10.10.0,
+  which has known vulnerabilities. GHSA-hwx4-2j3j-g496 lets a package replace project files during
+  an install.
+- Only Corepack compares pnpm with the hash in `packageManager`. `pnpm/action-setup` in CI and the
+  fallback in `.husky/bin/pnpm` install that version with no hash check.
 - The dependency audit is a nightly run, not a check on a PR. A PR can thus add a dependency with a
   known vulnerability, and a failed audit blocks no merge and no release. The audit does not cover
   GitHub Actions, the pinned pnpm, or the tools that a workflow runs with `npx`.
-- `.github/dependabot.yml` sets `open-pull-requests-limit: 0`, so Dependabot opens no PR for a
-  routine version update. The file covers npm packages, not GitHub Actions.
-- Most workflows use GitHub's own actions by version tag, such as `actions/checkout@v4`, not by
-  commit SHA. This includes `release-candidate.yml` and `deploy-docs.yml`.
+- For npm packages, `.github/dependabot.yml` sets `open-pull-requests-limit: 0`, so Dependabot opens
+  no PR for a routine version update of a package.
+- Dependabot gives no alert for an action that a workflow uses by commit SHA. Its PRs for newer
+  versions come one time each month, and a person must merge them. An action with a known
+  vulnerability can thus stay for a month or more. Dependabot does not update
+  `anthropics/claude-code-action`, because `tests/claudeReviewWorkflow.test.ts` requires its commit
+  SHA. A person must update that action and the test.
 - The `package` job in `.github/workflows/ci.yml` runs `publint` and `@arethetypeswrong/cli` with
   `npx` at exact versions. `dependency-audit.yml` runs a newer pnpm in the same way. The lock file does
   not cover these tools or their dependencies, and npm can run their install scripts.
@@ -218,6 +236,9 @@ Mitigations:
   the release tag. `tests/releaseScripts.test.ts` tests these steps.
 - `RELEASING.md` requires the maintainer's approval for the exact version and commit SHA. It also
   forbids a person to give npm credentials to an agent.
+- GitHub rulesets protect the release tags and the `verified-docs` branch. No person and no token
+  can move or delete a `v*` tag, and only a repository administrator can create one. No person and
+  no token can delete `verified-docs` or force-push to it.
 
 Gaps:
 
@@ -229,8 +250,8 @@ Gaps:
 - The repository cannot show the 2FA and token settings of the npm account.
 - The digest argument of `pnpm release:publish` is optional. Without it, the script compares the
   package only with the record in the same checkout.
-- On 2026-12-19, no GitHub ruleset protects the release tags or the `verified-docs` branch. The only
-  ruleset covers the default branch.
+- A repository administrator can change or delete a ruleset. A workflow token that can write to the
+  repository can still add a commit to `verified-docs`.
 
 ### 6. Untrusted text that reaches CI workflows and agents
 
@@ -239,7 +260,8 @@ A PR, comment or issue contains a shell command, a workflow command or instructi
 Mitigations:
 
 - No workflow uses `pull_request_target`. For a PR from a fork, GitHub gives a `pull_request`
-  workflow a read-only token and no secrets.
+  workflow a read-only token and no secrets. A repository setting stops each workflow run for a PR
+  from a person outside the repository until the maintainer approves it.
 - `commitlint.yml`, `evidence.yml` and `regression-test.yml` pass the PR title or body to a script
   as an environment variable, not as part of a shell command.
 - `.github/scripts/workflow-commands.mjs` escapes the PR text in the annotations and file lists that
@@ -290,14 +312,20 @@ These settings are not files, so a commit cannot show a change to them. The valu
 | `Main` ruleset                         | PRs only, squash merges only, no force-push, no deletion                                                                 |
 | Required status checks in `Main`       | `ci-ok`, `Validate commits and PR title`, `Regression test fails without the fix`                                        |
 | Other rules in `Main`                  | CodeQL: no security alert of high severity or above, and no error. Code quality: no error. Copilot review: on each push. |
+| `Release tags: no change` ruleset      | `v*` tags: no update, no force-push, no deletion. No person can bypass it.                                               |
+| `Release tags: creation` ruleset       | `v*` tags: only a repository administrator creates one                                                                   |
+| `Verified docs` ruleset                | `verified-docs` branch: no force-push, no deletion. No person can bypass it.                                             |
 | Secret scanning and push protection    | On                                                                                                                       |
 | Dependabot alerts and security updates | On                                                                                                                       |
-| Approval for workflow runs from a fork | Only for a first-time contributor                                                                                        |
-| Permitted GitHub Actions               | All actions, with no required commit SHA                                                                                 |
+| Approval for workflow runs from a fork | For each contributor from outside the repository                                                                         |
+| Permitted GitHub Actions               | All actions, each by full commit SHA                                                                                     |
 
-To read the two public settings again, run these commands:
+To read the public settings again, run these commands:
 
 ```bash
 gh api repos/afahy/fluent-measures/private-vulnerability-reporting
 gh api repos/afahy/fluent-measures/rulesets/23835447
+gh api repos/afahy/fluent-measures/rulesets/30021707
+gh api repos/afahy/fluent-measures/rulesets/30021708
+gh api repos/afahy/fluent-measures/rulesets/30021709
 ```

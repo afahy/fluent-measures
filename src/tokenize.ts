@@ -9,14 +9,12 @@ export interface Token {
 
 const FRACTIONS = '¼-¾⅐-⅞↉';
 const NUMBER_WORD = [...NUMBER_WORDS.keys(), ...MULTIPLIERS.keys()].join('|');
+// Stryker disable next-line StringLiteral: FRACTION only guards UNICODE_FRACTION, so an empty regex runs the replace unconditionally with the same result, only slower.
 const FRACTION = new RegExp(`[${FRACTIONS}]`);
-const DIGIT_OR_FRACTION = new RegExp(`[\\d${FRACTIONS}]`);
 const NUMERALS = new RegExp(`^[\\d.${FRACTIONS}]*$`);
 const SPACE = /\s/;
-const MARK = /['’′]/;
 // Stryker disable next-line StringLiteral: without a mark here, the pattern in piece() reads it, only slower.
 const MARKS = '’”−﹣′″‘“';
-const NUMBER_START = new RegExp(`[\\d.,/⁄${FRACTIONS}]`);
 const NUMBER_RUN = new RegExp(`[\\d.,/⁄${FRACTIONS}\\s]+`, 'y');
 const PIECE = new RegExp(
   `(\\s*)(?:([\\p{L}\\p{M}_](?:[\\p{L}\\p{M}\\p{Nl}_]|(?![\\d${FRACTIONS}])\\p{N})*)|[^\\s\\p{L}\\p{M}_\\d.,/⁄${FRACTIONS}]+)?`,
@@ -44,7 +42,7 @@ const SIGNED = new RegExp(
 const SIGNED_PREFIX = /(?:an?[\s-]+)?[a-z]*/iy;
 const INITIAL_CHUNK = 64;
 const WORD_END = new RegExp(String.raw`(?:^|\W)(?:${NUMBER_WORD})$`, 'i');
-const UNIT = /^(?:ft|foot|feet|m|meters?|metres?)$/iu;
+const UNIT = /^(?:foot|feet|meters?|metres?)$/iu;
 
 const FRACTION_NUMBER = String.raw`(\d+(?:\.\d+)?|\.\d+)`;
 const SLASH_FRACTION = new RegExp(
@@ -60,9 +58,16 @@ const COMMA_NUMBER = /[.,]?\d(?:[\d.,]*\d)?/g;
 
 export const digit = (code: number): boolean => code > 47 && code < 58;
 export const digitOrPeriod = (code: number): boolean => code === 46 || digit(code);
-export const asciiLetter = (code: number): boolean =>
-  code === 95 || ((code | 32) > 96 && (code | 32) < 123);
+const asciiAlpha = (code: number): boolean => (code | 32) > 96 && (code | 32) < 123;
+export const asciiLetter = (code: number): boolean => code === 95 || asciiAlpha(code);
 const asciiSpace = (code: number): boolean => code === 32 || (code > 8 && code < 14);
+const mark = (code: number): boolean => code === 39 || code === 8217 || code === 8242;
+const unicodeFraction = (code: number): boolean =>
+  (code > 187 && code < 191) || (code > 8527 && code < 8543) || code === 8585;
+const digitOrFraction = (code: number): boolean => digit(code) || unicodeFraction(code);
+const isSlashContinuation = (code: number): boolean =>
+  // Stryker disable next-line ConditionalExpression: returning true only falls back to NUMBER_RUN and readRun, which gives the same result, only slower.
+  digitOrPeriod(code) || code === 44 || unicodeFraction(code);
 export const normAscii = (code: number): number =>
   code >= 0xff01 && code <= 0xff5e ? code - 0xfee0 : code;
 const isWord = (code: number): boolean => {
@@ -85,30 +90,44 @@ function writeFraction(text: string, whole = '', numerator: string, denominator:
   return +numerator < +denominator && !text.includes('.') && !value.includes('e') ? value : 'x';
 }
 
-function readNumber(run: string, label: boolean, quoted: boolean): string | undefined {
-  const skip = (label && LABEL_NUMERALS.exec(run)?.[0].length) || 0;
-  let valid = true as boolean;
-  const commas =
-    run.slice(0, skip) +
-    (skip ? run.slice(skip) : run).replace(COMMA_NUMBER, number => {
-      if (!/,\d{1,3}(?!\d)/.test(number)) return number;
-      if (!/^(?:\d{1,3}(?:,\d{3})+|\d*)(?:,\d{1,2}|\.\d*)?$/.test(number)) {
-        valid = false;
-        // Stryker disable next-line StringLiteral: valid is false, so readNumber returns undefined and never uses this value (AFA-165).
-        return '';
-      }
-      return number.replace(/,(?=\d{1,2}$)/, '.').replace(/,/g, '');
-    });
-  if (!valid) return undefined;
-  const fractions = commas.replace(
-    UNICODE_FRACTION,
-    (text: string, whole: string | undefined, fraction: string, trailing: string | undefined) => {
-      const [numerator, denominator] = fraction.normalize('NFKD').split('⁄');
-      return trailing || whole?.includes('.')
-        ? 'x.'
-        : writeFraction(text, whole, numerator, denominator);
-    }
-  );
+function readNumber(run: string): string | undefined {
+  let commas = run;
+  // Stryker disable next-line ConditionalExpression,StringLiteral: without a comma, the comma pass returns run unchanged, only slower.
+  if (run.includes(',')) {
+    const skip = (label && LABEL_NUMERALS.exec(run)?.[0].length) || 0;
+    let valid = true as boolean;
+    commas =
+      run.slice(0, skip) +
+      (skip ? run.slice(skip) : run).replace(COMMA_NUMBER, number => {
+        if (!/,\d{1,3}(?!\d)/.test(number)) return number;
+        if (!/^(?:\d{1,3}(?:,\d{3})+|\d*)(?:,\d{1,2}|\.\d*)?$/.test(number)) {
+          valid = false;
+          // Stryker disable next-line StringLiteral: valid is false, so readNumber returns undefined and never uses this value (AFA-165).
+          return '';
+        }
+        return number.replace(/,(?=\d{1,2}$)/, '.').replace(/,/g, '');
+      });
+    if (!valid) return undefined;
+  }
+  const fractions = FRACTION.test(commas)
+    ? commas.replace(
+        UNICODE_FRACTION,
+        (
+          text: string,
+          whole: string | undefined,
+          fraction: string,
+          trailing: string | undefined
+        ) => {
+          const [numerator, denominator] = fraction.normalize('NFKD').split('⁄');
+          return trailing || whole?.includes('.')
+            ? 'x.'
+            : writeFraction(text, whole, numerator, denominator);
+        }
+      )
+    : commas;
+  // Stryker disable next-line ConditionalExpression,StringLiteral: without a slash, SLASH_FRACTION matches nothing and returns fractions unchanged, only slower.
+  if (!fractions.includes('/') && !fractions.includes('⁄')) return fractions;
+  const quoted = /[\p{L}'"′″]$/u.test(solid);
   return (quoted ? 'a' : '')
     .concat(fractions)
     .replace(SLASH_FRACTION, writeFraction)
@@ -131,6 +150,7 @@ interface TokenizerState {
   place: number;
   token: string;
   kind: typeof NO_TOKEN | typeof WORD_TOKEN | typeof NUMBER_TOKEN;
+  upper: boolean;
   solid: string;
   label: boolean;
   first: number | undefined;
@@ -149,6 +169,7 @@ let tokens: Token[];
 let place: number;
 let token: string;
 let kind: typeof NO_TOKEN | typeof WORD_TOKEN | typeof NUMBER_TOKEN;
+let upper: boolean;
 let solid: string;
 let label: boolean;
 let first: number | undefined;
@@ -184,6 +205,8 @@ function reset(): void {
   tokens = [];
   place = 0;
   kind = NO_TOKEN;
+  // Stryker disable next-line BooleanLiteral: leaving upper true only runs toLowerCase() on lowercase ASCII with the same result, only slower.
+  upper = false;
   token = solid = '';
   label = false;
   first = undefined;
@@ -204,8 +227,9 @@ function push(word: string): void {
 
 function close(): void {
   if (!kind) return;
-  const word = kind === WORD_TOKEN ? token.toLowerCase() : token;
-  const before = word[word.length - 1] === '.' ? word.slice(0, -1) : '';
+  // Stryker disable next-line ConditionalExpression,LogicalOperator: calling toLowerCase() on lowercase ASCII produces the same string, only slower.
+  const word = kind === WORD_TOKEN && upper ? token.toLowerCase() : token;
+  const before = word.charCodeAt(word.length - 1) === 46 ? word.slice(0, -1) : '';
   if (
     before &&
     (NUMBER_WORDS.has(before) ||
@@ -218,6 +242,8 @@ function close(): void {
   } else push(word);
   token = '';
   kind = NO_TOKEN;
+  // Stryker disable next-line BooleanLiteral: leaving upper true only runs toLowerCase() on lowercase ASCII with the same result, only slower.
+  upper = false;
 }
 
 function number(digits: string): void {
@@ -242,6 +268,7 @@ function number(digits: string): void {
 function put(character: string): void {
   if (kind === WORD_TOKEN && WORD_PART.test(character)) {
     token += character;
+    upper = true;
     return;
   }
   close();
@@ -261,17 +288,31 @@ function space(count: number): void {
 }
 
 function unit(start: number, end: number): boolean {
-  if (!'fFmM'.includes(text[start]) || !UNIT.test(text.slice(start, end))) return false;
-  const fraction = start - +FRACTION.test(text[start - 1]);
+  const c0 = text.charCodeAt(start) | 32;
+  if (c0 !== 102 && c0 !== 109) return false;
+  const length = end - start;
+  const short =
+    c0 === 109 ? length === 1 : length === 2 && (text.charCodeAt(start + 1) | 32) === 116;
+  if (!short) {
+    // Stryker disable next-line ConditionalExpression,LogicalOperator: UNIT only matches 4-6 character words, so checking length first only skips slice and regex.
+    if (length < 4 || length > 6) return false;
+    if (!UNIT.test(text.slice(start, end))) return false;
+  }
+  const fraction = start - +unicodeFraction(text.charCodeAt(start - 1));
   let number = fraction;
   let dots = 0;
-  while (digitOrPeriod(text.charCodeAt(number - 1))) dots += +(text[--number] === '.');
+  let c: number;
+  while (digitOrPeriod((c = text.charCodeAt(number - 1)))) {
+    number--;
+    if (c === 46) dots++;
+  }
   return (
     dots < 2 &&
-    text[fraction - 1] !== '.' &&
-    !(text.charCodeAt(number - 1) < 128
-      ? /[\w.]/.test(text[number - 1])
-      : /[\p{L}\p{M}\p{N}_.]$/u.test(text.slice(Math.max(0, number - 2), number)))
+    text.charCodeAt(fraction - 1) !== 46 &&
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: the pattern matches ASCII word characters too, only slower.
+    !(c > 127
+      ? /[\p{L}\p{M}\p{N}_.]$/u.test(text.slice(Math.max(0, number - 2), number))
+      : asciiLetter(c))
   );
 }
 
@@ -282,10 +323,10 @@ function wordEnd(end: number): boolean {
 function afterNumber(at: number): boolean {
   let end = at;
   while (SPACE.test(text[end - 1])) end--;
-  const last = text[end - 1];
-  if (DIGIT_OR_FRACTION.test(last) || (MARK.test(last) && DIGIT_OR_FRACTION.test(text[end - 2])))
+  const last = text.charCodeAt(end - 1);
+  if (digitOrFraction(last) || (mark(last) && digitOrFraction(text.charCodeAt(end - 2))))
     return true;
-  if (!/[a-z]/i.test(last) || /[a-z]/i.test(text[at + 1] ?? '')) return false;
+  if (!asciiAlpha(last) || asciiAlpha(text.charCodeAt(at + 1))) return false;
   if (wordEnd(end)) return true;
   for (const word of ['half', 'a', 'and']) {
     if (text.slice(end - word.length, end).toLowerCase() !== word) return false;
@@ -293,13 +334,13 @@ function afterNumber(at: number): boolean {
     while (/[\s-]/.test(text[end - 1])) end--;
     if (end === start) return false;
   }
-  return /\d/.test(text[end - 1]) || wordEnd(end);
+  return digit(text.charCodeAt(end - 1)) || wordEnd(end);
 }
 
 function readRun(at: number, run: string): number {
   let end = at + run.length;
-  if (at === unitEnd && DIGIT_OR_FRACTION.test(run[+(run[0] === '.')])) {
-    if (run[0] === '.') {
+  if (at === unitEnd && digitOrFraction(run.charCodeAt(+(run.charCodeAt(0) === 46)))) {
+    if (run.charCodeAt(0) === 46) {
       number('.');
       run = run.slice(1);
     }
@@ -308,7 +349,7 @@ function readRun(at: number, run: string): number {
   let read: string | undefined = run;
   if (/^[\d.]+$/.test(run)) number(run);
   else {
-    read = readNumber(run, label, /[\p{L}'"′″]$/u.test(solid));
+    read = readNumber(run);
     if (read === undefined) {
       if (normalizeForms()) {
         reset();
@@ -332,10 +373,10 @@ function readRun(at: number, run: string): number {
     }
   }
   if (
-    MARK.test(text[end]) &&
-    MARK.test(text[end + 1]) &&
-    !MARK.test(text[end + 2]) &&
-    /\d$/.test(read)
+    mark(text.charCodeAt(end)) &&
+    mark(text.charCodeAt(end + 1)) &&
+    !mark(text.charCodeAt(end + 2)) &&
+    digit(read.charCodeAt(read.length - 1))
   ) {
     close();
     push('″');
@@ -373,7 +414,7 @@ function other(at: number): number {
   return end;
 }
 
-function word(at: number, letters: string, isUnit: boolean): number {
+function word(at: number, letters: string, isUnit: boolean, hasUpper: boolean): number {
   const end = at + letters.length;
   if (
     kind !== WORD_TOKEN &&
@@ -391,6 +432,7 @@ function word(at: number, letters: string, isUnit: boolean): number {
   if (kind !== WORD_TOKEN) close();
   kind = WORD_TOKEN;
   token += letters;
+  upper ||= hasUpper;
   if (isUnit) unitEnd = end;
   solid = letters;
   label = true;
@@ -402,24 +444,41 @@ function piece(at: number): number {
   // Stryker disable next-line ConditionalExpression: the pattern below reads the same letters, only slower.
   if (asciiLetter(code)) {
     let end = at + 1;
-    while (asciiLetter(text.charCodeAt(end))) end++;
-    const isUnit = unit(at, end);
-    // Stryker disable next-line ConditionalExpression,BlockStatement: without this, the next pieces read the same digits and letters, and add them to the same word.
-    if (!isUnit && digit(text.charCodeAt(end))) {
-      DIGITS_AND_LETTERS.lastIndex = end;
-      // Stryker disable next-line CallExpression: without the match, the next pieces read the same digits and letters, and add them to the same word.
-      DIGITS_AND_LETTERS.test(text);
-      end = DIGITS_AND_LETTERS.lastIndex;
+    // Stryker disable next-line ConditionalExpression: setting hasUpper on lowercase only runs toLowerCase() with the same result.
+    let hasUpper = code <= 90;
+    let next: number;
+    while (asciiLetter((next = text.charCodeAt(end)))) {
+      // Stryker disable next-line ConditionalExpression: setting hasUpper on lowercase only runs toLowerCase() with the same result.
+      if (next <= 90) hasUpper = true;
+      end++;
     }
-    // Stryker disable next-line ConditionalExpression,BlockStatement: without growing here, PIECE re-scans chunk-spanning alphanumeric runs quadratically.
     if (needsMore(end)) {
       grow();
       return at;
     }
+    let isUnit = false;
+    // Stryker disable next-line ConditionalExpression: checking unit() and DIGITS_AND_LETTERS when not followed by a digit or period gives the same tokens, only slower.
+    if (digitOrPeriod(next)) {
+      isUnit = unit(at, end);
+      // Stryker disable next-line ConditionalExpression,EqualityOperator,BlockStatement: without this, the next pieces read the same digits and letters, and add them to the same word.
+      if (!isUnit && next !== 46) {
+        DIGITS_AND_LETTERS.lastIndex = end;
+        // Stryker disable next-line CallExpression: without the match, the next pieces read the same digits and letters, and add them to the same word.
+        DIGITS_AND_LETTERS.test(text);
+        end = DIGITS_AND_LETTERS.lastIndex;
+        hasUpper = true;
+      }
+    }
     // Stryker disable next-line ConditionalExpression,EqualityOperator: the pattern below reads the same letters, and a letter that isn't ASCII after them.
-    if (!(text.charCodeAt(end) > 127)) return word(at, text.slice(at, end), isUnit);
+    if (!(text.charCodeAt(end) > 127)) return word(at, text.slice(at, end), isUnit, hasUpper);
   }
-  if (code > 127 ? NUMBER_START.test(text[at]) : code > 43 && code < 58 && code !== 45) {
+  if (
+    digitOrPeriod(code) ||
+    (code === 44 && digit(text.charCodeAt(at + 1))) ||
+    (code === 47 && isSlashContinuation(text.charCodeAt(at + 1))) ||
+    code === 8260 ||
+    unicodeFraction(code)
+  ) {
     NUMBER_RUN.lastIndex = at;
     NUMBER_RUN.test(text);
     if (needsMore(NUMBER_RUN.lastIndex + 3)) {
@@ -458,7 +517,13 @@ function piece(at: number): number {
   }
   if (spaces) space(spaces.length);
   at += spaces.length;
-  if (letters) return word(at, letters, unit(at, at + letters.length));
+  if (letters) {
+    const end = at + letters.length;
+    const next = text.charCodeAt(end);
+    // Stryker disable next-line ConditionalExpression: skipping this guard only calls unit() when not followed by a dot, digit, or fraction, where readRun never uses unitEnd.
+    const maySplit = next === 46 || digitOrFraction(next);
+    return word(at, letters, maySplit && unit(at, end), true);
+  }
   while (at < pieceEnd) at = other(at);
   return at;
 }
@@ -482,6 +547,7 @@ function startTokens(
     place,
     token,
     kind,
+    upper,
     solid,
     label,
     first,
@@ -529,6 +595,7 @@ export function closeTokens(): void {
       place,
       token,
       kind,
+      upper,
       solid,
       label,
       first,
@@ -539,6 +606,8 @@ export function closeTokens(): void {
     raw = text = token = solid = '';
     rawAt = pos = 0;
     kind = NO_TOKEN;
+    // Stryker disable next-line BooleanLiteral: startTokens always resets upper before reading tokens.
+    upper = false;
     tokens = [];
   }
 }

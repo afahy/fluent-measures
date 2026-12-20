@@ -356,16 +356,37 @@
                         <a href="#parse-measurement"><code>parseMeasurement</code></a>
                       </li>
                       <li>
+                        <a href="#parse-measurements"><code>parseMeasurements</code></a>
+                      </li>
+                      <li>
+                        <a href="#parse-measurements-columnar"
+                          ><code>parseMeasurementsColumnar</code></a
+                        >
+                      </li>
+                      <li>
                         <a href="#parse-options"><code>ParseOptions</code></a>
                       </li>
                       <li>
                         <a href="#parsed-value"><code>ParsedValue</code></a>
                       </li>
                       <li>
+                        <a href="#measurement-columns"><code>MeasurementColumns</code></a>
+                      </li>
+                      <li>
+                        <a href="#code-tables"
+                          ><code>UNIT_CODES</code> &amp; <code>TYPE_CODES</code></a
+                        >
+                      </li>
+                      <li>
                         <a href="#unit-type"><code>Unit</code></a>
                       </li>
                       <li>
                         <a href="#measurement-type"><code>MeasurementType</code></a>
+                      </li>
+                      <li>
+                        <a href="#code-types"
+                          ><code>UnitCode</code> &amp; <code>MeasurementTypeCode</code></a
+                        >
                       </li>
                       <li>
                         <a href="#create-measurement-parser"
@@ -712,8 +733,8 @@
               <p class="code-note">
                 <svg class="icon icon-sm" aria-hidden="true"><use href="#i-package-check" /></svg>
                 <span
-                  ><strong>Small footprint.</strong> No runtime dependencies. At most 8.0 kB for ESM
-                  and 8.0 kB for CommonJS, minified and compressed with Brotli.</span
+                  ><strong>Small footprint.</strong> No runtime dependencies. At most 9.0 kB for ESM
+                  and 9.0 kB for CommonJS, minified and compressed with Brotli.</span
                 >
               </p>
             </div>
@@ -1336,10 +1357,16 @@ const strict = parseMeasurement(
               ></a>
             </div>
             <p class="measure">
-              The package exports <a href="#parse-measurement"><code>parseMeasurement</code></a> and
+              The package exports four functions:
+              <a href="#parse-measurement"><code>parseMeasurement</code></a
+              >,
               <a href="#create-measurement-parser"
                 ><code>create<wbr />Measurement<wbr />Parser</code></a
-              >, plus the <a href="#parse-options"><code>ParseOptions</code></a
+              >, <a href="#parse-measurements"><code>parseMeasurements</code></a> and
+              <a href="#parse-measurements-columnar"><code>parseMeasurementsColumnar</code></a
+              >. It also exports <a href="#code-tables"><code>UNIT_CODES</code></a> and
+              <a href="#code-tables"><code>TYPE_CODES</code></a
+              >. Exported types are <a href="#parse-options"><code>ParseOptions</code></a
               >,
               <a href="#create-measurement-parser-options"
                 ><code>Create<wbr />Measurement<wbr />Parser<wbr />Options</code></a
@@ -1347,8 +1374,12 @@ const strict = parseMeasurement(
               <a href="#measurement-parser"
                 ><code>Measurement<wbr />Parser</code></a
               >, <a href="#parsed-value"><code>ParsedValue</code></a
-              >, <a href="#unit-type"><code>Unit</code></a> and
-              <a href="#measurement-type"><code>MeasurementType</code></a> types.
+              >, <a href="#measurement-columns"><code>MeasurementColumns</code></a
+              >, <a href="#unit-type"><code>Unit</code></a
+              >, <a href="#measurement-type"><code>MeasurementType</code></a
+              >, <a href="#code-types"><code>UnitCode</code></a> and
+              <a href="#code-types"><code>MeasurementTypeCode</code></a
+              >.
             </p>
 
             <div class="hd hd-3">
@@ -1412,6 +1443,115 @@ const strict = parseMeasurement(
                       ><span class="type"><a href="#parse-options">ParseOptions</a></span>
                     </dt>
                     <dd>Optional settings.</dd>
+                  </div>
+                </dl>
+              </div>
+            </div>
+
+            <div class="hd hd-3">
+              <h3 id="parse-measurements"><code>parseMeasurements</code></h3>
+              <a class="anchor" href="#parse-measurements" aria-label="Link to parseMeasurements"
+                ><svg class="icon" aria-hidden="true"><use href="#i-link" /></svg
+              ></a>
+            </div>
+            <div class="stack">
+              <p class="measure">
+                Reads heights or weights from an array of strings. It checks options one time for
+                the whole batch, even when the array is empty. Non-array input throws a
+                <code>TypeError</code> before reading options. Each entry matches
+                <a href="#parse-measurement"><code>parseMeasurement</code></a> for that element.
+                Non-string items return <code>null</code>.
+              </p>
+              <div class="api-card">
+                <p class="decl">
+                  <span class="decl-wide"
+                    ><span class="kw">function</span>
+                    <span class="fn">parseMeasurements</span>(inputs<span class="sep">:</span>
+                    readonly string[], options?<span class="sep">:</span>
+                    <a href="#parse-options">ParseOptions</a>)<span class="sep">:</span> (<a
+                      href="#parsed-value"
+                      >ParsedValue</a
+                    >
+                    | null)[]</span
+                  ><span class="decl-narrow"
+                    ><span class="kw">function</span>
+                    <span class="fn">parseMeasurements</span>(<span class="line"
+                      >inputs<span class="sep">:</span> readonly string[],</span
+                    ><span class="line"
+                      >options?<span class="sep">:</span>
+                      <a href="#parse-options">ParseOptions</a>,</span
+                    >)<span class="sep">:</span> (<a href="#parsed-value">ParsedValue</a> |
+                    null)[]</span
+                  >
+                </p>
+                <dl class="props" aria-label="Parameters">
+                  <div>
+                    <dt>
+                      <span class="name">inputs</span><span class="type">readonly string[]</span>
+                    </dt>
+                    <dd>The array of strings to read.</dd>
+                  </div>
+                  <div>
+                    <dt>
+                      <span class="name">options?</span
+                      ><span class="type"><a href="#parse-options">ParseOptions</a></span>
+                    </dt>
+                    <dd>Optional settings checked one time for the batch.</dd>
+                  </div>
+                </dl>
+              </div>
+            </div>
+
+            <div class="hd hd-3">
+              <h3 id="parse-measurements-columnar"><code>parseMeasurementsColumnar</code></h3>
+              <a
+                class="anchor"
+                href="#parse-measurements-columnar"
+                aria-label="Link to parseMeasurementsColumnar"
+                ><svg class="icon" aria-hidden="true"><use href="#i-link" /></svg
+              ></a>
+            </div>
+            <div class="stack">
+              <p class="measure">
+                Reads an array of strings into compact typed arrays. It skips per-row result objects
+                on the ASCII fast path. Non-array input throws a <code>TypeError</code> before
+                reading options. Invalid or non-string items write <code>NaN</code> to
+                <code>values</code> and <code>0</code> to <code>units</code> and <code>types</code>.
+              </p>
+              <div class="api-card">
+                <p class="decl">
+                  <span class="decl-wide"
+                    ><span class="kw">function</span>
+                    <span class="fn">parseMeasurementsColumnar</span>(inputs<span class="sep"
+                      >:</span
+                    >
+                    readonly string[], options?<span class="sep">:</span>
+                    <a href="#parse-options">ParseOptions</a>)<span class="sep">:</span>
+                    <a href="#measurement-columns">MeasurementColumns</a></span
+                  ><span class="decl-narrow"
+                    ><span class="kw">function</span>
+                    <span class="fn">parseMeasurementsColumnar</span>(<span class="line"
+                      >inputs<span class="sep">:</span> readonly string[],</span
+                    ><span class="line"
+                      >options?<span class="sep">:</span>
+                      <a href="#parse-options">ParseOptions</a>,</span
+                    >)<span class="sep">:</span>
+                    <a href="#measurement-columns">MeasurementColumns</a></span
+                  >
+                </p>
+                <dl class="props" aria-label="Parameters">
+                  <div>
+                    <dt>
+                      <span class="name">inputs</span><span class="type">readonly string[]</span>
+                    </dt>
+                    <dd>The array of strings to read.</dd>
+                  </div>
+                  <div>
+                    <dt>
+                      <span class="name">options?</span
+                      ><span class="type"><a href="#parse-options">ParseOptions</a></span>
+                    </dt>
+                    <dd>Optional settings checked one time for the batch.</dd>
                   </div>
                 </dl>
               </div>
@@ -1623,6 +1763,79 @@ const strict = parseMeasurement(
             </div>
 
             <div class="hd hd-3">
+              <h3 id="measurement-columns"><code>MeasurementColumns</code></h3>
+              <a class="anchor" href="#measurement-columns" aria-label="Link to MeasurementColumns"
+                ><svg class="icon" aria-hidden="true"><use href="#i-link" /></svg
+              ></a>
+            </div>
+            <div class="api-card">
+              <p class="decl">
+                <span class="kw">interface</span> <span class="fn">MeasurementColumns</span>
+              </p>
+              <dl class="props" aria-label="Properties">
+                <div>
+                  <dt><span class="name">values</span><span class="type">Float64Array</span></dt>
+                  <dd>Parsed numeric values, or <code>NaN</code> for invalid items.</dd>
+                </div>
+                <div>
+                  <dt><span class="name">units</span><span class="type">Uint8Array</span></dt>
+                  <dd>
+                    Unit codes from <a href="#code-tables"><code>UNIT_CODES</code></a
+                    >, or <code>0</code> when invalid.
+                  </dd>
+                </div>
+                <div>
+                  <dt><span class="name">types</span><span class="type">Uint8Array</span></dt>
+                  <dd>
+                    Type codes from <a href="#code-tables"><code>TYPE_CODES</code></a
+                    >, or <code>0</code> when invalid.
+                  </dd>
+                </div>
+              </dl>
+            </div>
+
+            <div class="hd hd-3">
+              <h3 id="code-tables"><code>UNIT_CODES</code> and <code>TYPE_CODES</code></h3>
+              <a class="anchor" href="#code-tables" aria-label="Link to UNIT_CODES and TYPE_CODES"
+                ><svg class="icon" aria-hidden="true"><use href="#i-link" /></svg
+              ></a>
+            </div>
+            <div class="stack">
+              <div class="api-card">
+                <p class="decl">
+                  <span class="decl-wide"
+                    ><span class="kw">const</span> <span class="fn">UNIT_CODES</span> = { none: 0,
+                    ft: 1, in: 2, cm: 3, m: 4, lb: 5, kg: 6 }</span
+                  ><span class="decl-narrow"
+                    ><span class="kw">const</span> <span class="fn">UNIT_CODES</span> = {<span
+                      class="line"
+                      >none: 0, ft: 1, in: 2, cm: 3,</span
+                    ><span class="line">m: 4, lb: 5, kg: 6,</span>}</span
+                  >
+                </p>
+              </div>
+              <div class="api-card">
+                <p class="decl">
+                  <span class="decl-wide"
+                    ><span class="kw">const</span> <span class="fn">TYPE_CODES</span> = { none: 0,
+                    height: 1, weight: 2 }</span
+                  ><span class="decl-narrow decl-short"
+                    ><span class="kw">const</span> <span class="fn">TYPE_CODES</span> = {<span
+                      class="line"
+                      >none: 0, height: 1, weight: 2,</span
+                    >}</span
+                  >
+                </p>
+              </div>
+              <p class="measure">
+                Frozen maps from unit and type names to numeric codes. Compare them against
+                <a href="#measurement-columns"><code>MeasurementColumns.units</code></a> and
+                <a href="#measurement-columns"><code>MeasurementColumns.types</code></a
+                >.
+              </p>
+            </div>
+
+            <div class="hd hd-3">
               <h3 id="unit-type"><code>Unit</code></h3>
               <a class="anchor" href="#unit-type" aria-label="Link to Unit"
                 ><svg class="icon" aria-hidden="true"><use href="#i-link" /></svg
@@ -1676,6 +1889,49 @@ const strict = parseMeasurement(
                 The kind of measurement. Used by
                 <a href="#parse-options"><code>ParseOptions.type</code></a> and
                 <a href="#parsed-value"><code>ParsedValue.type</code></a
+                >.
+              </p>
+            </div>
+
+            <div class="hd hd-3">
+              <h3 id="code-types"><code>UnitCode</code> and <code>MeasurementTypeCode</code></h3>
+              <a
+                class="anchor"
+                href="#code-types"
+                aria-label="Link to UnitCode and MeasurementTypeCode"
+                ><svg class="icon" aria-hidden="true"><use href="#i-link" /></svg
+              ></a>
+            </div>
+            <div class="stack">
+              <div class="api-card">
+                <p class="decl">
+                  <span class="decl-wide"
+                    ><span class="kw">type</span> <span class="fn">UnitCode</span> = 0 | 1 | 2 | 3 |
+                    4 | 5 | 6</span
+                  ><span class="decl-narrow decl-short"
+                    ><span class="kw">type</span> <span class="fn">UnitCode</span> =<span
+                      class="line"
+                      >0 | 1 | 2 | 3 | 4 | 5 | 6</span
+                    ></span
+                  >
+                </p>
+              </div>
+              <div class="api-card">
+                <p class="decl">
+                  <span class="decl-wide"
+                    ><span class="kw">type</span> <span class="fn">MeasurementTypeCode</span> = 0 |
+                    1 | 2</span
+                  ><span class="decl-narrow decl-short"
+                    ><span class="kw">type</span> <span class="fn">MeasurementTypeCode</span> =<span
+                      class="line"
+                      >0 | 1 | 2</span
+                    ></span
+                  >
+                </p>
+              </div>
+              <p class="measure">
+                The numeric code unions for <a href="#code-tables"><code>UNIT_CODES</code></a> and
+                <a href="#code-tables"><code>TYPE_CODES</code></a
                 >.
               </p>
             </div>
@@ -2158,16 +2414,35 @@ const strict = parseMeasurement(
                     <a href="#parse-measurement"><code>parseMeasurement</code></a>
                   </li>
                   <li>
+                    <a href="#parse-measurements"><code>parseMeasurements</code></a>
+                  </li>
+                  <li>
+                    <a href="#parse-measurements-columnar"
+                      ><code>parseMeasurementsColumnar</code></a
+                    >
+                  </li>
+                  <li>
                     <a href="#parse-options"><code>ParseOptions</code></a>
                   </li>
                   <li>
                     <a href="#parsed-value"><code>ParsedValue</code></a>
                   </li>
                   <li>
+                    <a href="#measurement-columns"><code>MeasurementColumns</code></a>
+                  </li>
+                  <li>
+                    <a href="#code-tables"><code>UNIT_CODES</code> &amp; <code>TYPE_CODES</code></a>
+                  </li>
+                  <li>
                     <a href="#unit-type"><code>Unit</code></a>
                   </li>
                   <li>
                     <a href="#measurement-type"><code>MeasurementType</code></a>
+                  </li>
+                  <li>
+                    <a href="#code-types"
+                      ><code>UnitCode</code> &amp; <code>MeasurementTypeCode</code></a
+                    >
                   </li>
                   <li>
                     <a href="#create-measurement-parser"
