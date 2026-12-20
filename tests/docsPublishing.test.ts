@@ -248,7 +248,7 @@ describe('public documentation verification', () => {
       output,
       artifact,
       fetchImpl: vi.fn<typeof fetch>(async input => {
-        const file = new URL(String(input)).pathname.split('/').pop() || 'index.html';
+        const file = new URL(input as string | URL).pathname.split('/').pop() || 'index.html';
         return new Response(read(output, file));
       }),
       sleepImpl: vi.fn(async () => {}),
@@ -259,7 +259,7 @@ describe('public documentation verification', () => {
   it('checks all four public subpath URLs against the actual artifact revision', async () => {
     const { artifact, ...options } = setup();
     await verifyPublicDocs(artifact, options);
-    expect(options.fetchImpl.mock.calls.map(([url]) => String(url))).toEqual(
+    expect(options.fetchImpl.mock.calls.map(([url]) => String(url as string | URL))).toEqual(
       ['', 'README.md', 'PARSING.md', 'llms.txt'].map(
         file => `${site}${file}?revision=${artifact.revision}`
       )
@@ -324,7 +324,7 @@ describe('public documentation verification', () => {
     options.fetchImpl.mockImplementation(
       async (_url, init) =>
         await new Promise<Response>((_resolve, reject) => {
-          init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason));
+          init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason as Error));
         })
     );
     await expect(

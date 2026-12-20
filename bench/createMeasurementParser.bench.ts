@@ -22,12 +22,30 @@ const CASES: [label: string, input: string, options: ParseOptions][] = [
   ['5\'11", 180 lbs (pair height cm)', '5\'11", 180 lbs', PAIR_OPTIONS],
 ];
 
+const WORKING_SET = [
+  '175 cm',
+  '180 cm',
+  '5\' 11"',
+  '6 ft',
+  '1.82 m',
+  'five feet eleven inches',
+  '5 ft 9 in',
+  'not a measurement',
+];
+
+export let sink = 0;
+
 describe(`parseMeasurement with options, ${PARSES} parses`, () => {
   for (const [label, input, options] of CASES) {
     bench(
       label,
       () => {
-        for (let parse = 0; parse < PARSES; parse++) fm.parseMeasurement(input, options);
+        let total = 0;
+        for (let parse = 0; parse < PARSES; parse++) {
+          const result = fm.parseMeasurement(input, options);
+          if (result) total += result.value;
+        }
+        sink = total;
       },
       OPTIONS
     );
@@ -43,7 +61,12 @@ if ('createMeasurementParser' in fm && typeof fm.createMeasurementParser === 'fu
       bench(
         label,
         () => {
-          for (let parse = 0; parse < PARSES; parse++) parser(input);
+          let total = 0;
+          for (let parse = 0; parse < PARSES; parse++) {
+            const result = parser(input);
+            if (result) total += result.value;
+          }
+          sink = total;
         },
         OPTIONS
       );
@@ -57,20 +80,46 @@ if ('createMeasurementParser' in fm && typeof fm.createMeasurementParser === 'fu
       bench(
         label,
         () => {
-          for (let parse = 0; parse < PARSES; parse++) parser(input);
+          let total = 0;
+          for (let parse = 0; parse < PARSES; parse++) {
+            const result = parser(input);
+            if (result) total += result.value;
+          }
+          sink = total;
         },
         OPTIONS
       );
     }
+
+    const workingSetParser = create({ ...HEIGHT_OPTIONS, cacheSize: 256 });
+    for (const entry of WORKING_SET) workingSetParser(entry);
+    bench(
+      '8-key rotating working set (height options)',
+      () => {
+        let total = 0;
+        for (let parse = 0; parse < PARSES; parse++) {
+          const result = workingSetParser(WORKING_SET[parse & 7]);
+          if (result) total += result.value;
+        }
+        sink = total;
+      },
+      OPTIONS
+    );
   });
 
-  describe(`createMeasurementParser cached miss, ${PARSES} parses`, () => {
+  describe(`createMeasurementParser cached miss (steady-state evicting), ${PARSES} parses`, () => {
     const uniqueInputs = Array.from({ length: PARSES }, (_, index) => `${100 + index} cm`);
+    const evictingParser = create({ ...HEIGHT_OPTIONS, cacheSize: 32 });
+    for (let i = 0; i < 32; i++) evictingParser(uniqueInputs[i]);
     bench(
-      '100 unique heights (cacheSize 32, evicting)',
+      '100 unique heights (cacheSize 32, pre-warmed)',
       () => {
-        const parser = create({ ...HEIGHT_OPTIONS, cacheSize: 32 });
-        for (let parse = 0; parse < PARSES; parse++) parser(uniqueInputs[parse]);
+        let total = 0;
+        for (let parse = 0; parse < PARSES; parse++) {
+          const result = evictingParser(uniqueInputs[parse]);
+          if (result) total += result.value;
+        }
+        sink = total;
       },
       OPTIONS
     );

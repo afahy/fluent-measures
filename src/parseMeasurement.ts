@@ -414,7 +414,7 @@ function shorthand(): [feet: number, inches: number] | undefined {
 function unitOption(value: unknown, name: 'defaultUnit' | 'normalizedUnit'): Unit | undefined {
   if (value === undefined || (name === 'normalizedUnit' && (value === null || value === '')))
     return undefined;
-  if (typeof value !== 'string' || !UNIT_TYPES[value as Unit]) {
+  if (typeof value !== 'string' || !(UNIT_TYPES as Partial<typeof UNIT_TYPES>)[value as Unit]) {
     throw new TypeError(`${name} must be ft, in, cm, m, lb or kg`);
   }
   return value as Unit;
@@ -441,7 +441,7 @@ function unitAt(at: number): Unit | null {
   return matchAnyUnit(word, isFuzzy);
 }
 
-function validateParseOptions(options: ParseOptions): ValidatedOptions {
+function validateParseOptions(options: ParseOptions | null): ValidatedOptions {
   if (!options || typeof options !== 'object' || Array.isArray(options)) {
     throw new TypeError('options must be an object');
   }
@@ -560,7 +560,7 @@ function cloneResult(parsed: ParsedValue): ParsedValue {
 export function parseMeasurement(input: string, options?: ParseOptions): ParsedValue | null;
 export function parseMeasurement(
   input: string,
-  options: ParseOptions | undefined = undefined
+  options: ParseOptions | null | undefined = undefined
 ): ParsedValue | null {
   if (typeof input !== 'string') return null;
   return parseValidated(
@@ -618,11 +618,12 @@ export function createMeasurementParser(
     if (cached !== undefined) {
       return cached === null ? null : cloneResult(cached);
     }
-    const parsed = parseValidated(input, opts);
-    if (cache.size >= cacheSize) {
+    const key = (' ' + input).slice(1);
+    const parsed = parseValidated(key, opts);
+    if (!cache.has(key) && cache.size >= cacheSize) {
       cache.delete(cache.keys().next().value as string);
     }
-    cache.set(input, parsed);
+    cache.set(key, parsed);
     return parsed === null ? null : cloneResult(parsed);
   };
 }

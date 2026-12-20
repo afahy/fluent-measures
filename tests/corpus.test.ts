@@ -98,7 +98,7 @@ function checkOptions(value: unknown, fail: (message: string) => never): ParseOp
     if (check === undefined) fail(`unknown option "${key}"`);
     if (!check(option)) fail(`option "${key}" has an invalid value`);
   }
-  return value as ParseOptions;
+  return value;
 }
 
 function checkEntry(data: unknown, fail: (message: string) => never): Entry {

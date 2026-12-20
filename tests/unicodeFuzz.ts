@@ -16,7 +16,7 @@ const MEASUREMENTS = [
   'five foot ten',
 ];
 const LONGEST_MEASUREMENT = Math.max(...MEASUREMENTS.map(({ length }) => length));
-const PUNCTUATION = [...'.,;:/()[]=+*_&!?'];
+const PUNCTUATION = Array.from('.,;:/()[]=+*_&!?');
 const SPACES = [' ', '\t', '\n', '\u00a0', '\u2003', '\u3000', '\ufeff'];
 const JOINERS = ['\u200b', '\u200c', '\u200d', '\u2060', '\ufe0e', '\ufe0f', '\u00ad'];
 const BIDI_CONTROLS = [
@@ -30,7 +30,7 @@ const BIDI_CONTROLS = [
   '\u2069',
 ];
 const COMBINING_MARKS = ['\u0301', '\u0338', '\u05b0', '\u093f', '\u20e3', '\u{1d165}'];
-const LOOKALIKES = [...'’”‘“′″´ʹʺ−﹣–—⁄½¾⅓↉٣５．，／ｆｔ＇＂㎝㎏Ⅷ²İſßﬁ', '\u212a'];
+const LOOKALIKES = [...Array.from('’”‘“′″´ʹʺ−﹣–—⁄½¾⅓↉٣５．，／ｆｔ＇＂㎝㎏Ⅷ²İſßﬁ'), '\u212a'];
 
 const codeUnit = (min: number, max: number): fc.Arbitrary<string> =>
   fc.integer({ min, max }).map(code => String.fromCharCode(code));
@@ -68,7 +68,7 @@ const editedMeasurement = fc
     fc.array(fc.tuple(fc.nat(LONGEST_MEASUREMENT), piece), { maxLength: 3 })
   )
   .map(([measurement, length, edits]) => {
-    const characters = [...measurement.slice(0, length), ''];
+    const characters = [...Array.from(measurement.slice(0, length)), ''];
     for (const [position, text] of edits) {
       const at = position % characters.length;
       characters[at] = text + characters[at];
@@ -132,6 +132,6 @@ export function fuzz({ runs, seed, path, timeLimit }: FuzzRun): {
       plugins: [fc.interruptAfterTimeLimit(timeLimit, { failOnInterrupt: true })],
     }
   );
-  if (!parsed) throw new Error(`No input at path ${path} for seed ${seed}`);
+  if (!parsed) throw new Error(`No input at path ${String(path)} for seed ${seed}`);
   return { parsed, types: [...types].sort(), slowest };
 }

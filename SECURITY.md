@@ -23,15 +23,17 @@ agents that work on this repository. Each threat lists the mitigations on `main`
 
 ### What the library protects
 
-`parseMeasurement` is a synchronous function. Its source imports no package and no Node.js module. It
-opens no file and no network connection. These are the things to protect:
+`parseMeasurement` and `createMeasurementParser` are synchronous functions. Their source imports
+no package and no Node.js module. They open no file and no network connection. These are the things
+to protect:
 
 - **Availability:** the CPU time and memory of the process that calls the parser.
 - **Correctness:** a result that agrees with the text, or `null`.
 - **Package integrity:** the npm package contains only the files and the build of a reviewed commit.
 - **Repository integrity:** the source, the workflows, the release tags and the CI secrets.
 
-The library does not protect the confidentiality of its input. A result returns the input in `raw`.
+The library does not protect the confidentiality of its input. A result returns the input in `raw`,
+and a cached parser retains up to `cacheSize` raw input strings in memory until eviction.
 
 ### Attackers and entry points
 
@@ -55,10 +57,10 @@ Mitigations:
 - `createMeasurementParser` disables caching by default (`cacheSize: 0`). When enabled, each
   parser keeps a private `Map` bounded to at most `cacheSize` entries (oldest-first eviction) and
   skips caching strings longer than `Math.min(maxCachedInputLength, maxLength)` (default 64
-  UTF-16 code units), preventing unbounded memory growth from long or unique untrusted inputs.
-  Non-string inputs bypass the cache, and every returned result is cloned so caller mutations
-  cannot corrupt cached entries. See `src/parseMeasurement.ts` and
-  `tests/parseMeasurement.createParser.test.ts`.
+  UTF-16 code units). On a cache miss, it copies the key string before parsing so short substrings
+  sliced from larger strings do not pin the parent string buffer in V8. Non-string inputs bypass
+  the cache, and every returned result is cloned so caller mutations cannot corrupt cached entries.
+  See `src/parseMeasurement.ts` and `tests/parseMeasurement.createParser.test.ts`.
 - Tests parse strings far above that limit and fail when the CPU time is too high. They use
   `parseWithin` from `tests/timing.ts`. Examples are `tests/parseMeasurement.longRuns.test.ts`,
   `tests/parseMeasurement.unicodeMinusCost.test.ts` and `tests/tokenize.forms.test.ts`.
@@ -74,8 +76,10 @@ Mitigations:
 Gaps:
 
 - A large `maxLength` weakens the limit, and `Infinity` removes it. A large `cacheSize` or
-  `maxCachedInputLength` likewise weakens the cache memory bound. The repository states no safe
-  upper value.
+  `maxCachedInputLength` likewise weakens the cache memory bound, and a `cacheSize` above the
+  JavaScript engine's `Map` capacity (2^24 entries in V8) can throw once that capacity is reached.
+  String representation and detachment depend on the JavaScript engine. The repository states no
+  safe upper value.
 - The other timing tests cover only the patterns that they list, and the strings of
   `tests/unicodeFuzz.test.ts` are random. The regular expression test does not check slow code
   outside regular expressions, or a string that code passes to `match` or `search` as a pattern. For
@@ -144,7 +148,8 @@ Gaps:
 
 - The parser cannot know who chose a valid value. `maxLength: Infinity` is valid and removes the
   limit in threat 1, and large `cacheSize` or `maxCachedInputLength` values weaken the cache
-  memory cap. Do not pass options from an untrusted source.
+  memory cap (or can exceed the engine's `Map` capacity). Do not pass options from an untrusted
+  source.
 - The parser ignores an unknown option name, except three retired names that throw. A misspelled
   option thus has no effect and gives no error.
 - The parser reads inherited properties. If other code changes `Object.prototype`, a call with an

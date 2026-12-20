@@ -4,7 +4,10 @@ import { CPU_LIMIT, fuzz, type FuzzRun } from './unicodeFuzz';
 
 type Parse = (raw: string, options: ParseOptions) => unknown;
 
-const parser = vi.hoisted(() => ({ parse: (() => null) as Parse, cpuTime: 0 }));
+const parser = vi.hoisted((): { parse: Parse; cpuTime: number } => ({
+  parse: () => null,
+  cpuTime: 0,
+}));
 
 vi.mock('../src', () => ({
   parseMeasurement: (raw: string, options: ParseOptions): unknown => parser.parse(raw, options),

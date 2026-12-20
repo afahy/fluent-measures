@@ -39,7 +39,9 @@ export function oneEdits(name: string): Set<string> {
   return words;
 }
 
-export const FUZZY_TYPOS: Readonly<Record<MeasurementType, Readonly<Record<string, Unit>>>> = {
+export const FUZZY_TYPOS: Readonly<
+  Record<MeasurementType, Readonly<Partial<Record<string, Unit>>>>
+> = {
   height: { cenitmeters: 'cm' },
   weight: { kilgrm: 'kg', lbss: 'lb', ibs: 'lb' },
 };

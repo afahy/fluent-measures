@@ -5,20 +5,45 @@ import {
   parseMeasurement,
   type CreateMeasurementParserOptions,
   type MeasurementParser,
+  type MeasurementType,
   type ParsedValue,
   type ParseOptions,
+  type Unit,
 } from '../src';
+
+interface ExpectedMeasurement {
+  value: number;
+  unit: Unit;
+  type: MeasurementType;
+}
 
 interface CorpusEntry {
   id: string;
   input: string;
   options?: ParseOptions;
+  expected: ExpectedMeasurement | null | Array<ExpectedMeasurement | null>;
 }
 
 const CORPUS_ENTRIES: CorpusEntry[] = readFileSync('tests/corpus/measurements.jsonl', 'utf8')
   .split('\n')
   .filter(Boolean)
   .map(line => JSON.parse(line) as CorpusEntry);
+
+const RELATIVE_TOLERANCE = 1e-9;
+
+function matchesExpected(actual: ParsedValue | null, expected: CorpusEntry['expected']): boolean {
+  const allowed = Array.isArray(expected) ? expected : [expected];
+  return allowed.some(target => {
+    if (target === null) return actual === null;
+    if (actual === null) return false;
+    return (
+      actual.unit === target.unit &&
+      actual.type === target.type &&
+      Math.abs(actual.value - target.value) <=
+        RELATIVE_TOLERANCE * Math.max(1, Math.abs(target.value))
+    );
+  });
+}
 
 function corpusKey(options?: ParseOptions): string {
   return JSON.stringify(options ?? null, (_key, value: unknown) =>
@@ -33,6 +58,23 @@ describe('createMeasurementParser API and option validation', () => {
     expect(createMeasurementParser.length).toBe(1);
     expect(uncached.length).toBe(1);
     expect(cached.length).toBe(1);
+  });
+
+  it('matches the README createMeasurementParser usage example', () => {
+    const parseWeight = createMeasurementParser({
+      type: 'weight',
+      normalizedUnit: 'kg',
+      cacheSize: 256,
+    });
+    const expected: ParsedValue = {
+      value: 81.6466266,
+      unit: 'kg',
+      type: 'weight',
+      matches: [{ value: 180, unit: 'lb' }],
+      raw: '180 lbs',
+    };
+    expect(parseWeight('180 lbs')).toEqual(expected);
+    expect(parseWeight('180 lbs')).toEqual(expected);
   });
 
   it('creates equivalent default parsers for omitted, undefined, and empty options', () => {
@@ -92,12 +134,15 @@ describe('createMeasurementParser API and option validation', () => {
   ] as const)(
     'rejects invalid ParseOptions %o at creation time',
     (options, errorClass, message) => {
-      expect(() =>
-        createMeasurementParser(options as unknown as CreateMeasurementParserOptions)
-      ).toThrow(errorClass);
-      expect(() =>
-        createMeasurementParser(options as unknown as CreateMeasurementParserOptions)
-      ).toThrow(message);
+      let caught: unknown;
+      try {
+        createMeasurementParser(options as unknown as CreateMeasurementParserOptions);
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(errorClass);
+      expect((caught as Error).constructor).toBe(errorClass);
+      expect((caught as Error).message).toBe(message);
     }
   );
 
@@ -110,6 +155,8 @@ describe('createMeasurementParser API and option validation', () => {
     Infinity,
     -Infinity,
     Number.MAX_SAFE_INTEGER + 1,
+    0n,
+    1n,
     '10',
     null,
     true,
@@ -119,9 +166,15 @@ describe('createMeasurementParser API and option validation', () => {
     Symbol('private cacheSize'),
   ])('rejects invalid cacheSize %o without repeating its value', cacheSize => {
     const options = { cacheSize } as unknown as CreateMeasurementParserOptions;
-    expect(() => createMeasurementParser(options)).toThrow(
-      new Error('cacheSize must be a non-negative safe integer')
-    );
+    let caught: unknown;
+    try {
+      createMeasurementParser(options);
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(Error);
+    expect((caught as Error).constructor).toBe(Error);
+    expect((caught as Error).message).toBe('cacheSize must be a non-negative safe integer');
   });
 
   it.each([
@@ -134,6 +187,8 @@ describe('createMeasurementParser API and option validation', () => {
     Infinity,
     -Infinity,
     Number.MAX_SAFE_INTEGER + 1,
+    0n,
+    1n,
     '64',
     null,
     true,
@@ -145,8 +200,16 @@ describe('createMeasurementParser API and option validation', () => {
     'rejects invalid maxCachedInputLength %o without repeating its value',
     maxCachedInputLength => {
       const options = { maxCachedInputLength } as unknown as CreateMeasurementParserOptions;
-      expect(() => createMeasurementParser(options)).toThrow(
-        new Error('maxCachedInputLength must be a positive safe integer')
+      let caught: unknown;
+      try {
+        createMeasurementParser(options);
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(Error);
+      expect((caught as Error).constructor).toBe(Error);
+      expect((caught as Error).message).toBe(
+        'maxCachedInputLength must be a positive safe integer'
       );
     }
   );
@@ -317,7 +380,7 @@ describe('createMeasurementParser API and option validation', () => {
   });
 
   it('ignores mutations to the options object after parser creation', () => {
-    const mutable: CreateMeasurementParserOptions = {
+    const mutableUncached: CreateMeasurementParserOptions = {
       type: 'height',
       normalizedUnit: 'cm',
       defaultUnit: 'in',
@@ -326,28 +389,56 @@ describe('createMeasurementParser API and option validation', () => {
       cacheSize: 0,
       maxCachedInputLength: 64,
     };
-    const parser = createMeasurementParser(mutable);
-    mutable.type = 'weight';
-    mutable.normalizedUnit = 'kg';
-    mutable.defaultUnit = 'lb';
-    mutable.fuzzy = true;
-    mutable.maxLength = 1;
-    mutable.cacheSize = 100;
-    mutable.maxCachedInputLength = 1;
+    const uncached = createMeasurementParser(mutableUncached);
+    mutableUncached.type = 'weight';
+    mutableUncached.normalizedUnit = 'kg';
+    mutableUncached.defaultUnit = 'lb';
+    mutableUncached.fuzzy = true;
+    mutableUncached.maxLength = 1;
+    mutableUncached.cacheSize = 100;
+    mutableUncached.maxCachedInputLength = 1;
 
-    expect(parser('72')).toEqual({
+    const mutableCached: CreateMeasurementParserOptions = {
+      cacheSize: 4,
+      maxCachedInputLength: 16,
+    };
+    const cached = createMeasurementParser(mutableCached);
+    mutableCached.cacheSize = 0;
+    mutableCached.maxCachedInputLength = 1;
+
+    const setSpy = vi.spyOn(Map.prototype, 'set');
+    let uncachedSets: number;
+    let cachedSets: number;
+    let res72: ParsedValue | null;
+    let resTypo: ParsedValue | null;
+    try {
+      res72 = uncached('72');
+      uncached('72');
+      resTypo = uncached('5 foots');
+      uncachedSets = setSpy.mock.calls.length;
+      setSpy.mockClear();
+      cached('about 5 ft 11 in');
+      cached('about 5 ft 11 in');
+      cachedSets = setSpy.mock.calls.length;
+    } finally {
+      setSpy.mockRestore();
+    }
+
+    expect(res72).toEqual({
       value: 182.88,
       unit: 'cm',
       type: 'height',
       matches: [{ value: 72, unit: 'in' }],
       raw: '72',
     });
-    expect(parser('5 foots')).toBeNull();
+    expect(resTypo).toBeNull();
+    expect(uncachedSets).toBe(0);
+    expect(cachedSets).toBe(1);
   });
 });
 
 describe('createMeasurementParser uncached behavior', () => {
-  it.each([
+  it.each<{ input: unknown }>([
     { input: ['6 ft'] },
     { input: 72 },
     { input: {} },
@@ -356,31 +447,49 @@ describe('createMeasurementParser uncached behavior', () => {
     { input: true },
     { input: Symbol('6 ft') },
     { input: 72n },
-    { input: Object('6 ft') },
-  ])('returns null for non-string input $input without touching properties', ({ input }) => {
+    { input: Object('6 ft') as unknown },
+  ])('returns null for non-string input $input', ({ input }) => {
     const parser = createMeasurementParser({ type: 'height', normalizedUnit: 'cm' });
     expect(parser(input as string)).toBeNull();
+  });
+
+  it('does not read properties of a non-string input on an uncached parser', () => {
+    const parser = createMeasurementParser({ type: 'height', normalizedUnit: 'cm' });
+    const throwingInput: unknown = {
+      get length(): never {
+        throw new Error('length was read');
+      },
+      get trim(): never {
+        throw new Error('trim was read');
+      },
+    };
+    expect(parser(throwingInput as string)).toBeNull();
   });
 
   it('does not cache when cacheSize is omitted or 0', () => {
     const omitted = createMeasurementParser();
     const zero = createMeasurementParser({ cacheSize: 0 });
-    const spy = vi.spyOn(Number, 'isInteger');
-    let omittedCalls: number;
-    let zeroCalls: number;
+    const setSpy = vi.spyOn(Map.prototype, 'set');
+    const getSpy = vi.spyOn(Map.prototype, 'get');
+    let setCalls: number;
+    let getCalls: number;
+    let r1: ParsedValue | null;
+    let r2: ParsedValue | null;
     try {
-      omitted('about 5 ft 11 in');
-      omitted('about 5 ft 11 in');
-      omittedCalls = spy.mock.calls.length;
-      spy.mockClear();
-      zero('about 5 ft 11 in');
-      zero('about 5 ft 11 in');
-      zeroCalls = spy.mock.calls.length;
+      r1 = omitted('6 ft');
+      omitted('6 ft');
+      r2 = zero('6 ft');
+      zero('6 ft');
+      setCalls = setSpy.mock.calls.length;
+      getCalls = getSpy.mock.calls.length;
     } finally {
-      spy.mockRestore();
+      setSpy.mockRestore();
+      getSpy.mockRestore();
     }
-    expect(omittedCalls).toBe(2);
-    expect(zeroCalls).toBe(2);
+    expect(r1).toMatchObject({ value: 6, unit: 'ft' });
+    expect(r2).toMatchObject({ value: 6, unit: 'ft' });
+    expect(setCalls).toBe(0);
+    expect(getCalls).toBe(0);
   });
 
   it('applies all pre-validated options cleanly', () => {
@@ -412,9 +521,9 @@ describe('createMeasurementParser uncached behavior', () => {
 describe('createMeasurementParser bounded clone-safe cache', () => {
   it('serves repeated valid and null inputs from cache without re-parsing', () => {
     const parser = createMeasurementParser({ cacheSize: 8 });
-    const integerSpy = vi.spyOn(Number, 'isInteger');
+    const getSpy = vi.spyOn(Map.prototype, 'get');
     const setSpy = vi.spyOn(Map.prototype, 'set');
-    let integerCalls: number;
+    let hitGetDelta: number;
     let setCalls: number;
     let r1: ParsedValue | null;
     let r2: ParsedValue | null;
@@ -422,13 +531,14 @@ describe('createMeasurementParser bounded clone-safe cache', () => {
     let n2: ParsedValue | null;
     try {
       r1 = parser('about 5 ft 11 in');
+      const getsBeforeHit = getSpy.mock.calls.length;
       r2 = parser('about 5 ft 11 in');
+      hitGetDelta = getSpy.mock.calls.length - getsBeforeHit;
       n1 = parser('not a measurement');
       n2 = parser('not a measurement');
-      integerCalls = integerSpy.mock.calls.length;
       setCalls = setSpy.mock.calls.length;
     } finally {
-      integerSpy.mockRestore();
+      getSpy.mockRestore();
       setSpy.mockRestore();
     }
     expect(r1).toEqual({
@@ -444,7 +554,7 @@ describe('createMeasurementParser bounded clone-safe cache', () => {
     expect(r2).toEqual(r1);
     expect(n1).toBeNull();
     expect(n2).toBeNull();
-    expect(integerCalls).toBe(1);
+    expect(hitGetDelta).toBe(1);
     expect(setCalls).toBe(2);
   });
 
@@ -554,44 +664,54 @@ describe('createMeasurementParser bounded clone-safe cache', () => {
     });
   });
 
-  it('enforces strict FIFO eviction bounds for cacheSize 1 and cacheSize 2', () => {
+  it('enforces oldest-first FIFO eviction for cacheSize 1 and cacheSize 2', () => {
     const single = createMeasurementParser({ cacheSize: 1 });
-    const integerSpy = vi.spyOn(Number, 'isInteger');
-    let singleCounts: number[];
+    const setSpy1 = vi.spyOn(Map.prototype, 'set');
+    const delSpy1 = vi.spyOn(Map.prototype, 'delete');
+    let singleSets: number[];
+    let singleDeleted: unknown[];
     try {
-      single('about 5 ft 11 in');
-      single('about 5 ft 11 in');
-      const afterHit = integerSpy.mock.calls.length;
-      single('about 6 ft 1 in');
-      const afterEvict = integerSpy.mock.calls.length;
-      single('about 5 ft 11 in');
-      const afterMiss = integerSpy.mock.calls.length;
-      singleCounts = [afterHit, afterEvict, afterMiss];
+      single('5 ft');
+      single('5 ft');
+      const afterHit = setSpy1.mock.calls.length;
+      single('6 ft');
+      const afterEvict = setSpy1.mock.calls.length;
+      single('5 ft');
+      const afterReinsert = setSpy1.mock.calls.length;
+      singleSets = [afterHit, afterEvict, afterReinsert];
+      singleDeleted = delSpy1.mock.calls.map(([key]): unknown => key);
     } finally {
-      integerSpy.mockRestore();
+      setSpy1.mockRestore();
+      delSpy1.mockRestore();
     }
-    expect(singleCounts).toEqual([1, 2, 3]);
+    expect(singleSets).toEqual([1, 2, 3]);
+    expect(singleDeleted).toEqual(['5 ft', '6 ft']);
 
     const pair = createMeasurementParser({ cacheSize: 2 });
-    const spy2 = vi.spyOn(Number, 'isInteger');
-    let pairCounts: number[];
+    const setSpy2 = vi.spyOn(Map.prototype, 'set');
+    const delSpy2 = vi.spyOn(Map.prototype, 'delete');
+    let pairSets: number[];
+    let pairDeleted: unknown[];
     try {
-      pair('about 5 ft 1 in');
-      pair('about 5 ft 2 in');
-      pair('about 5 ft 1 in');
-      pair('about 5 ft 2 in');
-      const bothWarm = spy2.mock.calls.length;
-      pair('about 5 ft 3 in');
-      pair('about 5 ft 2 in');
-      pair('about 5 ft 3 in');
-      const stillWarm = spy2.mock.calls.length;
-      pair('about 5 ft 1 in');
-      const evicted = spy2.mock.calls.length;
-      pairCounts = [bothWarm, stillWarm, evicted];
+      pair('5 ft');
+      pair('6 ft');
+      pair('5 ft');
+      const afterHitA = setSpy2.mock.calls.length;
+      pair('7 ft');
+      const afterInsertC = setSpy2.mock.calls.length;
+      pair('6 ft');
+      pair('7 ft');
+      const afterHitBAndC = setSpy2.mock.calls.length;
+      pair('5 ft');
+      const afterReinsertA = setSpy2.mock.calls.length;
+      pairSets = [afterHitA, afterInsertC, afterHitBAndC, afterReinsertA];
+      pairDeleted = delSpy2.mock.calls.map(([key]): unknown => key);
     } finally {
-      spy2.mockRestore();
+      setSpy2.mockRestore();
+      delSpy2.mockRestore();
     }
-    expect(pairCounts).toEqual([2, 3, 4]);
+    expect(pairSets).toEqual([2, 3, 3, 4]);
+    expect(pairDeleted).toEqual(['5 ft', '6 ft']);
   });
 
   it('evicts the empty string cleanly when it is the oldest cached entry', () => {
@@ -605,7 +725,7 @@ describe('createMeasurementParser bounded clone-safe cache', () => {
       expect(parser('')).toBeNull();
       expect(parser('6 ft')).toMatchObject({ value: 6, unit: 'ft' });
       expect(parser('6 ft')).toMatchObject({ value: 6, unit: 'ft' });
-      deletedKeys = deleteSpy.mock.calls.map(([key]) => key);
+      deletedKeys = deleteSpy.mock.calls.map(([key]): unknown => key);
       setCalls = setSpy.mock.calls.length;
     } finally {
       deleteSpy.mockRestore();
@@ -615,6 +735,35 @@ describe('createMeasurementParser bounded clone-safe cache', () => {
     expect(setCalls).toBe(2);
   });
 
+  it('preserves exact UTF-16 code units for sliced inputs, lone surrogates, and emoji', () => {
+    const parser = createMeasurementParser({ cacheSize: 8 });
+    const sliced = ('5\' 11"            ' + 'x'.repeat(1024)).slice(0, 18);
+    expect(parser(sliced)).toEqual({
+      value: 71,
+      unit: 'in',
+      type: 'height',
+      matches: [
+        { value: 5, unit: 'ft' },
+        { value: 11, unit: 'in' },
+      ],
+      raw: sliced,
+    });
+    expect(parser(sliced)).toEqual({
+      value: 71,
+      unit: 'in',
+      type: 'height',
+      matches: [
+        { value: 5, unit: 'ft' },
+        { value: 11, unit: 'in' },
+      ],
+      raw: sliced,
+    });
+    expect(parser('\ud800')).toBeNull();
+    expect(parser('\ud800')).toBeNull();
+    expect(parser('\udfff')).toBeNull();
+    expect(parser('📏 180 cm')).toBeNull();
+  });
+
   it('caches up to default maxCachedInputLength of 64 and bypasses 65-char inputs', () => {
     const parser = createMeasurementParser({ cacheSize: 1 });
     const exact64 = 'about 5 ft 11 in' + ' '.repeat(48);
@@ -622,26 +771,31 @@ describe('createMeasurementParser bounded clone-safe cache', () => {
     expect(exact64.length).toBe(64);
     expect(over65.length).toBe(65);
 
-    const spy = vi.spyOn(Number, 'isInteger');
-    let counts: number[];
+    const setSpy = vi.spyOn(Map.prototype, 'set');
+    const delSpy = vi.spyOn(Map.prototype, 'delete');
+    let sets: number[];
+    let deletes: number;
     let r64: ParsedValue | null;
     let r65: ParsedValue | null;
     try {
       r64 = parser(exact64);
       parser(exact64);
-      const after64Hit = spy.mock.calls.length;
+      const after64Hit = setSpy.mock.calls.length;
       r65 = parser(over65);
       parser(over65);
-      const after65Bypass = spy.mock.calls.length;
+      const after65Bypass = setSpy.mock.calls.length;
       parser(exact64);
-      const after64StillCached = spy.mock.calls.length;
-      counts = [after64Hit, after65Bypass, after64StillCached];
+      const after64StillCached = setSpy.mock.calls.length;
+      sets = [after64Hit, after65Bypass, after64StillCached];
+      deletes = delSpy.mock.calls.length;
     } finally {
-      spy.mockRestore();
+      setSpy.mockRestore();
+      delSpy.mockRestore();
     }
     expect(r64).toMatchObject({ value: 71, unit: 'in', raw: exact64 });
     expect(r65).toMatchObject({ value: 71, unit: 'in', raw: over65 });
-    expect(counts).toEqual([1, 3, 3]);
+    expect(sets).toEqual([1, 1, 1]);
+    expect(deletes).toBe(0);
   });
 
   it('respects custom maxCachedInputLength and maxLength boundaries without polluting cache', () => {
@@ -651,50 +805,50 @@ describe('createMeasurementParser bounded clone-safe cache', () => {
     expect(exact16.length).toBe(16);
     expect(over17.length).toBe(17);
 
-    const spy = vi.spyOn(Number, 'isInteger');
-    let capCounts: number[];
+    const setSpy = vi.spyOn(Map.prototype, 'set');
+    let capSets: number[];
     let overResult: ParsedValue | null;
     try {
       customCap(exact16);
       customCap(exact16);
-      const hit16 = spy.mock.calls.length;
+      const hit16 = setSpy.mock.calls.length;
       overResult = customCap(over17);
       customCap(over17);
-      const bypass17 = spy.mock.calls.length;
+      const bypass17 = setSpy.mock.calls.length;
       customCap(exact16);
-      const stillCached = spy.mock.calls.length;
-      capCounts = [hit16, bypass17, stillCached];
+      const stillCached = setSpy.mock.calls.length;
+      capSets = [hit16, bypass17, stillCached];
     } finally {
-      spy.mockRestore();
+      setSpy.mockRestore();
     }
     expect(overResult).toMatchObject({ value: 71, unit: 'in', raw: over17 });
-    expect(capCounts).toEqual([1, 3, 3]);
+    expect(capSets).toEqual([1, 1, 1]);
 
     const shortMax = createMeasurementParser({
       cacheSize: 1,
       maxLength: 16,
       maxCachedInputLength: 64,
     });
-    const spy2 = vi.spyOn(Number, 'isInteger');
-    let shortCounts: number[];
+    const setSpy2 = vi.spyOn(Map.prototype, 'set');
+    let shortSets: number;
     let overMaxResult: ParsedValue | null;
     try {
       shortMax(exact16);
       overMaxResult = shortMax(over17);
       shortMax(exact16);
-      shortCounts = [spy2.mock.calls.length];
+      shortSets = setSpy2.mock.calls.length;
     } finally {
-      spy2.mockRestore();
+      setSpy2.mockRestore();
     }
     expect(overMaxResult).toBeNull();
-    expect(shortCounts).toEqual([1]);
+    expect(shortSets).toBe(1);
 
     const fractionalMax = createMeasurementParser({
       cacheSize: 1,
       maxLength: 4.5,
       maxCachedInputLength: 64,
     });
-    const setSpy = vi.spyOn(Map.prototype, 'set');
+    const setSpy3 = vi.spyOn(Map.prototype, 'set');
     let fracSets: number;
     let ok4: ParsedValue | null;
     let rej5: ParsedValue | null;
@@ -702,9 +856,9 @@ describe('createMeasurementParser bounded clone-safe cache', () => {
       ok4 = fractionalMax('6 ft');
       rej5 = fractionalMax('6 ft ');
       fractionalMax('6 ft');
-      fracSets = setSpy.mock.calls.length;
+      fracSets = setSpy3.mock.calls.length;
     } finally {
-      setSpy.mockRestore();
+      setSpy3.mockRestore();
     }
     expect(ok4).toMatchObject({ value: 6, unit: 'ft' });
     expect(rej5).toBeNull();
@@ -719,8 +873,14 @@ describe('createMeasurementParser bounded clone-safe cache', () => {
     expect(infiniteMax(huge)).toMatchObject({ value: 6, unit: 'ft', raw: huge });
   });
 
-  it('ignores non-string inputs without polluting or evicting the cache', () => {
+  it('ignores non-string inputs without reading properties or polluting the cache', () => {
     const parser = createMeasurementParser({ cacheSize: 1 });
+    const throwingInput: unknown = {
+      get length(): never {
+        throw new Error('length was read');
+      },
+    };
+    const boxed: unknown = Object('6 ft');
     const setSpy = vi.spyOn(Map.prototype, 'set');
     const getSpy = vi.spyOn(Map.prototype, 'get');
     let setCalls: number;
@@ -735,7 +895,8 @@ describe('createMeasurementParser bounded clone-safe cache', () => {
         parser(72 as unknown as string),
         parser({ length: 1 } as unknown as string),
         parser(['6 ft'] as unknown as string),
-        parser(Object('6 ft') as unknown as string),
+        parser(boxed as string),
+        parser(throwingInput as string),
       ];
       parser('6 ft');
       setCalls = setSpy.mock.calls.length;
@@ -745,7 +906,7 @@ describe('createMeasurementParser bounded clone-safe cache', () => {
       getSpy.mockRestore();
     }
     expect(cachedResult).toMatchObject({ value: 6, unit: 'ft' });
-    expect(badResults).toEqual([null, null, null, null, null, null]);
+    expect(badResults).toEqual([null, null, null, null, null, null, null]);
     expect(setCalls).toBe(1);
     expect(getCalls).toBe(2);
   });
@@ -775,9 +936,22 @@ describe('createMeasurementParser bounded clone-safe cache', () => {
 
     const cachedA = createMeasurementParser({ cacheSize: 1 });
     const cachedB = createMeasurementParser({ cacheSize: 1 });
-    expect(cachedA('6 ft')).toMatchObject({ value: 6, unit: 'ft' });
-    expect(cachedB('7 ft')).toMatchObject({ value: 7, unit: 'ft' });
-    expect(cachedA('6 ft')).toMatchObject({ value: 6, unit: 'ft' });
+    const setSpy = vi.spyOn(Map.prototype, 'set');
+    const delSpy = vi.spyOn(Map.prototype, 'delete');
+    let crossSets: number;
+    let crossDeletes: number;
+    try {
+      expect(cachedA('6 ft')).toMatchObject({ value: 6, unit: 'ft' });
+      expect(cachedB('7 ft')).toMatchObject({ value: 7, unit: 'ft' });
+      expect(cachedA('6 ft')).toMatchObject({ value: 6, unit: 'ft' });
+      crossSets = setSpy.mock.calls.length;
+      crossDeletes = delSpy.mock.calls.length;
+    } finally {
+      setSpy.mockRestore();
+      delSpy.mockRestore();
+    }
+    expect(crossSets).toBe(2);
+    expect(crossDeletes).toBe(0);
 
     const original = Number.isInteger;
     const nested: (ParsedValue | null)[] = [];
@@ -807,14 +981,44 @@ describe('createMeasurementParser bounded clone-safe cache', () => {
       spy.mockRestore();
     }
   });
+
+  it('does not evict an unrelated entry on same-key re-entrancy', () => {
+    const parser = createMeasurementParser({ cacheSize: 2 });
+    const original = Number.isInteger;
+    const delSpy = vi.spyOn(Map.prototype, 'delete');
+    const setSpy = vi.spyOn(Map.prototype, 'set');
+    let deletes: number;
+    let setsAfterWarmA: number;
+    let outer: ParsedValue | null;
+    let nested: ParsedValue | null = null;
+    const intSpy = vi.spyOn(Number, 'isInteger').mockImplementationOnce(value => {
+      nested = parser('about 5 ft 2 in');
+      return original(value);
+    });
+    try {
+      expect(parser('5 ft')).toMatchObject({ value: 5, unit: 'ft' });
+      outer = parser('about 5 ft 2 in');
+      expect(parser('5 ft')).toMatchObject({ value: 5, unit: 'ft' });
+      deletes = delSpy.mock.calls.length;
+      setsAfterWarmA = setSpy.mock.calls.length;
+    } finally {
+      intSpy.mockRestore();
+      delSpy.mockRestore();
+      setSpy.mockRestore();
+    }
+    expect(outer).toMatchObject({ value: 62, unit: 'in' });
+    expect(nested).toMatchObject({ value: 62, unit: 'in' });
+    expect(deletes).toBe(0);
+    expect(setsAfterWarmA).toBe(3);
+  });
 });
 
-describe('createMeasurementParser parity with parseMeasurement across corpus', () => {
-  it('matches parseMeasurement for every corpus entry (uncached, cache miss, cache hit)', () => {
+describe('createMeasurementParser corpus specification and parity', () => {
+  it('agrees with corpus expected outcomes and matches parseMeasurement on all entries', () => {
     expect.hasAssertions();
     const uncachedParsers = new Map<string, MeasurementParser>();
     const cachedParsers = new Map<string, MeasurementParser>();
-    for (const { input, options } of CORPUS_ENTRIES) {
+    for (const { input, options, expected } of CORPUS_ENTRIES) {
       const key = corpusKey(options);
       const uncached = uncachedParsers.get(key) ?? createMeasurementParser(options);
       uncachedParsers.set(key, uncached);
@@ -822,10 +1026,17 @@ describe('createMeasurementParser parity with parseMeasurement across corpus', (
         cachedParsers.get(key) ?? createMeasurementParser({ ...options, cacheSize: 64 });
       cachedParsers.set(key, cached);
 
-      const expected = parseMeasurement(input, options);
-      expect(uncached(input)).toEqual(expected);
-      expect(cached(input)).toEqual(expected);
-      expect(cached(input)).toEqual(expected);
+      const uncachedResult = uncached(input);
+      const firstCachedResult = cached(input);
+      const secondCachedResult = cached(input);
+      const directResult = parseMeasurement(input, options);
+
+      expect(matchesExpected(uncachedResult, expected)).toBe(true);
+      expect(matchesExpected(firstCachedResult, expected)).toBe(true);
+      expect(matchesExpected(secondCachedResult, expected)).toBe(true);
+      expect(uncachedResult).toEqual(directResult);
+      expect(firstCachedResult).toEqual(directResult);
+      expect(secondCachedResult).toEqual(directResult);
     }
   });
 });

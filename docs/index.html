@@ -356,11 +356,6 @@
                         <a href="#parse-measurement"><code>parseMeasurement</code></a>
                       </li>
                       <li>
-                        <a href="#create-measurement-parser"
-                          ><code>create<wbr />Measurement<wbr />Parser</code></a
-                        >
-                      </li>
-                      <li>
                         <a href="#parse-options"><code>ParseOptions</code></a>
                       </li>
                       <li>
@@ -371,6 +366,21 @@
                       </li>
                       <li>
                         <a href="#measurement-type"><code>MeasurementType</code></a>
+                      </li>
+                      <li>
+                        <a href="#create-measurement-parser"
+                          ><code>create<wbr />Measurement<wbr />Parser</code></a
+                        >
+                      </li>
+                      <li>
+                        <a href="#create-measurement-parser-options"
+                          ><code>Create<wbr />Measurement<wbr />Parser<wbr />Options</code></a
+                        >
+                      </li>
+                      <li>
+                        <a href="#measurement-parser"
+                          ><code>Measurement<wbr />Parser</code></a
+                        >
                       </li>
                     </ul>
                   </li>
@@ -1710,11 +1720,59 @@ const strict = parseMeasurement(
                     <a href="#measurement-parser">Measurement<wbr />Parser</a></span
                   >
                 </p>
-                <dl
-                  class="props"
-                  aria-label="CreateMeasurementParserOptions properties"
-                  id="create-measurement-parser-options"
-                >
+                <dl class="props" aria-label="createMeasurementParser parameters">
+                  <div>
+                    <dt>
+                      <span class="name">options?</span
+                      ><span class="type"
+                        ><a href="#create-measurement-parser-options"
+                          >Create<wbr />Measurement<wbr />Parser<wbr />Options</a
+                        ></span
+                      >
+                    </dt>
+                    <dd>
+                      Optional settings. Accepts all
+                      <a href="#parse-options"><code>ParseOptions</code></a> fields plus the cache
+                      settings below.
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+            </div>
+
+            <div class="hd hd-3">
+              <h3 id="create-measurement-parser-options">
+                <code>Create<wbr />Measurement<wbr />Parser<wbr />Options</code>
+              </h3>
+              <a
+                class="anchor"
+                href="#create-measurement-parser-options"
+                aria-label="Link to CreateMeasurementParserOptions"
+                ><svg class="icon" aria-hidden="true"><use href="#i-link" /></svg
+              ></a>
+            </div>
+            <div class="stack">
+              <p class="measure">
+                Extends <a href="#parse-options"><code>ParseOptions</code></a> with optional
+                per-parser cache limits.
+              </p>
+              <div class="api-card">
+                <p class="decl">
+                  <span class="decl-wide"
+                    ><span class="kw">interface</span>
+                    <span class="fn">CreateMeasurementParserOptions</span>
+                    <span class="kw">extends</span>
+                    <a href="#parse-options">ParseOptions</a></span
+                  ><span class="decl-narrow"
+                    ><span class="kw">interface</span>
+                    <span class="fn">Create<wbr />Measurement<wbr />Parser<wbr />Options</span
+                    ><span class="line"
+                      ><span class="kw">extends</span>
+                      <a href="#parse-options">ParseOptions</a></span
+                    ></span
+                  >
+                </p>
+                <dl class="props" aria-label="CreateMeasurementParserOptions properties">
                   <div>
                     <dt><span class="name">cacheSize?</span><span class="type">number</span></dt>
                     <dd>
@@ -1729,12 +1787,24 @@ const strict = parseMeasurement(
                     </dt>
                     <dd>
                       Maximum raw string length eligible for the cache. Defaults to <code>64</code>.
-                      Must be a safe integer of at least <code>1</code>.
+                      Must be a safe integer of at least <code>1</code>. Longer strings still parse
+                      without using the cache.
                     </dd>
                   </div>
                 </dl>
               </div>
-              <div class="api-card" id="measurement-parser">
+            </div>
+
+            <div class="hd hd-3">
+              <h3 id="measurement-parser">
+                <code>Measurement<wbr />Parser</code>
+              </h3>
+              <a class="anchor" href="#measurement-parser" aria-label="Link to MeasurementParser"
+                ><svg class="icon" aria-hidden="true"><use href="#i-link" /></svg
+              ></a>
+            </div>
+            <div class="stack">
+              <div class="api-card">
                 <p class="decl">
                   <span class="decl-wide"
                     ><span class="kw">type</span> <span class="fn">MeasurementParser</span> =
@@ -1749,6 +1819,12 @@ const strict = parseMeasurement(
                   >
                 </p>
               </div>
+              <p class="measure">
+                The reusable function returned by
+                <a href="#create-measurement-parser"
+                  ><code>create<wbr />Measurement<wbr />Parser</code></a
+                >.
+              </p>
             </div>
           </section>
 
@@ -2082,11 +2158,6 @@ const strict = parseMeasurement(
                     <a href="#parse-measurement"><code>parseMeasurement</code></a>
                   </li>
                   <li>
-                    <a href="#create-measurement-parser"
-                      ><code>create<wbr />Measurement<wbr />Parser</code></a
-                    >
-                  </li>
-                  <li>
                     <a href="#parse-options"><code>ParseOptions</code></a>
                   </li>
                   <li>
@@ -2097,6 +2168,21 @@ const strict = parseMeasurement(
                   </li>
                   <li>
                     <a href="#measurement-type"><code>MeasurementType</code></a>
+                  </li>
+                  <li>
+                    <a href="#create-measurement-parser"
+                      ><code>create<wbr />Measurement<wbr />Parser</code></a
+                    >
+                  </li>
+                  <li>
+                    <a href="#create-measurement-parser-options"
+                      ><code>Create<wbr />Measurement<wbr />Parser<wbr />Options</code></a
+                    >
+                  </li>
+                  <li>
+                    <a href="#measurement-parser"
+                      ><code>Measurement<wbr />Parser</code></a
+                    >
                   </li>
                 </ul>
               </li>

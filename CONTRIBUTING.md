@@ -56,6 +56,12 @@ node .github/scripts/mutation-check.mjs --base origin/main --report reports/muta
 
 A `// Stryker disable next-line <mutator>: <reason>` comment must have a reason.
 
+### Lint rules
+
+ESLint uses type information for each file that `tsconfig.json` or `tsconfig.scripts.json` includes.
+The second file is only for ESLint. If a rule is wrong for this code, turn it off in
+`eslint.config.js` and give the reason there. Don't add a disable comment to a line.
+
 ### Bundle size
 
 The budgets are 8.0 kB for `dist/index.js` and 8.0 kB for `dist/index.cjs`, minified and
@@ -65,8 +71,10 @@ Brotli-compressed. `.size-limit.cjs` sets them; if this note disagrees, that fil
 
 `pnpm bench` builds `dist/` and measures it with the files in `bench/`. `typical.bench.ts` has
 README and `PARSING.md` examples and the measurement corpus. `worstCase.bench.ts` has the timing
-test inputs and inputs at the default `maxLength`. `pnpm check` doesn't run the benchmarks, and
-they don't count toward coverage or mutation testing.
+test inputs and inputs at the default `maxLength`. `createMeasurementParser.bench.ts` compares
+`parseMeasurement` with options against pre-validated and cached `createMeasurementParser`
+instances. `pnpm check` doesn't run the benchmarks, and they don't count toward coverage or
+mutation testing.
 
 On each PR, the Benchmark workflow builds `main` and the PR, and measures both builds in turns on
 one runner. The job summary shows the times side by side. A slower result doesn't fail the PR. To
