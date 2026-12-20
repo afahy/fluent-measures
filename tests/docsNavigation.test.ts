@@ -45,7 +45,7 @@ class Link {
     delete this.attributes[name];
   }
 
-  closest(selector: string): Link | Group | null {
+  closest(selector: string): this | Group | null {
     if (selector === '.toc-group') return this.group;
     if (selector === '[data-section-nav]') return this.siteNav ? this : null;
     if (selector === 'a[href^="#"]') return this;

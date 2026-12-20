@@ -29,6 +29,7 @@
   ],
   "sideEffects": false,
   "scripts": {
+    "audit:deps": "npx --yes pnpm@11.29.1 --pm-on-fail=ignore audit --json | node .github/scripts/dependency-audit.mjs",
     "bench": "pnpm build && vitest bench --run --config vitest.bench.config.ts",
     "build": "tsup",
     "check:api": "node .github/scripts/api-report.mjs",
@@ -112,6 +113,7 @@
     "lighthouse": "13.6.0",
     "lint-staged": "17.6.0",
     "prettier": "3.5.3",
+    "recheck": "4.6.2",
     "size-limit": "11.2.0",
     "tsup": "8.4.0",
     "typescript": "5.8.3",
@@ -119,6 +121,9 @@
     "vitest": "4.1.12"
   },
   "pnpm": {
+    "ignoredOptionalDependencies": [
+      "recheck-*"
+    ],
     "overrides": {
       "cross-spawn@7": "7.1.2",
       "glob@14": "14.0.9",

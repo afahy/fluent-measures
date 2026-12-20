@@ -233,10 +233,10 @@ type Preview = {
   location: URL;
   writeText: Mock<(text: string) => Promise<void>>;
   insert: Mock<() => void>;
-  choose: (value: string) => void | Promise<void>;
-  reset: Callback;
+  choose: (value: string) => void;
+  reset: () => void;
   copy: Callback;
-  changeTheme: Callback;
+  changeTheme: () => void;
 };
 
 function preview(
@@ -325,7 +325,7 @@ function preview(
     window: { fluentMeasuresTheme: applyTheme },
     navigator: { clipboard: { writeText } },
   });
-  initialize();
+  void initialize();
   return {
     colors,
     dataset,
@@ -338,17 +338,19 @@ function preview(
     location,
     writeText,
     insert,
-    choose: (value: string): void | Promise<void> => {
+    choose: (value: string): void => {
       select.value = value;
-      return select.listeners.change();
+      void select.listeners.change();
     },
-    reset: (): void | Promise<void> => reset.listeners.click(),
+    reset: (): void => {
+      void reset.listeners.click();
+    },
     copy: (): void | Promise<void> => copy.listeners.click(),
     changeTheme: (): void => {
       dataset.theme = 'dark';
       dataset.themePref = 'dark';
       applyTheme();
-      observer();
+      void observer();
     },
   };
 }
@@ -482,7 +484,7 @@ describe('generated palette preview', () => {
     expect(result.status.textContent).toBe('Preview link copied.');
     expect(result.exit.href).toBe('file:///repo/docs/index.html#usage');
     result.location.hash = '#api';
-    result.exit.listeners.click();
+    void result.exit.listeners.click();
     expect(result.exit.href).toBe('file:///repo/docs/index.html#api');
   });
 
