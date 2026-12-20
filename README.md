@@ -53,8 +53,10 @@ do not treat the current parsing rules as their specification.
 - Reads thousands separators and decimal commas, as in `1,000 lbs` and `72,5 kg`
 - Reads unit names with one spelling error when you set `fuzzy: true`, as in `5 foot 11 inc`
 - Converts the result to the unit that you set in `normalizedUnit`
+- Parses batches into arrays (`parseMeasurements`) or compact typed arrays
+  (`parseMeasurementsColumnar`) with one shared options check
 - Has no dependencies
-- Is at most 8.0 kB for ESM and 8.0 kB for CommonJS, minified and compressed with Brotli; CI
+- Is at most 8.5 kB for ESM and 8.5 kB for CommonJS, minified and compressed with Brotli; CI
   enforces these limits
 - Supports ESM and CommonJS
 
@@ -138,6 +140,34 @@ parseMeasurement('not a measurement');
 // null
 ```
 
+For columns or arrays of strings, use `parseMeasurements` to validate options once and return an
+array of results, or `parseMeasurementsColumnar` to write values, unit codes and type codes into
+compact typed arrays:
+
+```typescript
+import {
+  parseMeasurements,
+  parseMeasurementsColumnar,
+  UNIT_CODES,
+  TYPE_CODES,
+} from '@afahy/fluent-measures';
+
+parseMeasurements(['175 cm', '5\' 11"', 'invalid'], {
+  type: 'height',
+  normalizedUnit: 'cm',
+});
+// [
+//   { value: 175, unit: 'cm', type: 'height', matches: [{ value: 175, unit: 'cm' }], raw: '175 cm' },
+//   { value: 180.34, unit: 'cm', type: 'height', matches: [{ value: 5, unit: 'ft' }, { value: 11, unit: 'in' }], raw: '5\' 11"' },
+//   null,
+// ]
+
+const columns = parseMeasurementsColumnar(['175 cm', '180 lbs', 'invalid']);
+// columns.values -> Float64Array [175, 180, NaN]
+// columns.units  -> Uint8Array [UNIT_CODES.cm, UNIT_CODES.lb, UNIT_CODES.none]
+// columns.types  -> Uint8Array [TYPE_CODES.height, TYPE_CODES.weight, TYPE_CODES.none]
+```
+
 ## API reference
 
 ### `parseMeasurement(input, options?): ParsedValue | null`
@@ -216,6 +246,54 @@ interface ParsedValue {
   // The input text
   raw: string;
 }
+```
+
+### `parseMeasurements(inputs, options?): (ParsedValue | null)[]`
+
+Reads heights or weights from an array of strings with one shared options validation pass.
+
+- `inputs: readonly string[]`: array of entries to read. Non-array `inputs` throws `TypeError`
+  before reading `options`.
+- `options?: ParseOptions`: optional settings validated once for the entire batch, even when
+  `inputs` is empty or contains non-string elements.
+- Returns a dense array of the same length where each entry matches `parseMeasurement(inputs[i], options)`.
+  Elements are read via standard index access (`inputs[i]`), so non-string values and unset
+  elements (such as ordinary sparse array holes) return `null`.
+
+### `parseMeasurementsColumnar(inputs, options?): MeasurementColumns`
+
+Reads heights or weights from an array of strings into compact typed arrays without allocating
+per-row result objects on the ASCII fast path (short ASCII unit forms allocate no per-row V8 heap;
+longer ASCII aliases such as `pounds` slice and lowercase the unit token during lookup).
+
+- `inputs: readonly string[]`: array of entries to read. Non-array `inputs` throws `TypeError`
+  before reading `options`.
+- `options?: ParseOptions`: optional settings validated once for the entire batch.
+- Elements are read via standard index access (`inputs[i]`), so non-string values and unset
+  elements (such as ordinary sparse array holes) write `NaN` with code `0`.
+- Returns `MeasurementColumns`:
+
+```typescript
+interface MeasurementColumns {
+  // Parsed numeric values, or NaN for invalid or non-string entries
+  values: Float64Array;
+
+  // Numeric unit codes matching UNIT_CODES (0 when invalid)
+  units: Uint8Array;
+
+  // Numeric measurement type codes matching TYPE_CODES (0 when invalid)
+  types: Uint8Array;
+}
+```
+
+#### `UNIT_CODES` and `TYPE_CODES`
+
+Frozen name-to-code lookup tables for comparing or encoding `MeasurementColumns.units` and
+`MeasurementColumns.types`:
+
+```typescript
+const UNIT_CODES = { none: 0, ft: 1, in: 2, cm: 3, m: 4, lb: 5, kg: 6 } as const;
+const TYPE_CODES = { none: 0, height: 1, weight: 2 } as const;
 ```
 
 ## Supported units

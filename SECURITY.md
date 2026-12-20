@@ -23,8 +23,9 @@ agents that work on this repository. Each threat lists the mitigations on `main`
 
 ### What the library protects
 
-`parseMeasurement` is a synchronous function. Its source imports no package and no Node.js module. It
-opens no file and no network connection. These are the things to protect:
+`parseMeasurement`, `parseMeasurements` and `parseMeasurementsColumnar` are synchronous functions.
+Their source imports no package and no Node.js module. They open no file and no network connection.
+These are the things to protect:
 
 - **Availability:** the CPU time and memory of the process that calls the parser.
 - **Correctness:** a result that agrees with the text, or `null`.
@@ -37,8 +38,8 @@ The library does not protect the confidentiality of its input. A result returns 
 
 | Attacker                                     | Entry point                                                  | Threats |
 | -------------------------------------------- | ------------------------------------------------------------ | ------- |
-| A person who types or says a measurement     | The `input` of `parseMeasurement`                            | 1, 2    |
-| A person who controls the caller's options   | The `options` of `parseMeasurement`                          | 1, 2, 3 |
+| A person who types or says a measurement     | `input` / `inputs` of the parse functions                    | 1, 2    |
+| A person who controls the caller's options   | `options` of the parse functions                             | 1, 2, 3 |
 | A person who controls a dependency or action | `pnpm-lock.yaml`, `.github/workflows/`                       | 4       |
 | A person who gets the maintainer's access    | The npm account, the GitHub account, the release checkout    | 4, 5    |
 | Any GitHub user                              | The title, body, code and comments of a PR, or an issue text | 6       |
@@ -74,7 +75,10 @@ Gaps:
   some regular expressions with a lookaround, `recheck` searches for an attack string and gives no
   proof that none exists.
 - No test measures memory.
-- The limit applies to one call. The caller must limit the number of calls.
+- The limit applies to each string element, not to the number of calls or batch size. For
+  `parseMeasurements` and `parseMeasurementsColumnar`, the parser allocates output arrays of size
+  `inputs.length` and parses all elements synchronously; callers control the input array size and
+  must bound `inputs.length` when accepting untrusted arrays.
 
 ### 2. A wrong result that looks valid
 
@@ -124,8 +128,10 @@ Mitigations:
   the message can name the unit and the type.
 - The unit tables that check an option have no prototype, so `__proto__` and `constructor` are not
   units. See `src/units.ts`.
-- The parser reads each option one time. An option getter that throws, or that calls the parser,
-  does not change a later result. `tests/parseMeasurement.callIsolation.test.ts` tests this.
+- The parser reads each option one time per call (once per batch for `parseMeasurements` and
+  `parseMeasurementsColumnar`). An option getter that throws, or that calls the parser, does not
+  change a later result. `tests/parseMeasurement.callIsolation.test.ts` and
+  `tests/parseMeasurements.test.ts` test this.
 
 Gaps:
 
@@ -133,8 +139,9 @@ Gaps:
   limit in threat 1. Do not pass options from an untrusted source.
 - The parser ignores an unknown option name, except three retired names that throw. A misspelled
   option thus has no effect and gives no error.
-- The parser reads inherited properties. If other code changes `Object.prototype`, a call with an
-  options object can use the changed value.
+- The parser reads inherited properties. If other code changes `Object.prototype` or
+  `Array.prototype`, a call with an options object or a sparse input array can use the changed
+  value.
 - An option getter is the caller's code. It runs before the length check, and the parser passes on
   each error that it throws.
 
