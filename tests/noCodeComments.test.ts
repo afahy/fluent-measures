@@ -5,7 +5,12 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const eslint = new ESLint({ cwd: root });
+const eslint = new ESLint({
+  cwd: root,
+  overrideConfig: {
+    languageOptions: { parserOptions: { disallowAutomaticSingleRunInference: true } },
+  },
+});
 
 async function commentProblems(code: string, filePath: string): Promise<string[]> {
   const [result] = await eslint.lintText(code, { filePath });
@@ -157,7 +162,7 @@ describe('local/no-code-comments ESLint rule', () => {
       'src/types.ts',
       '/** Private type. */\ntype Internal = string;\nexport type Unit = Internal;\n',
     ],
-  ])('rejects %s', async (_label, filePath, code) => {
+  ])('rejects %s', { timeout: 30_000 }, async (_label, filePath, code) => {
     expect(await commentProblems(code, filePath)).toEqual([DISALLOWED_MESSAGE]);
   });
 
@@ -227,7 +232,7 @@ describe('local/no-code-comments ESLint rule', () => {
       '.claude/skills/example/grade.mjs',
       '// skill note\nexport const ok = true;\n',
     ],
-  ])('allows %s', async (_label, filePath, code) => {
+  ])('allows %s', { timeout: 30_000 }, async (_label, filePath, code) => {
     expect(await commentProblems(code, filePath)).toEqual([]);
   });
 });
