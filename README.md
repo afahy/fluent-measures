@@ -54,7 +54,7 @@ do not treat the current parsing rules as their specification.
 - Reads unit names with one spelling error when you set `fuzzy: true`, as in `5 foot 11 inc`
 - Converts the result to the unit that you set in `normalizedUnit`
 - Has no dependencies
-- Is at most 7.0 kB for ESM and 7.0 kB for CommonJS, minified and compressed with Brotli; CI
+- Is at most 8.0 kB for ESM and 8.0 kB for CommonJS, minified and compressed with Brotli; CI
   enforces these limits
 - Supports ESM and CommonJS
 

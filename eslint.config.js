@@ -36,7 +36,7 @@ const SCRIPT_FILES = projectFiles(SCRIPTS_PROJECT);
 const TYPE_CHECKED_CONFIGS = SCRIPT_FILES.filter(file => file.endsWith('.ts'));
 const TYPE_CHECKED_SCRIPTS = SCRIPT_FILES.filter(file => !file.endsWith('.ts'));
 const EXAMPLE_TESTS = ['tests/{docsExamples,docsPage,readme}.test.ts'];
-const EXEC_SPY_TEST = 'tests/tokenize.scan.test.ts';
+const EXEC_SPY_TESTS = ['tests/{leadingRejectWork,tokenize.scan}.test.ts'];
 const NODE_SCRIPTS = [
   'eslint.config.js',
   'commitlint*.js',
@@ -196,8 +196,8 @@ export default [
     rules: { '@typescript-eslint/no-implied-eval': 'off' },
   },
   {
-    // The spy on `RegExp.prototype.exec` calls the original with `.call(this, value)`.
-    files: [EXEC_SPY_TEST],
+    // The spies on `RegExp.prototype.exec` call the original with `.call(this, value)`.
+    files: EXEC_SPY_TESTS,
     rules: { '@typescript-eslint/unbound-method': 'off' },
   },
   {
