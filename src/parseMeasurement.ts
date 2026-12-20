@@ -1,10 +1,27 @@
 import { matchAnyUnit } from './matchUnit';
-import { digitOrPeriod, tokenize } from './tokenize';
+import {
+  asciiLetter,
+  closeTokens,
+  digit,
+  digitOrPeriod,
+  normAscii,
+  openTokens,
+  skipSpaces,
+  tokenAt,
+  type Token,
+} from './tokenize';
 import { MULTIPLIERS, NUMBER_WORDS, parseDecimal, readNumberTokens } from './wordsToNumber';
-import { LABEL_ALIASES, NEXT_PART, UNIT_ALIASES, UNIT_TYPES, unitConversions } from './units';
+import {
+  FUZZY_TYPOS,
+  LABEL_ALIASES,
+  NEXT_PART,
+  UNIT_ALIASES,
+  UNIT_TYPES,
+  unitConversions,
+} from './units';
 import { ParseOptions, ParsedValue, Match, MeasurementType, Unit } from './types';
 
-type Tokens = ReturnType<typeof tokenize>;
+type Tokens = Token[];
 type QualifiedMatch = Match & { unit: NonNullable<Match['unit']> };
 type Part = QualifiedMatch & { end: number; suffix?: boolean };
 type Expression = { parsed: ParsedValue; end: number };
@@ -21,6 +38,23 @@ const NUMERIC_WORDS = new Set([
 ]);
 const QUALIFIERS = new Set(['about', 'around', 'roughly', 'approximately', 'approx.']);
 const PAIR_SEPARATORS = new Set([',', ';', '/', 'and', '(', '[']);
+const OPENING_WORDS = new Set([
+  'i',
+  'weigh',
+  'my',
+  'height',
+  'weight',
+  'a',
+  'an',
+  'point',
+  'approx',
+  ...QUALIFIERS,
+  ...NUMBER_WORDS.keys(),
+  ...MULTIPLIERS.keys(),
+  ...UNIT_ALIASES.height.flat(),
+  ...UNIT_ALIASES.weight.flat(),
+]);
+const NON_ASCII_START = /[¼-¾⅐-⅞↉㎝㎏Kİ]/;
 const LONG_ASCII_UNITS = new Map<string, Unit>();
 for (const group of [UNIT_ALIASES.height, UNIT_ALIASES.weight]) {
   for (const aliases of group) {
@@ -202,6 +236,40 @@ export function parseAsciiFast(
   );
 }
 
+function hasAssignmentAfter(input: string, from: number): boolean {
+  const code = normAscii(input.charCodeAt(skipSpaces(input, from)));
+  return code === 58 || code === 61;
+}
+
+function canStart(input: string, start: number, fuzzy?: boolean): boolean {
+  const code = input.charCodeAt(start);
+  const first = normAscii(code);
+  if (first < 128) {
+    if (digit(first) || first === 40 || first === 91) return true;
+    if (first === 46 || first === 44) return digit(normAscii(input.charCodeAt(start + 1)));
+    if (first === 39 || first === 34) return hasAssignmentAfter(input, start + 1);
+    if (first !== 95 && asciiLetter(first)) {
+      if (code !== first) return true;
+      let end = start + 1;
+      while (asciiLetter(input.charCodeAt(end))) {
+        if (++end - start > 13) return false;
+      }
+      const after = input.charCodeAt(end);
+      if (after > 127) return true;
+      const word = input.slice(start, end).toLowerCase();
+      if (OPENING_WORDS.has(word)) return true;
+      if (!fuzzy) return false;
+      if (FUZZY_TYPOS.has(word)) return true;
+      if (!'ficmpk'.includes(word[0])) return false;
+      return digit(after) || Boolean(matchAnyUnit(word, true));
+    }
+    return false;
+  }
+  const ch = input[start];
+  if ('′″´ʹʺ'.includes(ch)) return hasAssignmentAfter(input, start + 1);
+  return NON_ASCII_START.test(ch);
+}
+
 const DASH = /[\p{Dash}−]/u;
 const isDash = (word: string): boolean => {
   if (word === '-') return true;
@@ -296,23 +364,20 @@ function result(parts: QualifiedMatch[], input: string, normalizedUnit?: Unit): 
     : null;
 }
 
-function shorthand(parsedTokens: Tokens): [feet: number, inches: number] | undefined {
-  const [feet, dash, inches] = parsedTokens;
-  if (
-    parsedTokens.length !== 3 ||
-    dash.text !== '-' ||
-    feet.end !== dash.start ||
-    dash.end !== inches.start
-  )
-    return undefined;
+function shorthand(): [feet: number, inches: number] | undefined {
+  const feet = get(0)!;
   const words = NUMBER_WORDS.get(feet.text) ?? 0;
-  if (words > 2 && words < 9) {
+  const isWords = words > 2 && words < 9;
+  if (!isWords && !/^\d+$/.test(feet.text)) return undefined;
+  const dash = get(1);
+  if (!dash || dash.text !== '-' || feet.end !== dash.start) return undefined;
+  const inches = get(2);
+  if (!inches || dash.end !== inches.start || get(3)) return undefined;
+  if (isWords) {
     const value = NUMBER_WORDS.get(inches.text);
     return value === undefined ? undefined : [words, value];
   }
-  return /^\d+$/.test(feet.text) && /^(?:\d*\.)?\d+$/.test(inches.text)
-    ? [+feet.text, +inches.text]
-    : undefined;
+  return /^(?:\d*\.)?\d+$/.test(inches.text) ? [+feet.text, +inches.text] : undefined;
 }
 
 function unitOption(value: unknown, name: 'defaultUnit' | 'normalizedUnit'): Unit | undefined {
@@ -324,12 +389,16 @@ function unitOption(value: unknown, name: 'defaultUnit' | 'normalizedUnit'): Uni
   return value as Unit;
 }
 
+function get(at: number): Token | undefined {
+  return tokens[at] ?? tokenAt(at);
+}
+
 function text(at: number): string {
-  return tokens[at]?.text;
+  return get(at)?.text as string;
 }
 
 function adjacent(left: number, right: number): boolean {
-  return tokens[left]?.end === tokens[right]?.start;
+  return get(left)!.end === get(right)?.start;
 }
 
 function unitAt(at: number): Unit | null {
@@ -409,21 +478,8 @@ export function parseMeasurement(
   const fast = parseAsciiFast(input, onlyType, defaultUnit, normalizedUnit);
   if (fast !== undefined) return fast;
 
-  const parsedTokens = tokenize(input.trim(), fuzzy);
-  if (!parsedTokens.length) return null;
-
-  const bare = shorthand(parsedTokens);
-  if (bare) {
-    if (requestedType !== 'height' || bare[1] >= 12) return null;
-    return result(
-      [
-        { value: bare[0], unit: 'ft' },
-        { value: bare[1], unit: 'in' },
-      ],
-      input,
-      normalizedUnit
-    );
-  }
+  const start = skipSpaces(input, 0);
+  if (!canStart(input, start, fuzzy)) return null;
 
   const prevTokens = tokens;
   const prevRawInput = rawInput;
@@ -434,15 +490,16 @@ export function parseMeasurement(
   const prevReadingInvalidAt = readingInvalidAt;
   const prevNumberEnd = numberEnd;
   const prevNumberInvalidAt = numberInvalidAt;
-  tokens = parsedTokens;
   rawInput = input;
   isFuzzy = fuzzy;
   targetNormalizedUnit = normalizedUnit;
   targetUnitType = unitType;
   bareNumber = 0;
   try {
-    return parseTokens(onlyType, defaultUnit);
+    tokens = openTokens(input, fuzzy, start);
+    return parseTokens(requestedType, onlyType, defaultUnit);
   } finally {
+    closeTokens();
     tokens = prevTokens;
     rawInput = prevRawInput;
     isFuzzy = prevFuzzy;
@@ -456,20 +513,33 @@ export function parseMeasurement(
 }
 
 function parseTokens(
+  requestedType: MeasurementType | undefined,
   onlyType: MeasurementType | undefined,
   defaultUnit: Unit | undefined
 ): ParsedValue | null {
-  const limit = tokens.length;
-  const first = expression(0, limit);
+  const bare = shorthand();
+  if (bare) {
+    if (requestedType !== 'height' || bare[1] >= 12) return null;
+    return result(
+      [
+        { value: bare[0], unit: 'ft' },
+        { value: bare[1], unit: 'in' },
+      ],
+      rawInput,
+      targetNormalizedUnit
+    );
+  }
+
+  const first = expression(0, Infinity);
   if (first) {
     let chosen = first;
-    if (first.end !== limit) {
+    if (get(first.end)) {
       if (!onlyType) return null;
       const separator = text(first.end);
       const bracket = closeOf(separator);
       if (!PAIR_SEPARATORS.has(separator)) return null;
-      const second = expression(first.end + (bracket ? 0 : 1), limit, bracket);
-      if (!second || second.end !== limit || second.parsed.type === first.parsed.type) return null;
+      const second = expression(first.end + (bracket ? 0 : 1), Infinity, bracket);
+      if (!second || get(second.end) || second.parsed.type === first.parsed.type) return null;
       if (second.parsed.type === onlyType) chosen = second;
     }
     if (onlyType && chosen.parsed.type !== onlyType) return null;
@@ -484,23 +554,25 @@ function parseTokens(
 
 function readNumber(start: number, limit: number): number | null {
   if (start >= limit) return setNumber(null, start, start);
-  const first = tokens[start].text;
+  const first = text(start);
+  if (!first) return setNumber(null, start, start);
   const firstDecimal = parseDecimal(first);
   if (firstDecimal !== undefined) {
     const nextIndex = start + 1;
-    if (nextIndex >= limit) return setNumber(firstDecimal, nextIndex, nextIndex);
-    const next = tokens[nextIndex].text;
+    if (nextIndex >= limit) return setNumber(firstDecimal, nextIndex, limit);
+    const next = text(nextIndex);
     if (
+      !next ||
       next === '.' ||
       (!isNumericToken(next) &&
         !(
           next === '-' &&
           adjacent(start, nextIndex) &&
           adjacent(nextIndex, nextIndex + 1) &&
-          NUMERIC_WORDS.has(tokens[nextIndex + 1].text)
+          NUMERIC_WORDS.has(text(nextIndex + 1))
         ))
     ) {
-      return setNumber(firstDecimal, nextIndex, nextIndex);
+      return setNumber(firstDecimal, nextIndex, limit);
     }
   } else if (first === '.' || !isNumericToken(first)) {
     return setNumber(null, start, start);
@@ -509,8 +581,8 @@ function readNumber(start: number, limit: number): number | null {
   const words: string[] = [first];
   let end = start + 1;
   while (end < limit) {
-    const word = tokens[end].text;
-    if (word === '.') break;
+    const word = text(end);
+    if (!word || word === '.') break;
     if (isNumericToken(word)) {
       words.push(word);
       end++;
@@ -518,14 +590,14 @@ function readNumber(start: number, limit: number): number | null {
       word === '-' &&
       adjacent(end - 1, end) &&
       adjacent(end, end + 1) &&
-      isNumericToken(tokens[end + 1].text) &&
-      (!isDigitToken(words[words.length - 1]) || !isDigitToken(tokens[end + 1].text))
+      isNumericToken(text(end + 1)) &&
+      (!isDigitToken(words[words.length - 1]) || !isDigitToken(text(end + 1)))
     ) {
       end++;
     } else break;
   }
   const value = numberValue(words);
-  if (value !== null) return setNumber(value, end, end);
+  if (value !== null) return setNumber(value, end, limit);
   let boundary = readingInvalidAt;
   while (boundary > 0 && words[boundary - 1] === 'and') boundary--;
   let invalidAt = end;
@@ -579,7 +651,7 @@ function readPart(start: number, limit: number, bareUnit?: Unit): Part | null {
       const following = readUnit(end, false);
       if (
         following &&
-        // Stryker disable next-line ConditionalExpression: limit is tokens.length, a matched closing bracket, or readNumber's invalidAt (where any prefix unit yields split === start and value === null), so any matched following unit ends at or before limit.
+        // Stryker disable next-line ConditionalExpression: limit is Infinity, a matched closing bracket, or readNumber's invalidAt (where any prefix unit yields split === start and value === null), so any matched following unit ends at or before limit.
         following.end <= limit
       ) {
         for (let split = prefix.end; split !== end; split++) {
@@ -595,7 +667,7 @@ function readPart(start: number, limit: number, bareUnit?: Unit): Part | null {
   const value = readNumber(start, limit);
   if (value === null) return null;
   const end = numberEnd;
-  if (start === 0 && end === tokens.length) {
+  if (start === 0 && !get(end)) {
     bareNumber = value;
   }
   let at = end;
@@ -607,7 +679,7 @@ function readPart(start: number, limit: number, bareUnit?: Unit): Part | null {
     unitAt(at + 1)
   )
     at++;
-  // Stryker disable next-line ConditionalExpression,EqualityOperator: at >= limit only lands on tokens.length, a closing bracket, or a numeric split token, where readUnit returns null.
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: at >= limit only lands on EOF, a closing bracket, or a numeric split token, where readUnit returns null.
   const suffix = at < limit ? readUnit(at, false) : null;
   if (suffix) return { value, unit: suffix.unit, end: suffix.end, suffix: true };
   return bareUnit && value > 0 ? { value, unit: bareUnit, end } : null;
@@ -632,8 +704,10 @@ function joinAfter(part: Part): { start: number; close?: string; bare: boolean }
 function expression(start: number, limit: number, close?: string): Expression | null {
   if (close) {
     let depth = 1;
-    for (let at = start + 1; at !== limit; at++) {
-      if (text(at) === close) {
+    for (let at = start + 1; ; at++) {
+      const current = text(at);
+      if (!current) break;
+      if (current === close) {
         if (--depth === 0) {
           const inner = expression(start + 1, at);
           if (inner && inner.end === at) {
@@ -661,7 +735,7 @@ function expression(start: number, limit: number, close?: string): Expression | 
           break;
         }
       }
-      if (text(at) === text(start)) depth++;
+      if (current === text(start)) depth++;
     }
   }
   let at = start;
@@ -686,14 +760,14 @@ function expression(start: number, limit: number, close?: string): Expression | 
   const first = readPart(at, limit);
   if (
     !first ||
-    // Stryker disable next-line ConditionalExpression: readPart never crosses tokens.length or a matched closing bracket, so first.end <= limit.
+    // Stryker disable next-line ConditionalExpression: readPart never crosses EOF or a matched closing bracket, so first.end <= limit.
     first.end > limit
   )
     return null;
   const parts: QualifiedMatch[] = [{ value: first.value, unit: first.unit }];
   let end = first.end;
   const nextUnit = NEXT_PART[first.unit];
-  if (nextUnit && end < limit) {
+  if (nextUnit && end < limit && get(end)) {
     const join = joinAfter(first);
     if (join) {
       const bare = join.bare ? nextUnit : undefined;
@@ -707,7 +781,7 @@ function expression(start: number, limit: number, close?: string): Expression | 
       }
       if (
         next &&
-        // Stryker disable next-line ConditionalExpression: readPart never crosses tokens.length or a matched closing bracket, so next.end <= limit.
+        // Stryker disable next-line ConditionalExpression: readPart never crosses EOF or a matched closing bracket, so next.end <= limit.
         next.end <= limit &&
         next.unit === nextUnit &&
         Number.isInteger(first.value) &&

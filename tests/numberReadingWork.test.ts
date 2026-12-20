@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { parseMeasurement, type ParseOptions } from '../src';
+import * as unitMatcher from '../src/matchUnit';
 import * as numbers from '../src/wordsToNumber';
 
 describe('complete-entry number work', () => {
@@ -446,6 +447,10 @@ describe('fast-path boundary and non-numeric reader work', () => {
       reader.mockClear();
       expect(parseMeasurement('5 ft zero')).toBeNull();
       expect(reader.mock.calls.map(([tokens]) => tokens)).toEqual([['zero']]);
+
+      reader.mockClear();
+      expect(parseMeasurement('ft and five')).toBeNull();
+      expect(reader.mock.calls.map(([tokens]) => tokens)).toEqual([['and', 'five']]);
     } finally {
       reader.mockRestore();
     }
@@ -593,6 +598,7 @@ describe('end-of-input scalar compound guard', () => {
     (raw, options, value, unit, type, tokens) => {
       const reader = vi.spyOn(numbers, 'readNumberTokens');
       const decimal = vi.spyOn(numbers, 'parseDecimal');
+      const unitSpy = vi.spyOn(unitMatcher, 'matchAnyUnit');
       try {
         expect(parseMeasurement(raw, options)).toEqual({
           value,
@@ -603,9 +609,12 @@ describe('end-of-input scalar compound guard', () => {
         });
         expect(reader).not.toHaveBeenCalled();
         expect(decimal.mock.calls.map(([token]) => token)).toEqual(tokens);
+        expect(unitSpy.mock.calls.map(([word]) => word)).not.toContain(')');
+        expect(unitSpy.mock.calls.map(([word]) => word)).not.toContain(']');
       } finally {
         reader.mockRestore();
         decimal.mockRestore();
+        unitSpy.mockRestore();
       }
     }
   );

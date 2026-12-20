@@ -75,8 +75,10 @@ describe('measurement number phrases', () => {
     expect(parseMeasurement(raw, { type: 'weight', defaultUnit: 'lb' })?.value).toBe(value);
   });
 
-  it.each(['1 ', 'and '])('bounds phrase parsing work for a long run of %s', prefix => {
-    const raw = prefix.repeat(1000) + '1 pounds';
+  it.each([
+    ['1 ', '1 '.repeat(1000) + '1 pounds'],
+    ['1 and ', '1 ' + 'and '.repeat(1000) + '1 pounds'],
+  ])('bounds phrase parsing work for a long run of %s', (_label, raw) => {
     const parser = vi.spyOn(numberWords, 'readNumberTokens');
     try {
       expect(parseMeasurement(raw, { maxLength: Infinity })).toBeNull();
@@ -86,6 +88,17 @@ describe('measurement number phrases', () => {
         0
       );
       expect(parsedCharacters).toBeLessThan(raw.length * 4);
+    } finally {
+      parser.mockRestore();
+    }
+  });
+
+  it('rejects a leading run of and without calling readNumberTokens', () => {
+    const raw = 'and '.repeat(1000) + '1 pounds';
+    const parser = vi.spyOn(numberWords, 'readNumberTokens');
+    try {
+      expect(parseMeasurement(raw, { maxLength: Infinity })).toBeNull();
+      expect(parser).not.toHaveBeenCalled();
     } finally {
       parser.mockRestore();
     }
