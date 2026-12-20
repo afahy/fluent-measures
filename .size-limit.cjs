@@ -1,10 +1,10 @@
 module.exports = [
   {
     path: 'dist/index.js',
-    limit: '8.5 kB',
+    limit: '9.0 kB',
   },
   {
     path: 'dist/index.cjs',
-    limit: '8.5 kB',
+    limit: '9.0 kB',
   },
 ];

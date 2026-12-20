@@ -388,6 +388,21 @@
                           ><code>UnitCode</code> &amp; <code>MeasurementTypeCode</code></a
                         >
                       </li>
+                      <li>
+                        <a href="#create-measurement-parser"
+                          ><code>create<wbr />Measurement<wbr />Parser</code></a
+                        >
+                      </li>
+                      <li>
+                        <a href="#create-measurement-parser-options"
+                          ><code>Create<wbr />Measurement<wbr />Parser<wbr />Options</code></a
+                        >
+                      </li>
+                      <li>
+                        <a href="#measurement-parser"
+                          ><code>Measurement<wbr />Parser</code></a
+                        >
+                      </li>
                     </ul>
                   </li>
                   <li><a href="#units">Units</a></li>
@@ -718,8 +733,8 @@
               <p class="code-note">
                 <svg class="icon icon-sm" aria-hidden="true"><use href="#i-package-check" /></svg>
                 <span
-                  ><strong>Small footprint.</strong> No runtime dependencies. At most 8.5 kB for ESM
-                  and 8.5 kB for CommonJS, minified and compressed with Brotli.</span
+                  ><strong>Small footprint.</strong> No runtime dependencies. At most 9.0 kB for ESM
+                  and 9.0 kB for CommonJS, minified and compressed with Brotli.</span
                 >
               </p>
             </div>
@@ -1342,19 +1357,29 @@ const strict = parseMeasurement(
               ></a>
             </div>
             <p class="measure">
-              The package exports three functions:
+              The package exports four functions:
               <a href="#parse-measurement"><code>parseMeasurement</code></a
+              >,
+              <a href="#create-measurement-parser"
+                ><code>create<wbr />Measurement<wbr />Parser</code></a
               >, <a href="#parse-measurements"><code>parseMeasurements</code></a> and
               <a href="#parse-measurements-columnar"><code>parseMeasurementsColumnar</code></a
               >. It also exports <a href="#code-tables"><code>UNIT_CODES</code></a> and
-              <a href="#code-tables"><code>TYPE_CODES</code></a> plus the
-              <a href="#parse-options"><code>ParseOptions</code></a
+              <a href="#code-tables"><code>TYPE_CODES</code></a
+              >. Exported types are <a href="#parse-options"><code>ParseOptions</code></a
+              >,
+              <a href="#create-measurement-parser-options"
+                ><code>Create<wbr />Measurement<wbr />Parser<wbr />Options</code></a
+              >,
+              <a href="#measurement-parser"
+                ><code>Measurement<wbr />Parser</code></a
               >, <a href="#parsed-value"><code>ParsedValue</code></a
               >, <a href="#measurement-columns"><code>MeasurementColumns</code></a
               >, <a href="#unit-type"><code>Unit</code></a
               >, <a href="#measurement-type"><code>MeasurementType</code></a
               >, <a href="#code-types"><code>UnitCode</code></a> and
-              <a href="#code-types"><code>MeasurementTypeCode</code></a> types.
+              <a href="#code-types"><code>MeasurementTypeCode</code></a
+              >.
             </p>
 
             <div class="hd hd-3">
@@ -1910,6 +1935,153 @@ const strict = parseMeasurement(
                 >.
               </p>
             </div>
+
+            <div class="hd hd-3">
+              <h3 id="create-measurement-parser">
+                <code>create<wbr />Measurement<wbr />Parser</code>
+              </h3>
+              <a
+                class="anchor"
+                href="#create-measurement-parser"
+                aria-label="Link to createMeasurementParser"
+                ><svg class="icon" aria-hidden="true"><use href="#i-link" /></svg
+              ></a>
+            </div>
+            <div class="stack">
+              <p class="measure">
+                Creates a reusable parser with options checked once up front. Each call returns the
+                same result as <a href="#parse-measurement"><code>parseMeasurement</code></a> with
+                those options. Set <code>cacheSize</code> to cache short strings in a bounded
+                <code>Map</code>. Each cached result is cloned, so changes to a return value never
+                affect later calls.
+              </p>
+              <div class="api-card">
+                <p class="decl">
+                  <span class="decl-wide"
+                    ><span class="kw">function</span>
+                    <span class="fn">createMeasurementParser</span>(options?<span class="sep"
+                      >:</span
+                    >
+                    <a href="#create-measurement-parser-options">CreateMeasurementParserOptions</a
+                    >)<span class="sep">:</span>
+                    <a href="#measurement-parser">MeasurementParser</a></span
+                  ><span class="decl-narrow"
+                    ><span class="kw">function</span>
+                    <span class="fn">create<wbr />Measurement<wbr />Parser</span>(<span class="line"
+                      >options?<span class="sep">:</span>
+                      <a href="#create-measurement-parser-options"
+                        >Create<wbr />Measurement<wbr />Parser<wbr />Options</a
+                      >,</span
+                    >)<span class="sep">:</span>
+                    <a href="#measurement-parser">Measurement<wbr />Parser</a></span
+                  >
+                </p>
+                <dl class="props" aria-label="createMeasurementParser parameters">
+                  <div>
+                    <dt>
+                      <span class="name">options?</span
+                      ><span class="type"
+                        ><a href="#create-measurement-parser-options"
+                          >Create<wbr />Measurement<wbr />Parser<wbr />Options</a
+                        ></span
+                      >
+                    </dt>
+                    <dd>
+                      Optional settings. Accepts all
+                      <a href="#parse-options"><code>ParseOptions</code></a> fields plus the cache
+                      settings below.
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+            </div>
+
+            <div class="hd hd-3">
+              <h3 id="create-measurement-parser-options">
+                <code>Create<wbr />Measurement<wbr />Parser<wbr />Options</code>
+              </h3>
+              <a
+                class="anchor"
+                href="#create-measurement-parser-options"
+                aria-label="Link to CreateMeasurementParserOptions"
+                ><svg class="icon" aria-hidden="true"><use href="#i-link" /></svg
+              ></a>
+            </div>
+            <div class="stack">
+              <p class="measure">
+                Extends <a href="#parse-options"><code>ParseOptions</code></a> with optional
+                per-parser cache limits.
+              </p>
+              <div class="api-card">
+                <p class="decl">
+                  <span class="decl-wide"
+                    ><span class="kw">interface</span>
+                    <span class="fn">CreateMeasurementParserOptions</span>
+                    <span class="kw">extends</span>
+                    <a href="#parse-options">ParseOptions</a></span
+                  ><span class="decl-narrow"
+                    ><span class="kw">interface</span>
+                    <span class="fn">Create<wbr />Measurement<wbr />Parser<wbr />Options</span
+                    ><span class="line"
+                      ><span class="kw">extends</span>
+                      <a href="#parse-options">ParseOptions</a></span
+                    ></span
+                  >
+                </p>
+                <dl class="props" aria-label="CreateMeasurementParserOptions properties">
+                  <div>
+                    <dt><span class="name">cacheSize?</span><span class="type">number</span></dt>
+                    <dd>
+                      Maximum cached inputs for this parser. Defaults to <code>0</code> (off). Must
+                      be a safe integer of at least <code>0</code>.
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>
+                      <span class="name">maxCached<wbr />InputLength?</span
+                      ><span class="type">number</span>
+                    </dt>
+                    <dd>
+                      Maximum raw string length eligible for the cache. Defaults to <code>64</code>.
+                      Must be a safe integer of at least <code>1</code>. Longer strings still parse
+                      without using the cache.
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+            </div>
+
+            <div class="hd hd-3">
+              <h3 id="measurement-parser">
+                <code>Measurement<wbr />Parser</code>
+              </h3>
+              <a class="anchor" href="#measurement-parser" aria-label="Link to MeasurementParser"
+                ><svg class="icon" aria-hidden="true"><use href="#i-link" /></svg
+              ></a>
+            </div>
+            <div class="stack">
+              <div class="api-card">
+                <p class="decl">
+                  <span class="decl-wide"
+                    ><span class="kw">type</span> <span class="fn">MeasurementParser</span> =
+                    (input<span class="sep">:</span> string) =&gt;
+                    <a href="#parsed-value">ParsedValue</a> | null</span
+                  ><span class="decl-narrow"
+                    ><span class="kw">type</span>
+                    <span class="fn">Measurement<wbr />Parser</span> =<span class="line"
+                      >(input<span class="sep">:</span> string) =&gt;
+                      <a href="#parsed-value">ParsedValue</a> | null</span
+                    ></span
+                  >
+                </p>
+              </div>
+              <p class="measure">
+                The reusable function returned by
+                <a href="#create-measurement-parser"
+                  ><code>create<wbr />Measurement<wbr />Parser</code></a
+                >.
+              </p>
+            </div>
           </section>
 
           <section class="doc-section" aria-labelledby="units">
@@ -2270,6 +2442,21 @@ const strict = parseMeasurement(
                   <li>
                     <a href="#code-types"
                       ><code>UnitCode</code> &amp; <code>MeasurementTypeCode</code></a
+                    >
+                  </li>
+                  <li>
+                    <a href="#create-measurement-parser"
+                      ><code>create<wbr />Measurement<wbr />Parser</code></a
+                    >
+                  </li>
+                  <li>
+                    <a href="#create-measurement-parser-options"
+                      ><code>Create<wbr />Measurement<wbr />Parser<wbr />Options</code></a
+                    >
+                  </li>
+                  <li>
+                    <a href="#measurement-parser"
+                      ><code>Measurement<wbr />Parser</code></a
                     >
                   </li>
                 </ul>

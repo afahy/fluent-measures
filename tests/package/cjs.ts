@@ -5,6 +5,7 @@ const load = createRequire(env.FLUENT_MEASURES_FROM ?? '');
 const loaded = load('@afahy/fluent-measures') as typeof import('../../src');
 
 export const {
+  createMeasurementParser,
   parseMeasurement,
   parseMeasurements,
   parseMeasurementsColumnar,

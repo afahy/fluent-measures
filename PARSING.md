@@ -377,6 +377,15 @@ Add a test with and without `fuzzy`, and corpus entries for both.
 
 `fuzziness` is retired. Any defined value throws a migration error that names `fuzzy: true`.
 
+## Reusable Parsers
+
+`createMeasurementParser(options)` applies the exact same parsing rules as
+`parseMeasurement(input, options)` and produces identical results for every input. It validates
+`ParseOptions`, `cacheSize` and `maxCachedInputLength` once when the parser is created, rather
+than on each call. When `cacheSize` is a positive safe integer, the parser caches results for
+strings up to `Math.min(maxCachedInputLength, maxLength)` UTF-16 code units (default 64) in a
+private bounded `Map` with oldest-first eviction, returning a fresh clone on every miss and hit.
+
 ## Batch Parsing
 
 `parseMeasurements` and `parseMeasurementsColumnar` apply the exact same entry grammar, unit

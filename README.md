@@ -53,10 +53,12 @@ do not treat the current parsing rules as their specification.
 - Reads thousands separators and decimal commas, as in `1,000 lbs` and `72,5 kg`
 - Reads unit names with one spelling error when you set `fuzzy: true`, as in `5 foot 11 inc`
 - Converts the result to the unit that you set in `normalizedUnit`
+- Creates reusable parsers with upfront option checks and optional bounded caching
+  (`createMeasurementParser`)
 - Parses batches into arrays (`parseMeasurements`) or compact typed arrays
   (`parseMeasurementsColumnar`) with one shared options check
 - Has no dependencies
-- Is at most 8.5 kB for ESM and 8.5 kB for CommonJS, minified and compressed with Brotli; CI
+- Is at most 9.0 kB for ESM and 9.0 kB for CommonJS, minified and compressed with Brotli; CI
   enforces these limits
 - Supports ESM and CommonJS
 
@@ -138,6 +140,23 @@ Text with no measurement returns `null`, so check the result before you use it:
 ```typescript
 parseMeasurement('not a measurement');
 // null
+```
+
+When you parse many inputs with the same options, create a reusable parser once with
+`createMeasurementParser`. It validates options upfront and optionally enables a per-parser
+bounded cache:
+
+```typescript
+import { createMeasurementParser } from '@afahy/fluent-measures';
+
+const parseWeight = createMeasurementParser({
+  type: 'weight',
+  normalizedUnit: 'kg',
+  cacheSize: 256,
+});
+
+parseWeight('180 lbs');
+// { value: 81.6466266, unit: 'kg', type: 'weight', matches: [{ value: 180, unit: 'lb' }], raw: '180 lbs' }
 ```
 
 For columns or arrays of strings, use `parseMeasurements` to validate options once and return an
@@ -247,6 +266,50 @@ interface ParsedValue {
   raw: string;
 }
 ```
+
+### `createMeasurementParser(options?): MeasurementParser`
+
+Creates a reusable parser with options validated once at creation time and an optional per-parser
+bounded cache. Every call returns the same result as `parseMeasurement(input, options)`.
+
+#### Parameters
+
+- `options?: CreateMeasurementParserOptions`: optional settings
+
+#### `CreateMeasurementParserOptions`
+
+Extends `ParseOptions` with optional caching settings:
+
+```typescript
+interface CreateMeasurementParserOptions extends ParseOptions {
+  // Maximum number of unique inputs to cache on this parser. Defaults to 0 (disabled).
+  // Must be a non-negative safe integer; other values throw.
+  cacheSize?: number;
+
+  // Maximum raw input.length eligible for caching. Defaults to 64.
+  // Must be a positive safe integer; other values throw.
+  // Longer inputs still parse normally without being cached.
+  maxCachedInputLength?: number;
+}
+```
+
+#### `MeasurementParser`
+
+```typescript
+type MeasurementParser = (input: string) => ParsedValue | null;
+```
+
+`createMeasurementParser` validates all `ParseOptions` first (in the same order as
+`parseMeasurement`), then `cacheSize` and `maxCachedInputLength`. Invalid options throw at
+creation time, even when `cacheSize` is omitted or `0`. Mutating the `options` object after
+creating the parser has no effect.
+
+When `cacheSize` is greater than `0`, the parser keeps a private `Map` bounded to at most
+`cacheSize` entries and evicts the oldest inserted entry when full. Only strings whose raw
+`input.length` is at most `Math.min(maxCachedInputLength, maxLength)` are cached (including
+`null` results); longer strings and non-string runtime inputs bypass the cache. Each returned
+`ParsedValue` is a fresh clone (on both misses and hits), so mutating a returned object or its
+`matches` array never corrupts cached entries.
 
 ### `parseMeasurements(inputs, options?): (ParsedValue | null)[]`
 
