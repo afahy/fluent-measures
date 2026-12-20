@@ -115,7 +115,7 @@ function main() {
       : `the URL of issue #${issue}`;
   console.log(
     `::error file=${CORPUS}::${escapeData(
-      `A fix adds at least one new corpus entry built from the ticket's failure inputs, with ${source} as its "source". See "Measurement corpus" in CONTRIBUTING.md.`
+      `A fix adds at least one new corpus entry built from the ticket's failure inputs, with ${source} as its "source".`
     )}`
   );
   process.exitCode = 1;

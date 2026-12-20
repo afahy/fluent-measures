@@ -16,7 +16,9 @@ commands that change state. Write files only in your scratch folder, `{SCRATCH}`
 
 Take screenshots with `pnpm docs:shot`, run in `{REPO}`. It sets the device width through Chrome's
 DevTools protocol, because headless Chrome's `--window-size` can't go below about 500px.
-`CONTRIBUTING.md` lists its arguments. Write the screenshots to your scratch folder.
+Its arguments are the page (a path or a URL; the default is `docs/index.html`), `--width`,
+`--height`, `--scheme` (`light` or `dark`), `--full` and `--out`. Write the screenshots to your
+scratch folder.
 
 Take desktop (1440px) and phone (390px) screenshots, in light and in dark. Use normal viewport
 heights while you scroll down the page, because full-page captures put sticky elements in the

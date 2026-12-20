@@ -166,12 +166,12 @@ describe('published documentation', () => {
     const directory = fixture();
     writeFileSync(
       join(directory, 'README.md'),
-      '# Links\n\n[Rules](./PARSING.md#labels)\n[Contribute](CONTRIBUTING.md)\n[External](https://example.com/a?q=b#c)\n'
+      '# Links\n\n[Rules](./PARSING.md#labels)\n[Releases](RELEASING.md)\n[External](https://example.com/a?q=b#c)\n'
     );
     const revision = git(directory, 'rev-parse', 'HEAD').trim();
     const markdown = read(build(directory), 'README.md');
     expect(markdown).toContain(`[Rules](${site}PARSING.md#labels)`);
-    expect(markdown).toContain(`[Contribute](${repositoryUrl}/blob/${revision}/CONTRIBUTING.md)`);
+    expect(markdown).toContain(`[Releases](${repositoryUrl}/blob/${revision}/RELEASING.md)`);
     expect(markdown).toContain('[External](https://example.com/a?q=b#c)');
   });
 

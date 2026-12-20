@@ -64,8 +64,8 @@ comes from a cost in that run:
    report how many commits local `main` is behind `origin/main`. Never build on local `main`.
 3. Make a worktree for the ticket's branch from `origin/main`. Use the ticket's `gitBranchName`
    as the branch name. If a branch or an open PR already names the ticket, continue on that
-   branch. Run `pnpm install` in the worktree. If `pnpm` isn't on PATH, `CONTRIBUTING.md` says
-   how the git hooks find it. Never use `--no-verify`.
+   branch. Run `pnpm install` in the worktree. If `pnpm` isn't on PATH, the git hooks find it
+   through `.husky/bin/pnpm`. Never use `--no-verify`.
 4. If `pnpm docs:shot` or `pnpm docs:sweep` doesn't exist in the worktree, stop and tell the
    maintainer. AFA-186 adds them.
 5. Make a run folder outside the worktree with `mktemp -d`. Write down the path that it prints,

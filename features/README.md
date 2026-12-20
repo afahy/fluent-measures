@@ -37,3 +37,5 @@ These tests check every feature, so no feature file lists them: `tests/corpus.te
 - [Numbers with no unit](unqualified.md)
 - [Unit names with spelling errors](fuzzy-matching.md)
 - [Input type and length limits](input-limits.md)
+- [Batch and columnar parsing](batch-parsing.md)
+- [Reusable parsers and caching](reusable-parser.md)

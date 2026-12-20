@@ -46,8 +46,9 @@ with other work. Don't look for a way around the check.
    or `Part of AFA-n` when the PR covers only part of the ticket. No ticket ID in the PR title.
 2. Every bug fix adds a regression test built from the ticket's failure inputs. Confirm that it
    fails on `main` and passes with the fix, and say so in the PR body. When the fix changes the
-   parser in `src/`, also add the failure inputs to the corpus with the ticket ID as `source`
-   ("Measurement corpus" in `CONTRIBUTING.md`). The regression test check fails without it.
+   parser in `src/`, also add the failure inputs to the corpus with the ticket ID as `source`.
+   The regression test check fails without it. `checkEntry` in `tests/corpus.test.ts` gives the
+   fields of a corpus line.
 3. Never skip, delete, loosen, or mark as expected to fail an existing test to make CI pass.
 4. Add a changeset for any change to `src/` or to `package.json` fields that reach consumers.
    Write `.changeset/<short-name>.md` yourself (`pnpm changeset` is interactive): a `---` line,
@@ -92,8 +93,7 @@ with other work. Don't look for a way around the check.
    the in-scope findings. In Claude Code, start a new subagent that runs the `code-review` skill
    at `high` on the branch, with only the branch name and the ticket ID.
 10. If the smallest fix goes over a limit in `.size-limit.cjs`, raise that limit by 0.5 kB in
-    the same PR, update the "Bundle size" note in `CONTRIBUTING.md`, and give the sizes before
-    and after in the PR body.
+    the same PR, and give the sizes before and after in the PR body.
 11. Open the PR, then move the ticket to In Review. Watch it with the steward skill.
 12. When the branch conflicts or fails with the latest `main`, merge `main` into it and push.
     Don't rebase or force-push a branch that has an open PR.

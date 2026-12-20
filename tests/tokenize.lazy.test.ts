@@ -77,6 +77,10 @@ describe('lazy tokenizer parity across chunk boundaries', () => {
     [`${' '.repeat(56)}1234,567８`, false],
     [`${' '.repeat(63)}−１`, false],
     [`${'a'.repeat(64)}ａ`, false],
+    [`${' '.repeat(59)}5feet5`, false],
+    [`${' '.repeat(59)}5feet.5`, false],
+    [`${' '.repeat(62)},5`, false],
+    [`${' '.repeat(62)}/1/2`, false],
     ['5 ft 11 in', false],
     ['', false],
   ] as [string, boolean][])('matches tokenize() for input %# (fuzzy=%s)', (input, fuzzy) => {
@@ -165,6 +169,47 @@ describe('lazy tokenizer parity across chunk boundaries', () => {
       { text: '-', start: 59, end: 60 },
       { text: 'seventeen', start: 60, end: 69 },
     ]);
+    expect(drainLazy(`${' '.repeat(59)}5feet5`)).toEqual([
+      { text: '5', start: 59, end: 60 },
+      { text: 'feet', start: 60, end: 64 },
+      { text: '5', start: 65, end: 66 },
+    ]);
+    expect(drainLazy(`${' '.repeat(59)}5feet.5`)).toEqual([
+      { text: '5', start: 59, end: 60 },
+      { text: 'feet.', start: 60, end: 65 },
+      { text: '5', start: 66, end: 67 },
+    ]);
+    expect(drainLazy(`${' '.repeat(62)},5`)).toEqual([{ text: '.5', start: 62, end: 64 }]);
+    expect(drainLazy(`${' '.repeat(62)}/1/2`)).toEqual([
+      { text: '/', start: 62, end: 63 },
+      { text: '1', start: 63, end: 64 },
+      { text: '/', start: 64, end: 65 },
+      { text: '2', start: 65, end: 66 },
+    ]);
+    expect(drainLazy('5 ft, 1,,5')).toEqual([
+      { text: '5', start: 0, end: 1 },
+      { text: 'ft', start: 2, end: 4 },
+      { text: ',', start: 4, end: 5 },
+      { text: '\0', start: 6, end: 7 },
+    ]);
+    expect(drainLazy('5 ft / 1,,5')).toEqual([
+      { text: '5', start: 0, end: 1 },
+      { text: 'ft', start: 2, end: 4 },
+      { text: '/', start: 5, end: 6 },
+      { text: '\0', start: 7, end: 8 },
+    ]);
+  });
+
+  it('preserves pending uppercase state across re-entrant tokenize() calls', () => {
+    openTokens('5.FOO');
+    try {
+      expect(tokenAt(0)).toEqual({ text: '5.', start: 0, end: 2 });
+      expect(tokenize('bar')).toEqual([{ text: 'bar', start: 0, end: 3 }]);
+      expect(tokenAt(1)).toEqual({ text: 'foo', start: 2, end: 5 });
+      expect(tokenAt(2)).toBeUndefined();
+    } finally {
+      closeTokens();
+    }
   });
 
   it('checks skipSpaces and normAscii boundaries', () => {

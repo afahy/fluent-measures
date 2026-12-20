@@ -18,7 +18,7 @@ jobs:
     if: github.event.pull_request.state == 'open' && startsWith(github.event.pull_request.title, 'fix')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
 
@@ -45,7 +45,7 @@ jobs:
         if: steps.changes.outputs.changed
         run: node .github/scripts/regression-check.mjs
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.node22.outputs.result == 'not-caught'
         with:
           node-version: 24

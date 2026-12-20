@@ -77,8 +77,8 @@ through another PR and select a new approved release commit. Do not substitute a
 run on a different SHA. Save the successful run URL on the release ticket. The release CLI
 checks these same fields using `gh`, failing closed on a missing, running or failed run.
 
-A push to `main` runs only CI's `test` and `package` jobs. Mutation testing runs again in step 3's
-`pnpm check`. The docs audit runs only on pull requests and in the Nightly workflow
+A push to `main` runs only CI's `test`, `tooling` and `package` jobs. Mutation testing runs again
+in step 3's `pnpm check`. The docs audit runs only on pull requests and in the Nightly workflow
 (`nightly.yml`). So also find a successful Nightly run on `main` whose head SHA is the release
 commit or a later commit, and save its URL on the release ticket:
 
@@ -92,7 +92,26 @@ since the release commit, start one with `gh workflow run nightly.yml --ref main
 
 Also look for a failed `fuzz` job in each Nightly run since the last release. Each run uses a new
 seed, so a later pass doesn't clear that failure. Before you release, make sure that its input
-passes on the release commit ("Unicode fuzz test" in `CONTRIBUTING.md`).
+passes on the release commit.
+
+To run the input of a failed `fuzz` job again:
+
+1. Check out the commit that failed. The same seed and path can give a different input after a
+   change to the test or to fast-check.
+2. Run the test with the seed and the path that the job printed:
+
+   ```bash
+   FUZZ_SEED=<seed> FUZZ_PATH=<path> pnpm test:unit tests/unicodeFuzz.test.ts
+   ```
+
+3. Add the smallest failing input to a regression test.
+
+If the job stopped with no path, a parse possibly never ended. To find its input:
+
+1. In `tests/unicodeFuzz.ts`, temporarily add `writeFileSync('fuzz-input.txt', escaped(raw))`
+   before the `parseWithin` call.
+2. Run the test with the `FUZZ_RUNS` and `FUZZ_SEED` values in the job's log. When it stops, the
+   file has the input.
 
 ## 3. Fetch the validated release candidate
 
