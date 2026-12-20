@@ -367,10 +367,6 @@ If `parseMeasurement` returns `null`, look for these causes:
 7. The raw `input.length`, before trimming, exceeds `maxLength` (default 1,000). Set a larger
    `maxLength` or `Infinity` for no limit. Length counts UTF-16 code units, as JavaScript does.
 
-## Contributing
-
-See [CONTRIBUTING.md](https://github.com/afahy/fluent-measures/blob/main/CONTRIBUTING.md).
-
 ## License
 
 This project uses the MIT License. See the
