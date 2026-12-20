@@ -27,6 +27,23 @@ export interface ParseOptions {
   normalizedUnit?: Unit;
 }
 
+/** Options for `createMeasurementParser`. Invalid values throw. */
+export interface CreateMeasurementParserOptions extends ParseOptions {
+  /**
+   * Maximum number of unique inputs to cache on this parser. Defaults to `0` (disabled).
+   * Must be a non-negative safe integer.
+   */
+  cacheSize?: number;
+  /**
+   * Maximum raw `input.length` eligible for caching. Defaults to `64`.
+   * Must be a positive safe integer. Longer inputs parse without being cached.
+   */
+  maxCachedInputLength?: number;
+}
+
+/** A reusable measurement parser created by `createMeasurementParser`. */
+export type MeasurementParser = (input: string) => ParsedValue | null;
+
 /** One part of a measurement, in the unit written in the text. */
 export interface Match {
   /** The value of this part. */

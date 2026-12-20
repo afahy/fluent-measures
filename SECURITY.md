@@ -35,13 +35,13 @@ The library does not protect the confidentiality of its input. A result returns 
 
 ### Attackers and entry points
 
-| Attacker                                     | Entry point                                                  | Threats |
-| -------------------------------------------- | ------------------------------------------------------------ | ------- |
-| A person who types or says a measurement     | The `input` of `parseMeasurement`                            | 1, 2    |
-| A person who controls the caller's options   | The `options` of `parseMeasurement`                          | 1, 2, 3 |
-| A person who controls a dependency or action | `pnpm-lock.yaml`, `.github/workflows/`                       | 4       |
-| A person who gets the maintainer's access    | The npm account, the GitHub account, the release checkout    | 4, 5    |
-| Any GitHub user                              | The title, body, code and comments of a PR, or an issue text | 6       |
+| Attacker                                     | Entry point                                                                  | Threats |
+| -------------------------------------------- | ---------------------------------------------------------------------------- | ------- |
+| A person who types or says a measurement     | The `input` of `parseMeasurement` or a parser from `createMeasurementParser` | 1, 2    |
+| A person who controls the caller's options   | The `options` of `parseMeasurement` or `createMeasurementParser`             | 1, 2, 3 |
+| A person who controls a dependency or action | `pnpm-lock.yaml`, `.github/workflows/`                                       | 4       |
+| A person who gets the maintainer's access    | The npm account, the GitHub account, the release checkout                    | 4, 5    |
+| Any GitHub user                              | The title, body, code and comments of a PR, or an issue text                 | 6       |
 
 ### 1. CPU or memory exhaustion from untrusted input
 
@@ -52,6 +52,13 @@ Mitigations:
 - The parser returns `null` for a string of more than 1,000 UTF-16 code units, before it trims or
   reads the text. `maxLength` changes the limit. See `src/parseMeasurement.ts`, and the tests in
   `tests/parseMeasurement.inputLimits.test.ts`.
+- `createMeasurementParser` disables caching by default (`cacheSize: 0`). When enabled, each
+  parser keeps a private `Map` bounded to at most `cacheSize` entries (oldest-first eviction) and
+  skips caching strings longer than `Math.min(maxCachedInputLength, maxLength)` (default 64
+  UTF-16 code units), preventing unbounded memory growth from long or unique untrusted inputs.
+  Non-string inputs bypass the cache, and every returned result is cloned so caller mutations
+  cannot corrupt cached entries. See `src/parseMeasurement.ts` and
+  `tests/parseMeasurement.createParser.test.ts`.
 - Tests parse strings far above that limit and fail when the CPU time is too high. They use
   `parseWithin` from `tests/timing.ts`. Examples are `tests/parseMeasurement.longRuns.test.ts`,
   `tests/parseMeasurement.unicodeMinusCost.test.ts` and `tests/tokenize.forms.test.ts`.
@@ -66,7 +73,8 @@ Mitigations:
 
 Gaps:
 
-- A large `maxLength` weakens the limit, and `Infinity` removes it. The repository states no safe
+- A large `maxLength` weakens the limit, and `Infinity` removes it. A large `cacheSize` or
+  `maxCachedInputLength` likewise weakens the cache memory bound. The repository states no safe
   upper value.
 - The other timing tests cover only the patterns that they list, and the strings of
   `tests/unicodeFuzz.test.ts` are random. The regular expression test does not check slow code
@@ -117,20 +125,26 @@ An application passes options from an untrusted source, such as a request body.
 Mitigations:
 
 - The parser checks the options object, `maxLength`, `type`, `normalizedUnit`, `defaultUnit` and
-  `fuzzy`, and throws for an invalid value. It does this before it reads the text. See
+  `fuzzy`, and throws for an invalid value. It does this before it reads the text.
+  `createMeasurementParser` validates those same options once at creation time along with
+  `cacheSize` (non-negative safe integer) and `maxCachedInputLength` (positive safe integer), and
+  snapshots the validated settings so later mutations to the options object have no effect. See
   `src/parseMeasurement.ts`, `tests/parseMeasurement.inputLimits.test.ts`,
-  `tests/parseMeasurement.defaultUnit.test.ts` and `tests/parseMeasurement.fuzzyUnits.test.ts`.
+  `tests/parseMeasurement.defaultUnit.test.ts`, `tests/parseMeasurement.fuzzyUnits.test.ts` and
+  `tests/parseMeasurement.createParser.test.ts`.
 - An error message of the parser does not repeat an unknown value. When two valid options conflict,
   the message can name the unit and the type.
 - The unit tables that check an option have no prototype, so `__proto__` and `constructor` are not
-  units. See `src/units.ts`.
+  units. See `src/units.ts`. Per-parser caches use a `Map`, so prototype property names cannot
+  collide with cached entries.
 - The parser reads each option one time. An option getter that throws, or that calls the parser,
   does not change a later result. `tests/parseMeasurement.callIsolation.test.ts` tests this.
 
 Gaps:
 
 - The parser cannot know who chose a valid value. `maxLength: Infinity` is valid and removes the
-  limit in threat 1. Do not pass options from an untrusted source.
+  limit in threat 1, and large `cacheSize` or `maxCachedInputLength` values weaken the cache
+  memory cap. Do not pass options from an untrusted source.
 - The parser ignores an unknown option name, except three retired names that throw. A misspelled
   option thus has no effect and gives no error.
 - The parser reads inherited properties. If other code changes `Object.prototype`, a call with an

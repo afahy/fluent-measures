@@ -138,6 +138,23 @@ parseMeasurement('not a measurement');
 // null
 ```
 
+When you parse many inputs with the same options, create a reusable parser once with
+`createMeasurementParser`. It validates options upfront and optionally enables a per-parser
+bounded cache:
+
+```typescript
+import { createMeasurementParser } from '@afahy/fluent-measures';
+
+const parseWeight = createMeasurementParser({
+  type: 'weight',
+  normalizedUnit: 'kg',
+  cacheSize: 256,
+});
+
+parseWeight('180 lbs');
+// { value: 81.6466266, unit: 'kg', type: 'weight', matches: [{ value: 180, unit: 'lb' }], raw: '180 lbs' }
+```
+
 ## API reference
 
 ### `parseMeasurement(input, options?): ParsedValue | null`
@@ -217,6 +234,50 @@ interface ParsedValue {
   raw: string;
 }
 ```
+
+### `createMeasurementParser(options?): MeasurementParser`
+
+Creates a reusable parser with options validated once at creation time and an optional per-parser
+bounded cache. Every call returns the same result as `parseMeasurement(input, options)`.
+
+#### Parameters
+
+- `options?: CreateMeasurementParserOptions`: optional settings
+
+#### `CreateMeasurementParserOptions`
+
+Extends `ParseOptions` with optional caching settings:
+
+```typescript
+interface CreateMeasurementParserOptions extends ParseOptions {
+  // Maximum number of unique inputs to cache on this parser. Defaults to 0 (disabled).
+  // Must be a non-negative safe integer; other values throw.
+  cacheSize?: number;
+
+  // Maximum raw input.length eligible for caching. Defaults to 64.
+  // Must be a positive safe integer; other values throw.
+  // Longer inputs still parse normally without being cached.
+  maxCachedInputLength?: number;
+}
+```
+
+#### `MeasurementParser`
+
+```typescript
+type MeasurementParser = (input: string) => ParsedValue | null;
+```
+
+`createMeasurementParser` validates all `ParseOptions` first (in the same order as
+`parseMeasurement`), then `cacheSize` and `maxCachedInputLength`. Invalid options throw at
+creation time, even when `cacheSize` is omitted or `0`. Mutating the `options` object after
+creating the parser has no effect.
+
+When `cacheSize` is greater than `0`, the parser keeps a private `Map` bounded to at most
+`cacheSize` entries and evicts the oldest inserted entry when full. Only strings whose raw
+`input.length` is at most `Math.min(maxCachedInputLength, maxLength)` are cached (including
+`null` results); longer strings and non-string runtime inputs bypass the cache. Each returned
+`ParsedValue` is a fresh clone (on both misses and hits), so mutating a returned object or its
+`matches` array never corrupts cached entries.
 
 ## Supported units
 

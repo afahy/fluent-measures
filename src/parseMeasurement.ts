@@ -19,7 +19,38 @@ import {
   UNIT_TYPES,
   unitConversions,
 } from './units';
-import { ParseOptions, ParsedValue, Match, MeasurementType, Unit } from './types';
+import {
+  CreateMeasurementParserOptions,
+  Match,
+  MeasurementParser,
+  MeasurementType,
+  ParseOptions,
+  ParsedValue,
+  Unit,
+} from './types';
+
+const DEFAULT_MAX_LENGTH = 1000;
+const DEFAULT_MAX_CACHED_INPUT_LENGTH = 64;
+
+interface ValidatedOptions {
+  maxLength: number;
+  requestedType: MeasurementType | undefined;
+  normalizedUnit: Unit | undefined;
+  defaultUnit: Unit | undefined;
+  fuzzy: boolean | undefined;
+  unitType: MeasurementType | undefined;
+  onlyType: MeasurementType | undefined;
+}
+
+const DEFAULT_OPTIONS: ValidatedOptions = {
+  maxLength: DEFAULT_MAX_LENGTH,
+  requestedType: undefined,
+  normalizedUnit: undefined,
+  defaultUnit: undefined,
+  fuzzy: undefined,
+  unitType: undefined,
+  onlyType: undefined,
+};
 
 type Tokens = Token[];
 type QualifiedMatch = Match & { unit: NonNullable<Match['unit']> };
@@ -410,6 +441,113 @@ function unitAt(at: number): Unit | null {
   return matchAnyUnit(word, isFuzzy);
 }
 
+function validateParseOptions(options: ParseOptions): ValidatedOptions {
+  if (!options || typeof options !== 'object' || Array.isArray(options)) {
+    throw new TypeError('options must be an object');
+  }
+  let maxLength = DEFAULT_MAX_LENGTH;
+  const rawMaxLength = options.maxLength;
+  if (rawMaxLength !== undefined) {
+    if (typeof rawMaxLength !== 'number' || !(rawMaxLength >= 1)) {
+      throw new Error('maxLength must be a number of at least 1');
+    }
+    maxLength = rawMaxLength;
+  }
+  const rawType: unknown = options.type ?? undefined;
+  if (rawType !== undefined && rawType !== '' && rawType !== 'height' && rawType !== 'weight') {
+    throw new TypeError('type must be height or weight');
+  }
+  const requestedType = rawType === '' ? undefined : rawType;
+  const normalizedUnit = unitOption(options.normalizedUnit, 'normalizedUnit');
+  const defaultUnit = unitOption(options.defaultUnit, 'defaultUnit');
+  const fuzzy = options.fuzzy;
+  if (fuzzy !== undefined && typeof fuzzy !== 'boolean') {
+    throw new TypeError('fuzzy must be true or false');
+  }
+  const retired = options as Record<string, unknown>;
+  if (retired.allowUnqualified !== undefined) {
+    throw new Error('allowUnqualified was removed; use defaultUnit');
+  }
+  if (retired.inferUnit !== undefined) {
+    throw new Error('inferUnit was removed; use defaultUnit');
+  }
+  if (retired.fuzziness !== undefined) {
+    throw new Error('fuzziness was removed; use fuzzy: true or remove it');
+  }
+  const unitType = normalizedUnit && UNIT_TYPES[normalizedUnit];
+  if (requestedType && unitType && requestedType !== unitType) {
+    throw new Error(`normalizedUnit ${normalizedUnit} is not a ${requestedType} unit`);
+  }
+  const onlyType = requestedType || unitType;
+  if (defaultUnit && onlyType && UNIT_TYPES[defaultUnit] !== onlyType) {
+    throw new Error('defaultUnit must match the requested measurement type');
+  }
+  return { maxLength, requestedType, normalizedUnit, defaultUnit, fuzzy, unitType, onlyType };
+}
+
+function parseSlow(input: string, opts: ValidatedOptions): ParsedValue | null {
+  const start = skipSpaces(input, 0);
+  if (!canStart(input, start, opts.fuzzy)) return null;
+
+  const prevTokens = tokens;
+  const prevRawInput = rawInput;
+  const prevFuzzy = isFuzzy;
+  const prevNormalizedUnit = targetNormalizedUnit;
+  const prevUnitType = targetUnitType;
+  const prevBareNumber = bareNumber;
+  const prevReadingInvalidAt = readingInvalidAt;
+  const prevNumberEnd = numberEnd;
+  const prevNumberInvalidAt = numberInvalidAt;
+  rawInput = input;
+  isFuzzy = opts.fuzzy;
+  targetNormalizedUnit = opts.normalizedUnit;
+  targetUnitType = opts.unitType;
+  bareNumber = 0;
+  try {
+    tokens = openTokens(input, opts.fuzzy, start);
+    return parseTokens(opts.requestedType, opts.onlyType, opts.defaultUnit);
+  } finally {
+    closeTokens();
+    tokens = prevTokens;
+    rawInput = prevRawInput;
+    isFuzzy = prevFuzzy;
+    targetNormalizedUnit = prevNormalizedUnit;
+    targetUnitType = prevUnitType;
+    bareNumber = prevBareNumber;
+    readingInvalidAt = prevReadingInvalidAt;
+    numberEnd = prevNumberEnd;
+    numberInvalidAt = prevNumberInvalidAt;
+  }
+}
+
+function parseValidated(input: string, opts: ValidatedOptions): ParsedValue | null {
+  if (input.length > opts.maxLength) return null;
+
+  const fast = parseAsciiFast(input, opts.onlyType, opts.defaultUnit, opts.normalizedUnit);
+  if (fast !== undefined) return fast;
+
+  return parseSlow(input, opts);
+}
+
+function cloneResult(parsed: ParsedValue): ParsedValue {
+  const m = parsed.matches;
+  const first = m[0];
+  const matches: Match[] =
+    m.length === 1
+      ? [{ value: first.value, unit: first.unit }]
+      : [
+          { value: first.value, unit: first.unit },
+          { value: m[1].value, unit: m[1].unit },
+        ];
+  return {
+    value: parsed.value,
+    unit: parsed.unit,
+    type: parsed.type,
+    raw: parsed.raw,
+    matches,
+  };
+}
+
 /**
  * Reads one height or weight from a string.
  *
@@ -425,91 +563,68 @@ export function parseMeasurement(
   options: ParseOptions | undefined = undefined
 ): ParsedValue | null {
   if (typeof input !== 'string') return null;
-  let maxLength = 1000;
-  let requestedType: MeasurementType | undefined;
-  let normalizedUnit: Unit | undefined;
-  let defaultUnit: Unit | undefined;
-  let fuzzy: boolean | undefined;
-  let unitType: MeasurementType | undefined;
-  let onlyType: MeasurementType | undefined;
+  return parseValidated(
+    input,
+    options === undefined ? DEFAULT_OPTIONS : validateParseOptions(options)
+  );
+}
+
+/**
+ * Creates a reusable measurement parser with pre-validated options and optional bounded caching.
+ *
+ * @returns A parser function that reads one height or weight from a string.
+ * @throws When an option is invalid.
+ * @example
+ * const parseWeight = createMeasurementParser({ type: 'weight', normalizedUnit: 'kg', cacheSize: 256 });
+ * parseWeight('180 lbs'); // { value: 81.6466266, unit: 'kg', type: 'weight', ... }
+ */
+export function createMeasurementParser(
+  options?: CreateMeasurementParserOptions
+): MeasurementParser {
+  let opts = DEFAULT_OPTIONS;
+  let cacheSize = 0;
+  let maxCachedInputLength = DEFAULT_MAX_CACHED_INPUT_LENGTH;
   if (options !== undefined) {
-    if (!options || typeof options !== 'object' || Array.isArray(options)) {
-      throw new TypeError('options must be an object');
-    }
-    const rawMaxLength = options.maxLength;
-    if (rawMaxLength !== undefined) {
-      if (typeof rawMaxLength !== 'number' || !(rawMaxLength >= 1)) {
-        throw new Error('maxLength must be a number of at least 1');
+    opts = validateParseOptions(options);
+    const rawCacheSize = options.cacheSize;
+    if (rawCacheSize !== undefined) {
+      if (!Number.isSafeInteger(rawCacheSize) || rawCacheSize < 0) {
+        throw new Error('cacheSize must be a non-negative safe integer');
       }
-      maxLength = rawMaxLength;
+      cacheSize = rawCacheSize;
     }
-    const rawType: unknown = options.type ?? undefined;
-    if (rawType !== undefined && rawType !== '' && rawType !== 'height' && rawType !== 'weight') {
-      throw new TypeError('type must be height or weight');
-    }
-    requestedType = rawType === '' ? undefined : rawType;
-    normalizedUnit = unitOption(options.normalizedUnit, 'normalizedUnit');
-    defaultUnit = unitOption(options.defaultUnit, 'defaultUnit');
-    fuzzy = options.fuzzy;
-    if (fuzzy !== undefined && typeof fuzzy !== 'boolean') {
-      throw new TypeError('fuzzy must be true or false');
-    }
-    const retired = options as Record<string, unknown>;
-    if (retired.allowUnqualified !== undefined) {
-      throw new Error('allowUnqualified was removed; use defaultUnit');
-    }
-    if (retired.inferUnit !== undefined) {
-      throw new Error('inferUnit was removed; use defaultUnit');
-    }
-    if (retired.fuzziness !== undefined) {
-      throw new Error('fuzziness was removed; use fuzzy: true or remove it');
-    }
-    unitType = normalizedUnit && UNIT_TYPES[normalizedUnit];
-    if (requestedType && unitType && requestedType !== unitType) {
-      throw new Error(`normalizedUnit ${normalizedUnit} is not a ${requestedType} unit`);
-    }
-    onlyType = requestedType || unitType;
-    if (defaultUnit && onlyType && UNIT_TYPES[defaultUnit] !== onlyType) {
-      throw new Error('defaultUnit must match the requested measurement type');
+    const rawMaxCached = options.maxCachedInputLength;
+    if (rawMaxCached !== undefined) {
+      if (!Number.isSafeInteger(rawMaxCached) || rawMaxCached < 1) {
+        throw new Error('maxCachedInputLength must be a positive safe integer');
+      }
+      maxCachedInputLength = rawMaxCached;
     }
   }
-  if (input.length > maxLength) return null;
-
-  const fast = parseAsciiFast(input, onlyType, defaultUnit, normalizedUnit);
-  if (fast !== undefined) return fast;
-
-  const start = skipSpaces(input, 0);
-  if (!canStart(input, start, fuzzy)) return null;
-
-  const prevTokens = tokens;
-  const prevRawInput = rawInput;
-  const prevFuzzy = isFuzzy;
-  const prevNormalizedUnit = targetNormalizedUnit;
-  const prevUnitType = targetUnitType;
-  const prevBareNumber = bareNumber;
-  const prevReadingInvalidAt = readingInvalidAt;
-  const prevNumberEnd = numberEnd;
-  const prevNumberInvalidAt = numberInvalidAt;
-  rawInput = input;
-  isFuzzy = fuzzy;
-  targetNormalizedUnit = normalizedUnit;
-  targetUnitType = unitType;
-  bareNumber = 0;
-  try {
-    tokens = openTokens(input, fuzzy, start);
-    return parseTokens(requestedType, onlyType, defaultUnit);
-  } finally {
-    closeTokens();
-    tokens = prevTokens;
-    rawInput = prevRawInput;
-    isFuzzy = prevFuzzy;
-    targetNormalizedUnit = prevNormalizedUnit;
-    targetUnitType = prevUnitType;
-    bareNumber = prevBareNumber;
-    readingInvalidAt = prevReadingInvalidAt;
-    numberEnd = prevNumberEnd;
-    numberInvalidAt = prevNumberInvalidAt;
+  if (cacheSize === 0) {
+    return (input: string): ParsedValue | null => {
+      if (typeof input !== 'string') return null;
+      return parseValidated(input, opts);
+    };
   }
+  const cacheMaxLength = Math.min(maxCachedInputLength, opts.maxLength);
+  const cache = new Map<string, ParsedValue | null>();
+  return (input: string): ParsedValue | null => {
+    if (typeof input !== 'string') return null;
+    if (input.length > cacheMaxLength) {
+      return parseValidated(input, opts);
+    }
+    const cached = cache.get(input);
+    if (cached !== undefined) {
+      return cached === null ? null : cloneResult(cached);
+    }
+    const parsed = parseValidated(input, opts);
+    if (cache.size >= cacheSize) {
+      cache.delete(cache.keys().next().value as string);
+    }
+    cache.set(input, parsed);
+    return parsed === null ? null : cloneResult(parsed);
+  };
 }
 
 function parseTokens(

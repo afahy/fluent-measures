@@ -7,6 +7,11 @@ interface ParseOptions {
   defaultUnit?: Unit;
   normalizedUnit?: Unit;
 }
+interface CreateMeasurementParserOptions extends ParseOptions {
+  cacheSize?: number;
+  maxCachedInputLength?: number;
+}
+type MeasurementParser = (input: string) => ParsedValue | null;
 interface Match {
   value: number;
   unit: Unit | null;
@@ -19,4 +24,16 @@ interface ParsedValue {
   raw: string;
 }
 declare function parseMeasurement(input: string, options?: ParseOptions): ParsedValue | null;
-export { type MeasurementType, type ParseOptions, type ParsedValue, type Unit, parseMeasurement };
+declare function createMeasurementParser(
+  options?: CreateMeasurementParserOptions
+): MeasurementParser;
+export {
+  type CreateMeasurementParserOptions,
+  type MeasurementParser,
+  type MeasurementType,
+  type ParseOptions,
+  type ParsedValue,
+  type Unit,
+  createMeasurementParser,
+  parseMeasurement,
+};

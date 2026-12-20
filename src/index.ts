@@ -1,2 +1,9 @@
-export { parseMeasurement } from './parseMeasurement';
-export type { ParseOptions, ParsedValue, Unit, MeasurementType } from './types';
+export { createMeasurementParser, parseMeasurement } from './parseMeasurement';
+export type {
+  CreateMeasurementParserOptions,
+  MeasurementParser,
+  MeasurementType,
+  ParseOptions,
+  ParsedValue,
+  Unit,
+} from './types';
