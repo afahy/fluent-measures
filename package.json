@@ -66,6 +66,7 @@
     "release:validate": "node .github/scripts/release.mjs validate",
     "release:version": "changeset version && pnpm install",
     "test": "pnpm test:unit && pnpm test:types",
+    "test:group": "node .github/scripts/test-groups.mjs",
     "test:types": "tsc --noEmit",
     "test:unit": "vitest run",
     "test:unit:coverage": "vitest run --coverage",

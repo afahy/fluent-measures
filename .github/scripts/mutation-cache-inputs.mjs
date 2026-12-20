@@ -40,7 +40,7 @@ function workflowInputs(source) {
   const mutationJobs = ['mutation-inventory', 'mutation', 'mutation-report'];
   if (names.includes(undefined) || mutationJobs.some(name => !names.includes(name))) return source;
   const retained = blocks.filter(
-    (_, i) => !['changes', 'test', 'package', 'ci-ok'].includes(names[i])
+    (_, i) => !['changes', 'test', 'tooling', 'package', 'ci-ok'].includes(names[i])
   );
   for (const block of retained) {
     const lines = block

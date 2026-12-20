@@ -1,0 +1,74 @@
+{
+  "run": "fixture-head",
+  "inventory": "970ec229a44b80ba0a76c810ad5ab95162f3d2d0231d900ee858add56c3ee007",
+  "shard": "2",
+  "state": "complete",
+  "report": {
+    "files": {
+      "src/tokenize.ts": {
+        "language": "typescript",
+        "mutants": [
+          {
+            "id": "0",
+            "mutatorName": "BlockStatement",
+            "replacement": "{}",
+            "statusReason": "expected undefined to be false // Object.is equality",
+            "status": "Killed",
+            "static": false,
+            "testsCompleted": 1,
+            "killedBy": ["9"],
+            "coveredBy": ["9"],
+            "location": { "end": { "column": 62, "line": 2 }, "start": { "column": 44, "line": 2 } }
+          },
+          {
+            "id": "1",
+            "mutatorName": "BooleanLiteral",
+            "replacement": "value",
+            "statusReason": "expected true to be false // Object.is equality",
+            "status": "Killed",
+            "static": false,
+            "testsCompleted": 1,
+            "killedBy": ["9"],
+            "coveredBy": ["9"],
+            "location": { "end": { "column": 59, "line": 2 }, "start": { "column": 53, "line": 2 } }
+          }
+        ],
+        "source": "export const tokenize = (value: boolean) => !value;\nexport function skipSpaces(value: boolean) { return !value; }\nfunction normalizeForms(value: boolean) { return !value; }\nfunction other(value: boolean) { return !value; }\nfunction piece(value: boolean) { return !value; }\nfunction startTokens(value: boolean) { return !value; }\nexport { normalizeForms, other, piece, startTokens };\n"
+      }
+    },
+    "schemaVersion": "1.0",
+    "thresholds": { "high": 99, "low": 98, "break": null },
+    "testFiles": {
+      "tests/units.test.ts": {
+        "tests": [
+          { "id": "0", "name": "negates" },
+          { "id": "1", "name": "edge" },
+          { "id": "2", "name": "picks" },
+          { "id": "3", "name": "tokenizes" },
+          { "id": "4", "name": "explains" },
+          { "id": "5", "name": "other" },
+          { "id": "6", "name": "starts" },
+          { "id": "7", "name": "reads" },
+          { "id": "8", "name": "expresses" },
+          { "id": "9", "name": "skips" },
+          { "id": "10", "name": "normalizes" },
+          { "id": "11", "name": "reads other tokens" },
+          { "id": "12", "name": "reads pieces" },
+          { "id": "13", "name": "starts tokens" }
+        ],
+        "source": "import { expect, it } from 'vitest';\nimport { negate, edge, parseMeasurement as pick } from '../src/parseMeasurement';\nimport { canStart, readNumber, expression } from '../src/parseMeasurement';\nimport { tokenize, skipSpaces, normalizeForms, piece, startTokens } from '../src/tokenize';\nimport { other as otherToken } from '../src/tokenize';\nimport { explained } from '../src/explained';\nimport { other } from '../src/other';\nconst inverts = (invert: (value: boolean) => boolean): void => {\n  expect(invert(true)).toBe(false);\n  expect(invert(false)).toBe(true);\n};\nit('negates', () => { inverts(negate); });\nit('edge', () => { expect(edge).toBe(true); });\nit('picks', () => { expect(pick(1)).toBeDefined(); });\nit('tokenizes', () => { inverts(tokenize); });\nit('explains', () => { expect(explained).toBe(true); });\nit('other', () => { inverts(other); });\nit('starts', () => { inverts(canStart); });\nit('reads', () => { inverts(readNumber); });\nit('expresses', () => { inverts(expression); });\nit('skips', () => { inverts(skipSpaces); });\nit('normalizes', () => { inverts(normalizeForms); });\nit('reads other tokens', () => { inverts(otherToken); });\nit('reads pieces', () => { inverts(piece); });\nit('starts tokens', () => { inverts(startTokens); });\n"
+      }
+    },
+    "filesRead": {
+      "src/explained.ts": false,
+      "src/new.ts": false,
+      "src/other.ts": false,
+      "src/parseMeasurement.ts": false,
+      "src/tokenize.ts": [
+        { "start": { "line": 1, "column": 0 }, "end": { "line": 1, "column": 9007199254740991 } }
+      ],
+      "src/types.ts": false
+    }
+  },
+  "attempt": 1
+}

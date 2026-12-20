@@ -340,6 +340,7 @@ function ciOk(
   const all: Record<string, Result> = {
     changes: 'success',
     test: 'success',
+    tooling: 'success',
     package: 'success',
     'mutation-inventory': 'success',
     mutation: 'success',
@@ -428,6 +429,18 @@ describe('ci-ok', () => {
       { mutation: 'false', docs: 'false' },
       { test: 'failure', ...skippedMutation, docs: 'skipped' },
       'test: failure\n',
+    ],
+    [
+      'a group of the tests that start child processes fails',
+      { mutation: 'false', docs: 'false' },
+      { tooling: 'failure', ...skippedMutation, docs: 'skipped' },
+      'tooling: failure\n',
+    ],
+    [
+      'the tests that start child processes are skipped',
+      { mutation: 'true', docs: 'true' },
+      { tooling: 'skipped' },
+      'tooling: skipped\n',
     ],
     [
       'package is cancelled',

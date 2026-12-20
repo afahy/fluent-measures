@@ -20,6 +20,7 @@ pnpm test                  # unit tests and type check
 pnpm test:unit             # unit tests
 pnpm test:unit:watch       # unit tests in watch mode
 pnpm test:unit:coverage    # unit tests; fails below 100% coverage of src/
+pnpm test:group unit       # one group of the unit tests: unit, subprocess or git-isolation
 pnpm test:types            # tsc --noEmit
 pnpm test:mutation         # Stryker; fails below the break threshold in stryker.config.json
 pnpm lint                  # ESLint, Prettier check and cspell
@@ -55,6 +56,32 @@ node .github/scripts/mutation-check.mjs --base origin/main --report reports/muta
 ```
 
 A `// Stryker disable next-line <mutator>: <reason>` comment must have a reason.
+
+### Test groups in CI
+
+Vitest runs the test files one at a time, and the files that start child processes take most of
+the time. `pnpm test:unit` runs each file. CI runs three groups of them in parallel jobs, and
+`.github/scripts/test-groups.mjs` puts each test file in exactly one group:
+
+- `unit`: the files that start no child process. The `test` job runs them with coverage, so they
+  must reach 100% coverage of `src/` without the other groups.
+- `subprocess`: the files that import `child_process` or `tests/gitEnvironment.ts`.
+- `git-isolation`: `tests/gitEnvironment.test.ts`, which runs the `subprocess` files again in a
+  repository that the tests must not change.
+
+### Mutation shards
+
+CI runs the mutation tests in ten parallel shards, and then checks one score for all of them.
+`.github/scripts/mutation-shards.mjs` gives each shard a range of `src/parseMeasurement.ts`, a
+range of `src/tokenize.ts`, or both. Shard 6 also has each other file. A range starts at a
+top-level function that the script names. If you rename or move one of these functions, change its
+name or order in the script. `tests/mutationShards.test.mjs` fails until the ranges cover both files.
+
+The ranges give each shard about the same run time, not the same number of mutants. A mutant that
+makes a loop endless takes about ten times as long as another mutant, because Stryker waits for its
+timeout. If one `mutation` job takes much longer than the others, move a range start to another
+top-level function. A change to the ranges changes no result: the report job fails unless the shards
+together have each mutant of a full run one time.
 
 ### Bundle size
 
