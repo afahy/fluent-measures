@@ -21,6 +21,7 @@ import {
   tv,
 } from '../src/tokenize';
 import { formatToken } from './tokenView';
+import { normalizeFormChunk } from '../src/vocab';
 
 function drainLazy(input: string, fuzzy?: boolean, start = 0): IntToken[] {
   openTokens(input, fuzzy, start);
@@ -149,11 +150,20 @@ describe('lazy tokenizer parity across chunk boundaries', () => {
     [`${' '.repeat(62)}/1/2`, false],
     [`${'ａ'.repeat(64)} 5 kg`, false],
     [`${' '.repeat(2)}${'5 '.repeat(35)}kg`, false],
+    ['−a －five', false],
+    ['kg −a －five', false],
+    ['−a-－five', false],
+    ['−an －hundred', false],
+    ['−a\u00a0－five', false],
     ['5 ft 11 in', false],
     ['', false],
-  ] as [string, boolean][])('matches tokenize() for input %# (fuzzy=%s)', (input, fuzzy) => {
-    expect(drainLazy(input, fuzzy)).toEqual(tokenize(input, fuzzy));
-  });
+  ] as [string, boolean][])(
+    'matches eager full-input normalization for input %# (fuzzy=%s)',
+    (input, fuzzy) => {
+      const eager = tokenize(normalizeFormChunk(input, 0, input.length), fuzzy);
+      expect(drainLazy(input, fuzzy)).toEqual(eager);
+    }
+  );
 
   it('matches tokenize() when starting after leading spaces', () => {
     const input = '   5 ft 11 in';
@@ -169,6 +179,11 @@ describe('lazy tokenizer parity across chunk boundaries', () => {
   it('keeps chunk-boundary signed-prefix checks accurate after non-ASCII punctuation', () => {
     const input = `€−a${' '.repeat(70)}five`;
     expect(drainTags(input)).toEqual(['other', '^-', '^a', 'word:5']);
+    expect(drainTags('−a －five')).toEqual(['-', '^a', '-', '^word:5']);
+    expect(drainTags('kg −a －five')).toEqual(['unit:kg', '-', '^a', '-', '^word:5']);
+    expect(drainTags('−a-－five')).toEqual(['-', '^a', '^-', '^-', '^word:5']);
+    expect(drainTags('−an －hundred')).toEqual(['-', '^an', '-', '^mult:100']);
+    expect(drainTags('−a\u00a0－five')).toEqual(['-', '^a', '-', '^word:5']);
   });
 
   it('produces exact independent tokens across chunk boundaries', () => {
@@ -344,16 +359,109 @@ describe('lazy tokenizer parity across chunk boundaries', () => {
       closeTokens();
     }
 
-    openTokens('5 ft', false, 0);
+    const longComplex = `5 ft,${'1/'.repeat(500)}2 in`;
+    openTokens(longComplex, false, 0);
     const arrSlice = vi.spyOn(Array.prototype, 'slice');
     try {
-      expect(curKind()).toBeGreaterThan(0);
+      expect(curKind()).toBe(T_INT);
+      expect(advance()).toBeGreaterThan(0);
+      expect(advance()).toBe(44);
+      expect(peekKind()).toBe(T_INT);
       const mark = saveMark();
       expect(arrSlice).not.toHaveBeenCalled();
-      dropMark(mark);
+      expect(advance()).toBe(T_INT);
+      expect(advance()).toBe(47);
+      restoreMark(mark);
+      expect(k0).toBe(44);
+      expect(peekKind()).toBe(T_INT);
       expect(tokenizeModule.markTop).toBe(0);
     } finally {
       arrSlice.mockRestore();
+      closeTokens();
+    }
+
+    openTokens('5 ft 1/2/3/4', false, 0);
+    try {
+      expect(curKind()).toBe(T_INT);
+      expect(peekKind()).toBeGreaterThan(0);
+      const mark = saveMark();
+      expect(advance()).toBeGreaterThan(0);
+      expect(peekKind()).toBe(T_INT);
+      restoreMark(mark);
+      expect(formatToken({ kind: k0, value: tv[0], meta: m0 }, true)).toBe('int:5:1');
+      expect(advance()).toBeGreaterThan(0);
+      expect(formatToken({ kind: k0, value: tv[0], meta: m0 }, true)).toBe('unit:ft');
+      expect(advance()).toBe(T_INT);
+      expect(formatToken({ kind: k0, value: tv[0], meta: m0 }, true)).toBe('int:1:1');
+    } finally {
+      closeTokens();
+    }
+
+    openTokens('1/2/3/4 kg 5/6/7/8', false, 0);
+    try {
+      expect(curKind()).toBe(T_INT);
+      expect(advance()).toBe(47);
+      expect(advance()).toBe(T_INT);
+      const midQ = saveMark();
+      const afterMid: string[] = [];
+      while (curKind()) {
+        afterMid.push(formatToken({ kind: k0, value: tv[0], meta: m0 }, true));
+        advance();
+      }
+      expect(afterMid).toEqual([
+        '^int:2:1',
+        '^/',
+        '^int:3:1',
+        '^/',
+        '^int:4:1',
+        'unit:kg',
+        'int:5:1',
+        '^/',
+        '^int:6:1',
+        '^/',
+        '^int:7:1',
+        '^/',
+        '^int:8:1',
+      ]);
+      restoreMark(midQ);
+      const replayed: string[] = [];
+      while (curKind()) {
+        replayed.push(formatToken({ kind: k0, value: tv[0], meta: m0 }, true));
+        advance();
+      }
+      expect(replayed).toEqual(afterMid);
+    } finally {
+      closeTokens();
+    }
+
+    const chunkedInvalid = `５ 1,,5 x${' '.repeat(100)}10 kg`;
+    let chunkedMaxEnd = 0;
+    const chunkedSpy = vi.spyOn(String.prototype, 'slice').mockImplementation(function (
+      this: string,
+      start?: number,
+      end?: number
+    ) {
+      if (this === chunkedInvalid) chunkedMaxEnd = Math.max(chunkedMaxEnd, end ?? this.length);
+      return this.substring(start ?? 0, end);
+    });
+    try {
+      expect(tokenize(chunkedInvalid)).toEqual([]);
+      expect(chunkedMaxEnd).toBe(64);
+    } finally {
+      chunkedSpy.mockRestore();
+    }
+
+    openTokens(chunkedInvalid, false, 0);
+    try {
+      expect(curKind()).toBe(T_INT);
+      const beforeInvalid = saveMark();
+      expect(advance()).toBeGreaterThan(0);
+      expect(advance()).toBe(0);
+      restoreMark(beforeInvalid);
+      expect(k0).toBe(T_INT);
+      expect(advance()).toBeGreaterThan(0);
+      expect(advance()).toBe(0);
+    } finally {
       closeTokens();
     }
 
@@ -420,6 +528,28 @@ describe('lazy tokenizer parity across chunk boundaries', () => {
       doubleSpy.mockRestore();
     }
 
+    const lateForm = `${'a'.repeat(200)}５${' '.repeat(10_000)}kg`;
+    const lateEnds: number[] = [];
+    const lateSpy = vi.spyOn(String.prototype, 'slice').mockImplementation(function (
+      this: string,
+      start?: number,
+      end?: number
+    ) {
+      if (this === lateForm && end !== undefined && end > 200) lateEnds.push(end);
+      return this.substring(start ?? 0, end);
+    });
+    try {
+      openTokens(lateForm, false, 0);
+      try {
+        expect(curKind()).toBeGreaterThan(0);
+      } finally {
+        closeTokens();
+      }
+      expect(lateEnds).toEqual([400, 800, 1600, 3200, 6400, lateForm.length]);
+    } finally {
+      lateSpy.mockRestore();
+    }
+
     openTokens('5 ft', false, 0);
     try {
       expect(curKind()).toBeGreaterThan(0);
@@ -458,6 +588,8 @@ describe('lazy tokenizer parity across chunk boundaries', () => {
     ['one hundred and five lbs', undefined],
     ['ft five and a half', undefined],
     ['ft five point 0 and a half', undefined],
+    ['five point 0 and a half lbs', undefined],
+    ['ft one hundred and five point 0 and a half', undefined],
     ['ft five eleven', undefined],
     ['ft one hundred and five point', undefined],
     ['ft one hundred and five point 5 and a half', undefined],

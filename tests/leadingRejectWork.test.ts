@@ -142,10 +142,12 @@ describe('lazy chunking bounds characters scanned on valid-prefix invalid inputs
     [`kg-1;${'a'.repeat(10_000)}`, { fuzzy: true }, 0],
     [`70 kg ;${'1'.repeat(10_000)}`, { fuzzy: true }, 0],
   ] as [string, ParseOptions, number][])(
-    'scans bounded chunks for case %#',
+    'scans bounded chunks and characters for case %#',
     (raw, options, expectedMaxEnd) => {
       let maxEnd = 0;
+      let maxReadIdx = -1;
       const originalSlice = String.prototype.slice;
+      const originalCharCodeAt = String.prototype.charCodeAt;
       const sliceSpy = vi.spyOn(String.prototype, 'slice').mockImplementation(function (
         this: string,
         start?: number,
@@ -156,11 +158,45 @@ describe('lazy chunking bounds characters scanned on valid-prefix invalid inputs
         }
         return originalSlice.call(this, start, end);
       });
+      const charSpy = vi.spyOn(String.prototype, 'charCodeAt').mockImplementation(function (
+        this: string,
+        index: number
+      ) {
+        if (this === raw && index > maxReadIdx) maxReadIdx = index;
+        return originalCharCodeAt.call(this, index);
+      });
       try {
         expect(parseMeasurement(raw, { ...options, maxLength: Infinity })).toBeNull();
         expect(maxEnd).toBe(expectedMaxEnd);
+        expect(maxReadIdx).toBeGreaterThanOrEqual(0);
+        expect(maxReadIdx).toBeLessThan(64);
       } finally {
         sliceSpy.mockRestore();
+        charSpy.mockRestore();
+      }
+    }
+  );
+
+  it.each([
+    [`5 ft (${'é'.repeat(2000)}`, { type: 'weight', maxLength: Infinity }],
+    [`70 kg (${'é'.repeat(2000)}`, { type: 'height', maxLength: Infinity }],
+  ] as [string, ParseOptions][])(
+    'scans an unclosed trailing bracket run only once for case %#',
+    (raw, options) => {
+      let reads = 0;
+      const originalCharCodeAt = String.prototype.charCodeAt;
+      const charSpy = vi.spyOn(String.prototype, 'charCodeAt').mockImplementation(function (
+        this: string,
+        index: number
+      ) {
+        if (this === raw) reads++;
+        return originalCharCodeAt.call(this, index);
+      });
+      try {
+        expect(parseMeasurement(raw, options)).toBeNull();
+        expect(reads).toBeLessThan(3000);
+      } finally {
+        charSpy.mockRestore();
       }
     }
   );

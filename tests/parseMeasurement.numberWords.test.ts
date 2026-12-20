@@ -212,5 +212,18 @@ describe('measurement number phrases', () => {
     expect(parseMeasurement('(#) 180')).toBeNull();
     expect(parseMeasurement('weight 5 ft')).toBeNull();
     expect(parseMeasurement('5 ft. .')).toBeNull();
+    expect(parseMeasurement('ft one hundred and')).toBeNull();
+    expect(parseMeasurement('kg one thousand and')).toBeNull();
+    expect(parseMeasurement('lb: two hundred and')).toBeNull();
+    expect(parseMeasurement('m: one hundred and')).toBeNull();
+    expect(parseMeasurement('kg 70 point 0 and a half (cm) 180', { type: 'height' })).toBeNull();
+    expect(parseMeasurement('kg 70 point 0 and a half (cm) 180', { type: 'weight' })).toBeNull();
+    expect(parseMeasurement('ft 5 point 0 and a half hundred in: 1')).toBeNull();
+    expect(
+      parseMeasurement('kg one hundred and 5 point 0 and a half cm', { type: 'weight' })?.value
+    ).toBe(100);
+    expect(
+      parseMeasurement('70 point 0 and a half kg, m: 1 cm: 80', { type: 'height' })?.value
+    ).toBe(180);
   });
 });

@@ -213,7 +213,7 @@ describe('call isolation across hoisted parser state', () => {
     }
   });
 
-  it('ignores inherited Object.prototype unit keys on NEXT_PART lookups', () => {
+  it('ignores inherited Object.prototype unit keys during compound unit lookups', () => {
     let getterCalls = 0;
     Object.defineProperty(Object.prototype, 'lb', {
       configurable: true,
@@ -387,5 +387,209 @@ describe('call isolation across hoisted parser state', () => {
     expect(
       parseMeasurement('pounds: two and a half thousand; m: 1 cm: 80', { type: 'height' })
     ).toMatchObject({ value: 180, unit: 'cm' });
+  });
+
+  it('keeps parser registers isolated during re-entrant calls triggered by normalization', () => {
+    const origFromCharCode = String.fromCharCode;
+    let nested1: ReturnType<typeof parseMeasurement> | undefined;
+    const fromSpy = vi.spyOn(String, 'fromCharCode').mockImplementation((...args: number[]) => {
+      if (nested1 === undefined) {
+        nested1 = parseMeasurement('about 180 lbs');
+      }
+      return origFromCharCode(...args);
+    });
+    try {
+      expect(parseMeasurement('5 ft １１ in')).toEqual({
+        value: 71,
+        unit: 'in',
+        type: 'height',
+        raw: '5 ft １１ in',
+        matches: [
+          { value: 5, unit: 'ft' },
+          { value: 11, unit: 'in' },
+        ],
+      });
+      expect(nested1).toMatchObject({ value: 180, unit: 'lb' });
+    } finally {
+      fromSpy.mockRestore();
+    }
+
+    let nested2: ReturnType<typeof parseMeasurement> | undefined;
+    const fromSpy2 = vi.spyOn(String, 'fromCharCode').mockImplementation((...args: number[]) => {
+      if (nested2 === undefined) {
+        nested2 = parseMeasurement('175 cm');
+      }
+      return origFromCharCode(...args);
+    });
+    try {
+      expect(parseMeasurement('70 kg (5 ft)．', { type: 'height' })).toEqual({
+        value: 5,
+        unit: 'ft',
+        type: 'height',
+        raw: '70 kg (5 ft)．',
+        matches: [{ value: 5, unit: 'ft' }],
+      });
+      expect(nested2).toMatchObject({ value: 175, unit: 'cm' });
+    } finally {
+      fromSpy2.mockRestore();
+    }
+  });
+
+  it.each([
+    [
+      '5 ft ５ in',
+      undefined,
+      'six ft',
+      {
+        value: 65,
+        unit: 'in',
+        type: 'height',
+        raw: '5 ft ５ in',
+        matches: [
+          { value: 5, unit: 'ft' },
+          { value: 5, unit: 'in' },
+        ],
+      },
+      {
+        value: 6,
+        unit: 'ft',
+        type: 'height',
+        raw: 'six ft',
+        matches: [{ value: 6, unit: 'ft' }],
+      },
+    ],
+    [
+      '70 kg (5 ft) ｔａｌｌ',
+      { type: 'height' },
+      '180 lbs',
+      {
+        value: 5,
+        unit: 'ft',
+        type: 'height',
+        raw: '70 kg (5 ft) ｔａｌｌ',
+        matches: [{ value: 5, unit: 'ft' }],
+      },
+      {
+        value: 180,
+        unit: 'lb',
+        type: 'weight',
+        raw: '180 lbs',
+        matches: [{ value: 180, unit: 'lb' }],
+      },
+    ],
+    [
+      '70 kg (5 ft)．',
+      { type: 'height' },
+      '6 ft 2 in',
+      {
+        value: 5,
+        unit: 'ft',
+        type: 'height',
+        raw: '70 kg (5 ft)．',
+        matches: [{ value: 5, unit: 'ft' }],
+      },
+      {
+        value: 74,
+        unit: 'in',
+        type: 'height',
+        raw: '6 ft 2 in',
+        matches: [
+          { value: 6, unit: 'ft' },
+          { value: 2, unit: 'in' },
+        ],
+      },
+    ],
+    [
+      'ft ５-11 in',
+      undefined,
+      '5 ft',
+      null,
+      {
+        value: 5,
+        unit: 'ft',
+        type: 'height',
+        raw: '5 ft',
+        matches: [{ value: 5, unit: 'ft' }],
+      },
+    ],
+    [
+      '5 ft ５ in',
+      undefined,
+      '5 (lb)',
+      {
+        value: 65,
+        unit: 'in',
+        type: 'height',
+        raw: '5 ft ５ in',
+        matches: [
+          { value: 5, unit: 'ft' },
+          { value: 5, unit: 'in' },
+        ],
+      },
+      {
+        value: 5,
+        unit: 'lb',
+        type: 'weight',
+        raw: '5 (lb)',
+        matches: [{ value: 5, unit: 'lb' }],
+      },
+    ],
+  ] as [
+    string,
+    ParseOptions | undefined,
+    string,
+    ReturnType<typeof parseMeasurement>,
+    ReturnType<typeof parseMeasurement>,
+  ][])(
+    'keeps parser registers isolated during slice-triggered re-entry on %j',
+    (outer, opts, nested, expected, expectedNested) => {
+      let nestedResult: ReturnType<typeof parseMeasurement> | undefined;
+      const sliceSpy = vi.spyOn(String.prototype, 'slice').mockImplementation(function (
+        this: string,
+        start?: number,
+        end?: number
+      ) {
+        if (this === outer && nestedResult === undefined) {
+          nestedResult = parseMeasurement(nested);
+        }
+        return this.substring(start ?? 0, end);
+      });
+      try {
+        expect(parseMeasurement(outer, opts)).toEqual(expected);
+        expect(nestedResult).toEqual(expectedNested);
+      } finally {
+        sliceSpy.mockRestore();
+      }
+    }
+  );
+
+  it('does not leave the lexer active when openTokens throws while slicing leading spaces', () => {
+    const throwingInput = ' ５ kg';
+    const origSlice = Object.getOwnPropertyDescriptor(String.prototype, 'slice')!.value as (
+      this: string,
+      start?: number,
+      end?: number
+    ) => string;
+    const sliceSpy = vi.spyOn(String.prototype, 'slice').mockImplementation(function (
+      this: string,
+      start?: number,
+      end?: number
+    ) {
+      if (this === throwingInput) throw new Error('slice-boom');
+      return origSlice.call(this, start, end);
+    });
+    try {
+      expect(() => parseMeasurement(throwingInput)).toThrow('slice-boom');
+    } finally {
+      sliceSpy.mockRestore();
+    }
+
+    const pushSpy = vi.spyOn(Array.prototype, 'push');
+    try {
+      expect(parseMeasurement('5’11”')).toMatchObject({ value: 71, unit: 'in' });
+      expect(pushSpy).not.toHaveBeenCalled();
+    } finally {
+      pushSpy.mockRestore();
+    }
   });
 });

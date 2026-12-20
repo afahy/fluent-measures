@@ -483,6 +483,7 @@ function parseSlowCore(
     return parseTokens(typeFlags, defaultUnitCode, normCode);
   } finally {
     closeTokens();
+    consumeFirstAndMark();
     bareVal = prevBare;
   }
 }
@@ -820,14 +821,14 @@ function readUnit(prefix: boolean): UnitCode {
 }
 
 function readPart(bareUnit: UnitCode, allowBare = false): UnitCode {
-  partSuffix = false;
   // Stryker disable next-line BlockStatement: fast-path shortcut equivalent to falling through to readNumber + readUnit.
   if (k0 > 0 && k0 <= T_MULT && peekKind() === T_UNIT) {
-    fastVals[3] = tv[0];
+    const val = tv[0];
     const unitId = tv[1] as ValidUnitCode;
+    advance();
+    advance();
+    fastVals[3] = val;
     partSuffix = true;
-    advance();
-    advance();
     return unitId;
   }
   // Stryker disable next-line ConditionalExpression: readUnit(true) returns 0 when k0 is neither T_UNIT nor an opening bracket.
@@ -846,6 +847,7 @@ function readPart(bareUnit: UnitCode, allowBare = false): UnitCode {
       }
     }
     fastVals[3] = value;
+    partSuffix = false;
     return prefixId;
   }
   const value = readNumber(false);
@@ -874,16 +876,23 @@ function readPart(bareUnit: UnitCode, allowBare = false): UnitCode {
 
 function expression(close: number, normCode: UnitCode): 0 | 1 | 2 {
   if (close) {
+    peekKind();
     const mark = saveMark();
     advance();
     const inner = expression(0, normCode);
     if (inner && k0 === close) {
+      const iV0 = fastVals[0];
+      const iV1 = fastVals[1];
+      const iV2 = fastVals[2];
+      const iU1 = fastU1;
+      const iU2 = fastU2;
+      const iOut = expOut;
       const innerLastKind = prevKind;
       const innerLastDot = (prevMeta & TF_DOT) !== 0;
       advance();
       const tall = k0 === T_TALL;
       if (tall) {
-        if (fastU1 > 4 || innerLastKind === 46 || innerLastKind === T_TALL) {
+        if (iU1 > 4 || innerLastKind === 46 || innerLastKind === T_TALL) {
           dropMark(mark);
           return 0;
         }
@@ -891,6 +900,12 @@ function expression(close: number, normCode: UnitCode): 0 | 1 | 2 {
       }
       if (k0 === 46 && (tall || !innerLastDot) && !(prevMeta & TF_DOT)) advance();
       dropMark(mark);
+      fastVals[0] = iV0;
+      fastVals[1] = iV1;
+      fastVals[2] = iV2;
+      fastU1 = iU1;
+      fastU2 = iU2;
+      expOut = iOut;
       return inner;
     }
     restoreMark(mark);
@@ -940,6 +955,7 @@ function expression(close: number, normCode: UnitCode): 0 | 1 | 2 {
     (jClose || k0 <= T_POINT || (k0 >= T_UNIT && k0 <= T_UDASH) || k0 === 44 || k0 === 45)
   ) {
     const jk = k0;
+    if (jClose) peekKind();
     let joinMark = jClose || jk === 44 || jk === T_AND ? saveMark() : -1;
     let jBare = true;
     if (jk === 44) {

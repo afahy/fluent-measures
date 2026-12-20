@@ -149,6 +149,7 @@ type CursorMark = [
   number,
   number,
   number[] | null,
+  number,
 ];
 
 type LexerFrame = [string, string, number, number, boolean, number, CursorMark];
@@ -191,11 +192,15 @@ const prevChar = (end: number): string => {
 function chAt(i: number): number {
   if (i < 0 || i >= buf.length) return 0;
   const c = buf.charCodeAt(i);
-  // Stryker disable next-line ConditionalExpression: fast skip for characters < U+00B4; formRep returns empty string for all of them.
-  if (!chunkSize && c >= 0x00b4 && formRep(c)) {
+  if (
+    !chunkSize &&
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: fast skip; formRep returns empty string for all characters < U+00B4.
+    c >= 0x00b4 &&
+    formRep(c)
+  ) {
     buf = raw.slice(0, i);
     rawAt = i;
-    chunkSize = 64;
+    chunkSize = Math.max(64, i);
     ensureBuf(i);
     return buf.charCodeAt(i);
   }
@@ -407,11 +412,8 @@ function checkSignedAt(at: number): boolean {
       return true;
     if (second || (k !== T_A && k !== T_AN)) return false;
     p = e;
-    while (
-      // Stryker disable next-line ConditionalExpression,EqualityOperator: NaN fails both dash and space checks at buf.length.
-      (ensureBuf(p + 2), p < buf.length && (buf.charCodeAt(p) === 45 || isSpace(buf.charCodeAt(p))))
-    )
-      p++;
+    let sc: number;
+    while ((ensureBuf(p + 2), (sc = chAt(p)) === 45 || isSpace(sc))) p++;
   }
 }
 
@@ -523,7 +525,7 @@ function scanNumberRun(at: number): number {
       }
       if (handled)
         lf =
-          (lf | LexFlag.SEEN_NUM) & ~(flags & 8 ? LexFlag.QUOTED | LexFlag.LABEL : LexFlag.QUOTED);
+          (lf | LexFlag.SEEN_NUM) & ~(flags & 10 ? LexFlag.QUOTED | LexFlag.LABEL : LexFlag.QUOTED);
     }
     if (!handled) {
       const read = readComplexNumber(
@@ -535,7 +537,6 @@ function scanNumberRun(at: number): number {
         lf |= LexFlag.INVALID;
         pending = '';
         emit(T_OTHER, 0, 0);
-        rawAt = raw.length;
         return buf.length;
       }
       if (flags & 11) lf &= ~LexFlag.LABEL;
@@ -692,7 +693,7 @@ function scanPiece(at: number): number {
       emit(T_UNIT, code === 39 ? U_FT : U_IN, TF.MARK | TF.NEEDS_LABEL);
       lf = (lf | LexFlag.QUOTED) & ~LexFlag.LABEL;
     } else {
-      // Stryker disable next-line EqualityOperator: space (32) already returned via asciiSpace above.
+      // Stryker disable next-line EqualityOperator: space (32) is handled in fill() before scanPiece().
       emit(code > 32 ? code : T_OTHER, 0, 0);
       lf &= ~(LexFlag.QUOTED | LexFlag.LABEL);
     }
@@ -730,12 +731,14 @@ function packMark(): CursorMark {
     prevMeta,
     bigHead,
     bigQ.length,
-    qHead < q.length ? q.slice(qHead) : null,
+    q.length ? q : null,
+    qHead,
   ];
 }
 
 function unpackMark(m: CursorMark): void {
   let sq: number[] | null;
+  let sqh: number;
   [
     pos,
     lf,
@@ -752,22 +755,24 @@ function unpackMark(m: CursorMark): void {
     bigHead,
     bigQ.length,
     sq,
+    sqh,
   ] = m;
-  qHead = 0;
-  if (sq) q = sq;
-  else q.length = 0;
+  q = sq ?? [];
+  qHead = sqh;
 }
 
 export function openTokens(input: string, fuzzy = false, start = 0): void {
   ensureTrie();
+  const sliced = start ? input.slice(start) : input;
   if (active) {
     saved.push([raw, buf, rawAt, chunkSize, useFuzzy, markTop, packMark()]);
-    qHead = q.length = 0;
+    q = [];
+    qHead = 0;
     bigHead = bigQ.length;
   } else {
     active = true;
   }
-  raw = buf = start ? input.slice(start) : input;
+  raw = buf = sliced;
   rawAt = raw.length;
   pos = chunkSize = 0;
   useFuzzy = fuzzy;
@@ -781,25 +786,27 @@ export function openTokens(input: string, fuzzy = false, start = 0): void {
 function fill(peek: boolean): number {
   while ((peek ? k1 : k0) < 0) {
     let p = pos;
-    if (rawAt < raw.length) ensureBuf(p + 3);
-    if (p < buf.length && asciiSpace(buf.charCodeAt(p))) {
-      closePending();
-      lf = (lf | LexFlag.GAP) & ~LexFlag.LABEL;
-      p++;
-      while (p < buf.length && asciiSpace(buf.charCodeAt(p))) p++;
-      pos = p;
-      continue;
+    if (!(lf & LexFlag.INVALID)) {
+      if (rawAt < raw.length) ensureBuf(p + 3);
+      if (p < buf.length && asciiSpace(buf.charCodeAt(p))) {
+        closePending();
+        lf = (lf | LexFlag.GAP) & ~LexFlag.LABEL;
+        p++;
+        while (p < buf.length && asciiSpace(buf.charCodeAt(p))) p++;
+        pos = p;
+        continue;
+      }
+      if (p < buf.length) {
+        pos = scanPiece(p);
+        continue;
+      }
     }
-    if (p < buf.length) {
-      pos = scanPiece(p);
-    } else {
-      closePending();
-      // Stryker disable next-line EqualityOperator: T_EOF (0) already has tv[0]=0 and m0=0.
-      if (k0 < 0) k0 = tv[0] = m0 = 0;
-      // Stryker disable next-line EqualityOperator: T_EOF (0) already has tv[1]=0 and m1=0.
-      if (k1 < 0) k1 = tv[1] = m1 = 0;
-      break;
-    }
+    closePending();
+    // Stryker disable next-line EqualityOperator: T_EOF (0) already has tv[0]=0 and m0=0.
+    if (k0 < 0) k0 = tv[0] = m0 = 0;
+    // Stryker disable next-line EqualityOperator: T_EOF (0) already has tv[1]=0 and m1=0.
+    if (k1 < 0) k1 = tv[1] = m1 = 0;
+    break;
   }
   return peek ? k1 : k0;
 }
@@ -824,8 +831,10 @@ export function advance(): number {
       k1 = q[qHead++];
       tv[1] = q[qHead++];
       m1 = q[qHead++];
-      // Stryker disable next-line ConditionalExpression: resets q buffer when drained to prevent unbounded growth.
-      if (qHead === q.length) qHead = q.length = 0;
+      if (qHead === q.length) {
+        q = [];
+        qHead = 0;
+      }
     } else {
       k1 = -1;
     }
@@ -852,13 +861,17 @@ export function dropMark(id: number): void {
 
 export function closeTokens(): void {
   if (saved.length) {
+    const top = saved.length - 1;
     let m: CursorMark;
-    [raw, buf, rawAt, chunkSize, useFuzzy, markTop, m] = saved.pop()!;
+    [raw, buf, rawAt, chunkSize, useFuzzy, markTop, m] = saved[top];
+    saved.length = top;
+    marks.length = markTop;
     unpackMark(m);
   } else {
     active = false;
     raw = buf = pending = '';
-    rawAt = pos = markTop = qHead = q.length = bigHead = bigQ.length = 0;
+    rawAt = pos = markTop = qHead = bigHead = bigQ.length = marks.length = 0;
+    q = [];
     k0 = k1 = T_EOF;
   }
 }

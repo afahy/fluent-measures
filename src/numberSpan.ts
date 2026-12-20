@@ -172,7 +172,8 @@ export function readNumberSpan(trackFirstAnd: boolean): number | null {
           const andMark = saveMark();
           step();
           if (matchAHalf()) {
-            dropMark(andMark);
+            if (trackFirstAnd && firstAndMark < 0) firstAndMark = andMark;
+            else dropMark(andMark);
             mode = 2;
             break;
           }

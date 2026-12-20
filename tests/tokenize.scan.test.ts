@@ -545,5 +545,17 @@ describe('tokenize: the single scan', () => {
     expect(tags('..½')).toEqual(['other.', '^other']);
     expect(tags('½12')).toEqual(['other.']);
     expect(tags('kg/123,456')).toEqual(['unit:kg', '^/', '^int:123456:6']);
+    expect(tags("I'm²1/2²1,5")).toEqual(["i'm", '^other', '^dec:0.5', '^other', '^dec:1.5']);
+    expect(tags('I’m²1/2²1,5')).toEqual(["i'm", '^other', '^dec:0.5', '^other', '^dec:1.5']);
+    expect(tags("I'm²1 ½²1,5")).toEqual(["i'm", '^other', '^dec:1.5', '^other', '^dec:1.5']);
+    expect(tags("I'm²½²1,5")).toEqual([
+      "i'm",
+      '^other',
+      '^dec:0.5',
+      '^other',
+      '^int:1:1',
+      '^,',
+      '^int:5:1',
+    ]);
   });
 });
