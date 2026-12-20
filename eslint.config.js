@@ -92,7 +92,7 @@ const BROWSER_GLOBALS = {
   window: 'readonly',
 };
 // .github/scripts/docs-preview.mjs puts switcher.js in a function that defines `common` and
-// `palettes`.
+// `palettes`. tests/lintFormats.test.ts fails for a name here that switcher.js does not use.
 const PREVIEW_GLOBALS = {
   common: 'readonly',
   document: 'readonly',
@@ -244,8 +244,11 @@ export default [
   },
   {
     files: ['.github/docs-preview/**/*.js'],
-    languageOptions: { globals: PREVIEW_GLOBALS },
     rules: { 'no-unused-vars': ['error', UNUSED] },
+  },
+  {
+    files: ['.github/docs-preview/switcher.js'],
+    languageOptions: { globals: PREVIEW_GLOBALS },
   },
   {
     files: CJS_CONFIGS,

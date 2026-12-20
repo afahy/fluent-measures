@@ -496,6 +496,14 @@ describe('ESLint configuration comments', () => {
   const eslint = new ESLint({ cwd: root });
   const use = 'export const x = forgottenName;';
 
+  it('sets the linter options in one block, which has no file pattern', async () => {
+    const path = '../eslint.config.js';
+    const { default: eslintConfig } = (await import(path)) as { default: ConfigObject[] };
+    expect(eslintConfig.filter(block => 'linterOptions' in block)).toEqual([
+      { linterOptions: { noInlineConfig: true } },
+    ]);
+  });
+
   it.each([
     'src/x.ts',
     'tests/a/x.test.ts',
@@ -547,9 +555,24 @@ describe('ESLint configuration comments', () => {
     expect(known.messages).toEqual([]);
     const [unknown] = await eslint.lintText(`${use}\n`, { filePath });
     expect(unknown.messages.map(message => message.ruleId)).toEqual(['no-undef']);
-    const [script] = await eslint.lintText('export const x = palettes;\n', {
-      filePath: '.github/scripts/example.mjs',
-    });
-    expect(script.messages.map(message => message.ruleId)).toEqual(['no-undef']);
+  });
+
+  it.each(['.github/docs-preview/other.js', '.github/scripts/example.mjs'])(
+    'gives the names of the docs preview script to no other file: %s',
+    async filePath => {
+      const [result] = await eslint.lintText('export const x = palettes;\n', { filePath });
+      expect(result.messages.map(message => message.ruleId)).toEqual(['no-undef']);
+    }
+  );
+
+  it('uses each name that the config gives to the docs preview script', async () => {
+    const filePath = '.github/docs-preview/switcher.js';
+    const config = (await eslint.calculateConfigForFile(filePath)) as {
+      languageOptions: { globals: Record<string, unknown> };
+    };
+    const names = Object.keys(config.languageOptions.globals);
+    const words = new Set(readFileSync(join(root, filePath), 'utf8').split(/\W+/));
+    expect(names).toHaveLength(10);
+    expect(names.filter(name => !words.has(name))).toEqual([]);
   });
 });
