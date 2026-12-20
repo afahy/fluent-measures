@@ -26,7 +26,6 @@ Without it, a unit name must be exact.
 ## Where the rules are
 
 - README.md, "Usage"
-- README.md, "API reference"
 - PARSING.md, "Fuzzy Matching"
 - PARSING.md, "The Fuzzy Typo List"
 

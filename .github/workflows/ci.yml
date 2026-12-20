@@ -183,7 +183,9 @@ jobs:
           for (const link of [homepage, `${homepage}README.md`, `${homepage}llms.txt`]) {
             assert.ok(readme.includes(`](${link})`), `Packed README is missing ${link}`);
           }
-          assert.ok(readme.includes('## Documentation for your version'));
+          assert.ok(readme.includes(`](${homepage}#versions)`));
+          assert.ok(readme.includes('## Installation'));
+          assert.ok(readme.includes('## Usage'));
           EOF
 
       - name: Require the package from CJS

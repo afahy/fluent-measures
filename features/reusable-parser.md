@@ -24,8 +24,7 @@ strings in a private bounded `Map`, returning a fresh clone on every miss and hi
 
 ## Where the rules are
 
-- README.md, "Usage"
-- README.md, "API reference"
+- README.md, "Reuse a parser"
 - PARSING.md, "Reusable Parsers"
 
 ## How to verify it

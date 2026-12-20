@@ -22,8 +22,7 @@ for invalid entries, avoiding per-row result objects on the ASCII fast path.
 
 ## Where the rules are
 
-- README.md, "Usage"
-- README.md, "API reference"
+- README.md, "Parse a batch"
 - PARSING.md, "Batch Parsing"
 
 ## How to verify it
