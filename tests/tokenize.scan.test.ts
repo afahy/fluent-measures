@@ -309,6 +309,35 @@ describe('tokenize: the single scan', () => {
     ["I'm\u0130", ['i', '^mark:ft', '^other']],
     ["I'm\u212a", ['i', '^mark:ft', '^other']],
     ['ft. 1/2', ['unit.ft', 'dec:0.5']],
+    ['5meterſ.6', ['int:5:1', '^other.', 'int:6:1']],
+    ['5fx6', ['int:5:1', '^other']],
+    ['5mx6', ['int:5:1', '^other']],
+    ['5at6', ['int:5:1', '^other']],
+    ['5mfoot6', ['int:5:1', '^other']],
+    ['5ft.½', ['int:5:1', '^unit.ft', 'dec:0.5']],
+    ['5ft½', ['int:5:1', '^unit:ft', 'dec:0.5']],
+    ['five’@', ['word:5', '^mark:ft', '^@']],
+    ['five’{', ['word:5', '^mark:ft', '^{']],
+    ['»’', ['other', '^other']],
+    ['¿’', ['other', '^other']],
+    ['⅏’', ['other', '^other']],
+    ['⅟’', ['other', '^other']],
+    ['a5Ⅻ', ['other']],
+    ['a5B', ['other']],
+    ['a5b6C', ['other']],
+    ['a5bé', ['other']],
+    ['Z', ['other']],
+    ['aZ', ['other']],
+    ['1,,5', []],
+    ['1,.,5', []],
+    ['/½', ['/', '^other']],
+    ['/,5/2', ['/', '^dec:0.5', '^/', '^int:2:1']],
+    ['1⁄2', ['dec:0.5']],
+    ['⅐', [`dec:${1 / 7}`]],
+    ['5, 180', ['int:5:1', '^,', 'int:180:3']],
+    ['5 / 180', ['int:5:1', '/', 'int:180:3']],
+    ['5 ft, 180 lbs', ['int:5:1', 'unit:ft', '^,', 'int:180:3', 'unit:lb']],
+    ['5 ft/ 180 lbs', ['int:5:1', 'unit:ft', '^/', 'int:180:3', 'unit:lb']],
   ] as [string, string[]][])('others: reads %j', (input, expected) => {
     expect(tags(input)).toEqual(expected);
   });
@@ -356,15 +385,19 @@ describe('tokenize: the single scan', () => {
     expect(matchFuzzySpan('5 inc', 2, 5)).toBe(UNITS.indexOf('in'));
     expect(matchFuzzySpan('5 kilogam', 2, 9)).toBe(UNITS.indexOf('kg'));
     expect(matchFuzzySpan('5 pouds', 2, 7)).toBe(UNITS.indexOf('lb'));
-    expect(matchFuzzySpan('5 cmetres', 2, 9)).toBe(-1);
-    expect(matchFuzzySpan('5 pou', 2, 5)).toBe(-1);
-    expect(matchFuzzySpan('5 _foo', 2, 6)).toBe(-1);
-    expect(matchFuzzySpan('5 zzzz', 2, 6)).toBe(-1);
+    expect(matchFuzzySpan('5 cmetres', 2, 9)).toBe(0);
+    expect(matchFuzzySpan('5 pou', 2, 5)).toBe(0);
+    expect(matchFuzzySpan('5 _foo', 2, 6)).toBe(0);
+    expect(matchFuzzySpan('5 zzzz', 2, 6)).toBe(0);
   });
 
   it('recovers cleanly when cold-start trie compilation throws or re-enters', async () => {
     vi.resetModules();
+    const freshTok = await import('../src/tokenize');
     const mod = await import('../src/parseMeasurement');
+    expect(mod.parseMeasurement('180 cm')).toMatchObject({ value: 180, unit: 'cm' });
+    expect(mod.parseMeasurement('180 lbs')).toMatchObject({ value: 180, unit: 'lb' });
+    expect(freshTok.trieNodes).toBe(1);
     const originalExec = RegExp.prototype.exec;
     let tripped = false;
     const execSpy = vi.spyOn(RegExp.prototype, 'exec').mockImplementation(function (
@@ -378,12 +411,12 @@ describe('tokenize: the single scan', () => {
       return originalExec.call(this, value);
     });
     try {
-      expect(() => mod.parseMeasurement('180 lbs')).toThrow('cold-init-fail');
+      expect(() => mod.parseMeasurement('180 pounds')).toThrow('cold-init-fail');
       expect(tripped).toBe(true);
     } finally {
       execSpy.mockRestore();
     }
-    expect(mod.parseMeasurement('180 lbs')).toMatchObject({ value: 180, unit: 'lb' });
+    expect(mod.parseMeasurement('180 pounds')).toMatchObject({ value: 180, unit: 'lb' });
     expect(mod.parseMeasurement('about 6 feet tall')).toMatchObject({ value: 6, unit: 'ft' });
 
     vi.resetModules();
@@ -396,7 +429,7 @@ describe('tokenize: the single scan', () => {
     ) {
       if (!reentered && this.source === '(?:re|me)s?$') {
         reentered = true;
-        nestedResult = mod2.parseMeasurement('180 lbs');
+        nestedResult = mod2.parseMeasurement('180 pounds');
       }
       return originalExec.call(this, value);
     });

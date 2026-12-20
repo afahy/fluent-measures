@@ -1,5 +1,4 @@
-import { FUZZY_TYPOS, LABEL_ALIASES, UNIT_ALIASES, UNIT_TYPES } from './units';
-import { Unit } from './types';
+import { CODE_TO_UNIT, FUZZY_TYPOS, LABEL_ALIASES, UNIT_ALIASES } from './units';
 
 export const T_EOF = 0;
 export const T_INT = 1;
@@ -37,10 +36,11 @@ const enum WF {
   ALLOW_DOT = 64,
 }
 
-export const U_FT = 0;
-export const U_IN = 1;
-export const U_LB = 4;
-export const UNITS: readonly Unit[] = Object.keys(UNIT_TYPES) as Unit[];
+export const U_FT = 1;
+export const U_IN = 2;
+export const U_M = 4;
+export const U_LB = 5;
+export const UNITS = CODE_TO_UNIT;
 
 export const WF_OPENING: number = WF.OPENING;
 export const WF_FUZZY_OPEN: number = WF.FUZZY_OPEN;
@@ -87,8 +87,9 @@ export function ensureTrie(): void {
       )
     );
 
-  [...UNIT_ALIASES.height, ...UNIT_ALIASES.weight].forEach((aliases, unitId) => {
-    const compound = unitId === U_FT || unitId === 3 ? WF.COMPOUND_UNIT : 0;
+  [...UNIT_ALIASES.height, ...UNIT_ALIASES.weight].forEach((aliases, i) => {
+    const unitId = i + 1;
+    const compound = unitId === U_FT || unitId === U_M ? WF.COMPOUND_UNIT : 0;
     for (const alias of aliases) {
       const code = alias.charCodeAt(0);
       if (code === 39 || code === 34) continue;
@@ -186,7 +187,7 @@ export function matchFuzzySpan(src: string, start: number, end: number): number 
   const bucket = FUZZY_BUCKETS[(src.charCodeAt(start) | 32) - 97] as
     | readonly (readonly [string, number])[]
     | undefined;
-  if (!bucket) return -1;
+  if (!bucket) return 0;
   const aLen = end - start;
   for (const [alias, unitId] of bucket) {
     const bLen = alias.length;
@@ -205,7 +206,7 @@ export function matchFuzzySpan(src: string, start: number, end: number): number 
       }
     }
   }
-  return -1;
+  return 0;
 }
 
 export let formChanged!: boolean;

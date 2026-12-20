@@ -1,12 +1,19 @@
 {
   "run": "fixture-head",
+  "attempt": 1,
   "filesRead": {
+    "gh-output": false,
+    "package.json": false,
     "src/explained.ts": true,
     "src/new.ts": true,
     "src/other.ts": true,
     "src/parseMeasurement.ts": true,
     "src/tokenize.ts": true,
-    "src/types.ts": true
+    "src/types.ts": true,
+    "src/unrelated.test.ts": false,
+    "stryker.config.json": false,
+    "tests/units.test.ts": false,
+    "vitest.config.mjs": false
   },
   "files": {
     "src/explained.ts": {
@@ -22,11 +29,11 @@
       "mutants": []
     },
     "src/parseMeasurement.ts": {
-      "source": "export const negate = (value: boolean) => !value;\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nexport const edge = true;\nexport function parseMeasurement(n: number) { return n > 0 ? 1 : 0; }\n",
+      "source": "export const negate = (value: boolean) => !value;\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nexport const edge = true;\nfunction canStart(value: boolean) { return !value; }\nexport function parseMeasurement(n: number) { return n > 0 ? 1 : 0; }\nfunction readNumber(value: boolean) { return !value; }\nfunction expression(value: boolean) { return !value; }\nexport { canStart, readNumber, expression };\n",
       "mutants": []
     },
     "src/tokenize.ts": {
-      "source": "export const tokenize = (value: boolean) => !value;\n",
+      "source": "export const tokenize = (value: boolean) => !value;\nfunction checkUnitPreceding(value: boolean) { return !value; }\nfunction scanNumberRun(value: boolean) { return !value; }\nfunction scanOther(value: boolean) { return !value; }\nfunction scanPiece(value: boolean) { return !value; }\nexport function openTokens(value: boolean) { return !value; }\nexport { checkUnitPreceding, scanNumberRun, scanOther, scanPiece };\n",
       "mutants": []
     },
     "src/types.ts": {
@@ -42,13 +49,28 @@
     "[\"src/parseMeasurement.ts\",1,23,1,49,\"ArrowFunction\",\"() => undefined\"]",
     "[\"src/parseMeasurement.ts\",1,43,1,49,\"BooleanLiteral\",\"value\"]",
     "[\"src/parseMeasurement.ts\",341,21,341,25,\"BooleanLiteral\",\"false\"]",
-    "[\"src/parseMeasurement.ts\",342,45,342,70,\"BlockStatement\",\"{}\"]",
-    "[\"src/parseMeasurement.ts\",342,54,342,59,\"ConditionalExpression\",\"true\"]",
-    "[\"src/parseMeasurement.ts\",342,54,342,59,\"ConditionalExpression\",\"false\"]",
-    "[\"src/parseMeasurement.ts\",342,54,342,59,\"EqualityOperator\",\"n >= 0\"]",
-    "[\"src/parseMeasurement.ts\",342,54,342,59,\"EqualityOperator\",\"n <= 0\"]",
+    "[\"src/parseMeasurement.ts\",342,35,342,53,\"BlockStatement\",\"{}\"]",
+    "[\"src/parseMeasurement.ts\",342,44,342,50,\"BooleanLiteral\",\"value\"]",
+    "[\"src/parseMeasurement.ts\",343,45,343,70,\"BlockStatement\",\"{}\"]",
+    "[\"src/parseMeasurement.ts\",343,54,343,59,\"ConditionalExpression\",\"true\"]",
+    "[\"src/parseMeasurement.ts\",343,54,343,59,\"ConditionalExpression\",\"false\"]",
+    "[\"src/parseMeasurement.ts\",343,54,343,59,\"EqualityOperator\",\"n >= 0\"]",
+    "[\"src/parseMeasurement.ts\",343,54,343,59,\"EqualityOperator\",\"n <= 0\"]",
+    "[\"src/parseMeasurement.ts\",344,37,344,55,\"BlockStatement\",\"{}\"]",
+    "[\"src/parseMeasurement.ts\",344,46,344,52,\"BooleanLiteral\",\"value\"]",
+    "[\"src/parseMeasurement.ts\",345,37,345,55,\"BlockStatement\",\"{}\"]",
+    "[\"src/parseMeasurement.ts\",345,46,345,52,\"BooleanLiteral\",\"value\"]",
     "[\"src/tokenize.ts\",1,25,1,51,\"ArrowFunction\",\"() => undefined\"]",
-    "[\"src/tokenize.ts\",1,45,1,51,\"BooleanLiteral\",\"value\"]"
-  ],
-  "attempt": 1
+    "[\"src/tokenize.ts\",1,45,1,51,\"BooleanLiteral\",\"value\"]",
+    "[\"src/tokenize.ts\",2,45,2,63,\"BlockStatement\",\"{}\"]",
+    "[\"src/tokenize.ts\",2,54,2,60,\"BooleanLiteral\",\"value\"]",
+    "[\"src/tokenize.ts\",3,40,3,58,\"BlockStatement\",\"{}\"]",
+    "[\"src/tokenize.ts\",3,49,3,55,\"BooleanLiteral\",\"value\"]",
+    "[\"src/tokenize.ts\",4,36,4,54,\"BlockStatement\",\"{}\"]",
+    "[\"src/tokenize.ts\",4,45,4,51,\"BooleanLiteral\",\"value\"]",
+    "[\"src/tokenize.ts\",5,36,5,54,\"BlockStatement\",\"{}\"]",
+    "[\"src/tokenize.ts\",5,45,5,51,\"BooleanLiteral\",\"value\"]",
+    "[\"src/tokenize.ts\",6,44,6,62,\"BlockStatement\",\"{}\"]",
+    "[\"src/tokenize.ts\",6,53,6,59,\"BooleanLiteral\",\"value\"]"
+  ]
 }

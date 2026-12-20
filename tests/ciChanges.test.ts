@@ -335,11 +335,13 @@ type Result = 'success' | 'failure' | 'cancelled' | 'skipped';
 
 function ciOk(
   ran: { mutation?: string; docs?: string },
-  results: Partial<Record<string, Result>>
+  results: Partial<Record<string, Result>>,
+  groups: Record<string, string> = { subprocess: 'passed', 'git-isolation': 'passed' }
 ): { status: number | null; stdout: string } {
   const all: Record<string, Result> = {
     changes: 'success',
     test: 'success',
+    tooling: 'success',
     package: 'success',
     'mutation-inventory': 'success',
     mutation: 'success',
@@ -350,7 +352,7 @@ function ciOk(
   const needs = Object.fromEntries(
     Object.entries(all).map(([job, result]) => [
       job,
-      { result, outputs: job === 'changes' ? ran : {} },
+      { result, outputs: job === 'changes' ? ran : job === 'tooling' ? groups : {} },
     ])
   );
   const result = spawnSync('bash', ['-e', '-c', runScript(ciOkJob)], {
@@ -430,6 +432,18 @@ describe('ci-ok', () => {
       'test: failure\n',
     ],
     [
+      'a group of the tests that start child processes fails',
+      { mutation: 'false', docs: 'false' },
+      { tooling: 'failure', ...skippedMutation, docs: 'skipped' },
+      'tooling: failure\n',
+    ],
+    [
+      'the tests that start child processes are skipped',
+      { mutation: 'true', docs: 'true' },
+      { tooling: 'skipped' },
+      'tooling: skipped\n',
+    ],
+    [
       'package is cancelled',
       { mutation: 'true', docs: 'true' },
       { package: 'cancelled' },
@@ -438,4 +452,15 @@ describe('ci-ok', () => {
   ] as const)('fails when %s', (_, ran, results, stdout) => {
     expect(ciOk(ran, results)).toEqual({ status: 1, stdout });
   });
+
+  it.each([
+    [{ subprocess: 'passed' }, 'tooling (git-isolation): did not pass\n'],
+    [{ 'git-isolation': 'passed' }, 'tooling (subprocess): did not pass\n'],
+    [{}, 'tooling (subprocess): did not pass\ntooling (git-isolation): did not pass\n'],
+  ])(
+    'fails when the matrix result is success and the groups that passed are %j',
+    (groups, stdout) => {
+      expect(ciOk({ mutation: 'true', docs: 'true' }, {}, groups)).toEqual({ status: 1, stdout });
+    }
+  );
 });

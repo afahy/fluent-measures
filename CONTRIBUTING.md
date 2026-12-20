@@ -20,6 +20,7 @@ pnpm test                  # unit tests and type check
 pnpm test:unit             # unit tests
 pnpm test:unit:watch       # unit tests in watch mode
 pnpm test:unit:coverage    # unit tests; fails below 100% coverage of src/
+pnpm test:group unit       # one group of the unit tests: unit, subprocess or git-isolation
 pnpm test:types            # tsc --noEmit
 pnpm test:mutation         # Stryker; fails below the break threshold in stryker.config.json
 pnpm lint                  # ESLint, Prettier check and cspell
@@ -56,6 +57,38 @@ node .github/scripts/mutation-check.mjs --base origin/main --report reports/muta
 
 A `// Stryker disable next-line <mutator>: <reason>` comment must have a reason.
 
+### Test groups in CI
+
+Vitest runs the test files one at a time, and the files that start child processes take most of
+the time. `pnpm test:unit` runs each file. CI runs three groups of them in parallel jobs, and
+`.github/scripts/test-groups.mjs` puts each test file in exactly one group:
+
+- `subprocess`: the files that import `child_process` or `tests/gitEnvironment.ts`.
+- `git-isolation`: `tests/gitEnvironment.test.ts`, which runs the `subprocess` files again in a
+  repository that the tests must not change.
+- `unit`: each other file. The `test` job runs them with coverage, so they must reach 100% coverage
+  of `src/` without the other groups.
+
+Vitest takes a file name as a filter, and runs each file whose path contains it. `pnpm test:group`
+thus fails when a file name of one group is part of the path of a file in another group. Rename one
+of the two files.
+
+### Mutation shards
+
+CI runs the mutation tests in ten parallel shards, and then checks one score for all of them.
+`.github/scripts/mutation-shards.mjs` gives each shard a range of `src/parseMeasurement.ts`, a
+range of `src/tokenize.ts`, or both. Shard 6 also has each other file. A range starts at a
+top-level function that the script names. If you rename or move one of these functions, change its
+name or order in the script. `tests/mutationShards.test.mjs` fails until the ranges cover both files.
+The recorded shard reports in `tests/fixtures/mutation/shards/` have the same names. If you change a
+name in the script, record them again, as `tests/fixtures/mutation/README.md` says.
+
+The ranges give each shard about the same run time, not the same number of mutants. A mutant that
+makes a loop endless takes about ten times as long as another mutant, because Stryker waits for its
+timeout. If one `mutation` job takes much longer than the others, move a range start to another
+top-level function. A change to the ranges changes no result: the report job fails unless the shards
+together have each mutant of a full run one time.
+
 ### Lint rules
 
 ESLint uses type information for each file that `tsconfig.json` or `tsconfig.scripts.json` includes.
@@ -64,15 +97,18 @@ The second file is only for ESLint. If a rule is wrong for this code, turn it of
 
 ### Bundle size
 
-The budgets are 8.0 kB for `dist/index.js` and 8.0 kB for `dist/index.cjs`, minified and
+The budgets are 9.0 kB for `dist/index.js` and 9.0 kB for `dist/index.cjs`, minified and
 Brotli-compressed. `.size-limit.cjs` sets them; if this note disagrees, that file is right.
 
 ### Benchmarks
 
 `pnpm bench` builds `dist/` and measures it with the files in `bench/`. `typical.bench.ts` has
 README and `PARSING.md` examples and the measurement corpus. `worstCase.bench.ts` has the timing
-test inputs and inputs at the default `maxLength`. `pnpm check` doesn't run the benchmarks, and
-they don't count toward coverage or mutation testing.
+test inputs and inputs at the default `maxLength`. `batch.bench.ts` measures `parseMeasurements`
+and `parseMeasurementsColumnar` against scalar loops across batch sizes and workloads.
+`createMeasurementParser.bench.ts` compares `parseMeasurement` with options against pre-validated
+and cached `createMeasurementParser` instances. `pnpm check` doesn't run the benchmarks, and they
+don't count toward coverage or mutation testing.
 
 On each PR, the Benchmark workflow builds `main` and the PR, and measures both builds in turns on
 one runner. The job summary shows the times side by side. A slower result doesn't fail the PR. To

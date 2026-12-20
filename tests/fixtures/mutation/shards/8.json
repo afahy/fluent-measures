@@ -1,0 +1,208 @@
+{
+  "run": "fixture-head",
+  "inventory": "33cac57d1639e23353c4b0b7d651169385dc6e29ad2f53e6d64a555525ad9963",
+  "shard": "8",
+  "state": "complete",
+  "report": {
+    "files": {
+      "src/parseMeasurement.ts": {
+        "language": "typescript",
+        "mutants": [
+          {
+            "id": "0",
+            "mutatorName": "BlockStatement",
+            "replacement": "{}",
+            "statusReason": "expected undefined to be defined",
+            "status": "Killed",
+            "static": false,
+            "testsCompleted": 1,
+            "killedBy": ["2"],
+            "coveredBy": ["2"],
+            "location": {
+              "end": {
+                "column": 70,
+                "line": 343
+              },
+              "start": {
+                "column": 45,
+                "line": 343
+              }
+            }
+          },
+          {
+            "id": "1",
+            "mutatorName": "ConditionalExpression",
+            "replacement": "true",
+            "status": "Survived",
+            "static": false,
+            "testsCompleted": 1,
+            "coveredBy": ["2"],
+            "location": {
+              "end": {
+                "column": 59,
+                "line": 343
+              },
+              "start": {
+                "column": 54,
+                "line": 343
+              }
+            }
+          },
+          {
+            "id": "2",
+            "mutatorName": "ConditionalExpression",
+            "replacement": "false",
+            "status": "Survived",
+            "static": false,
+            "testsCompleted": 1,
+            "coveredBy": ["2"],
+            "location": {
+              "end": {
+                "column": 59,
+                "line": 343
+              },
+              "start": {
+                "column": 54,
+                "line": 343
+              }
+            }
+          },
+          {
+            "id": "3",
+            "mutatorName": "EqualityOperator",
+            "replacement": "n >= 0",
+            "status": "Survived",
+            "static": false,
+            "testsCompleted": 1,
+            "coveredBy": ["2"],
+            "location": {
+              "end": {
+                "column": 59,
+                "line": 343
+              },
+              "start": {
+                "column": 54,
+                "line": 343
+              }
+            }
+          },
+          {
+            "id": "4",
+            "mutatorName": "EqualityOperator",
+            "replacement": "n <= 0",
+            "status": "Survived",
+            "static": false,
+            "testsCompleted": 1,
+            "coveredBy": ["2"],
+            "location": {
+              "end": {
+                "column": 59,
+                "line": 343
+              },
+              "start": {
+                "column": 54,
+                "line": 343
+              }
+            }
+          }
+        ],
+        "source": "export const negate = (value: boolean) => !value;\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nexport const edge = true;\nfunction canStart(value: boolean) { return !value; }\nexport function parseMeasurement(n: number) { return n > 0 ? 1 : 0; }\nfunction readNumber(value: boolean) { return !value; }\nfunction expression(value: boolean) { return !value; }\nexport { canStart, readNumber, expression };\n"
+      }
+    },
+    "schemaVersion": "1.0",
+    "thresholds": {
+      "high": 99,
+      "low": 98,
+      "break": null
+    },
+    "testFiles": {
+      "tests/units.test.ts": {
+        "tests": [
+          {
+            "id": "0",
+            "name": "negates"
+          },
+          {
+            "id": "1",
+            "name": "edge"
+          },
+          {
+            "id": "2",
+            "name": "picks"
+          },
+          {
+            "id": "3",
+            "name": "tokenizes"
+          },
+          {
+            "id": "4",
+            "name": "explains"
+          },
+          {
+            "id": "5",
+            "name": "other"
+          },
+          {
+            "id": "6",
+            "name": "starts"
+          },
+          {
+            "id": "7",
+            "name": "reads"
+          },
+          {
+            "id": "8",
+            "name": "expresses"
+          },
+          {
+            "id": "9",
+            "name": "checks unit preceding"
+          },
+          {
+            "id": "10",
+            "name": "scans number runs"
+          },
+          {
+            "id": "11",
+            "name": "scans other tokens"
+          },
+          {
+            "id": "12",
+            "name": "scans pieces"
+          },
+          {
+            "id": "13",
+            "name": "opens tokens"
+          }
+        ],
+        "source": "import { expect, it } from 'vitest';\nimport { negate, edge, parseMeasurement as pick } from '../src/parseMeasurement';\nimport { canStart, readNumber, expression } from '../src/parseMeasurement';\nimport { tokenize, checkUnitPreceding, scanNumberRun, scanOther, scanPiece, openTokens } from '../src/tokenize';\nimport { explained } from '../src/explained';\nimport { other } from '../src/other';\nconst inverts = (invert: (value: boolean) => boolean): void => {\n  expect(invert(true)).toBe(false);\n  expect(invert(false)).toBe(true);\n};\nit('negates', () => { inverts(negate); });\nit('edge', () => { expect(edge).toBe(true); });\nit('picks', () => { expect(pick(1)).toBeDefined(); });\nit('tokenizes', () => { inverts(tokenize); });\nit('explains', () => { expect(explained).toBe(true); });\nit('other', () => { inverts(other); });\nit('starts', () => { inverts(canStart); });\nit('reads', () => { inverts(readNumber); });\nit('expresses', () => { inverts(expression); });\nit('checks unit preceding', () => { inverts(checkUnitPreceding); });\nit('scans number runs', () => { inverts(scanNumberRun); });\nit('scans other tokens', () => { inverts(scanOther); });\nit('scans pieces', () => { inverts(scanPiece); });\nit('opens tokens', () => { inverts(openTokens); });\n"
+      }
+    },
+    "filesRead": {
+      "gh-output": false,
+      "package.json": false,
+      "src/explained.ts": false,
+      "src/new.ts": false,
+      "src/other.ts": false,
+      "src/parseMeasurement.ts": [
+        {
+          "start": {
+            "line": 342,
+            "column": 0
+          },
+          "end": {
+            "line": 342,
+            "column": 9007199254740991
+          }
+        }
+      ],
+      "src/tokenize.ts": false,
+      "src/types.ts": false,
+      "src/unrelated.test.ts": false,
+      "stryker.config.json": false,
+      "tests/units.test.ts": false,
+      "vitest.config.mjs": false
+    }
+  },
+  "attempt": 1
+}

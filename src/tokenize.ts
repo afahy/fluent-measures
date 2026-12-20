@@ -36,6 +36,7 @@ import {
   trieVal,
   U_FT,
   U_IN,
+  U_M,
   UNI_SPACE,
   unicodeFracVal,
   walkTrie,
@@ -52,6 +53,7 @@ export {
   digit,
   ensureTrie,
   FUZZY_BUCKETS,
+  isAlpha,
   isUnicodeFraction,
   matchFuzzySpan,
   normAscii,
@@ -239,13 +241,8 @@ function emitWord(node: number, src: string, start: number, end: number, hasDot:
       return;
     }
   }
-  const unitId = useFuzzy ? matchFuzzySpan(src, start, end) : -1;
-  emit(
-    unitId >= 0 ? T_UNIT : T_OTHER,
-    // Stryker disable next-line EqualityOperator: both branches yield 0 when unitId === 0.
-    unitId >= 0 ? unitId : 0,
-    hasDot ? TF.DOT : 0
-  );
+  const unitId = useFuzzy ? matchFuzzySpan(src, start, end) : 0;
+  emit(unitId ? T_UNIT : T_OTHER, unitId, hasDot ? TF.DOT : 0);
 }
 
 function parseUInt(src: string, start: number, end: number): number {
@@ -552,9 +549,7 @@ function scanUniWord(at: number, from: number): number {
     ? lf | LexFlag.QUOTED | LexFlag.LABEL
     : (lf | LexFlag.LABEL) & ~LexFlag.QUOTED;
   if (wEnd - at === 6 && buf.charCodeAt(wEnd - 1) === 0x017f) {
-    const mNode = walkTrie(buf, at, at + 5);
-    if (trieKind[mNode] === T_UNIT && trieVal[mNode] === 3 && checkUnitPreceding(at))
-      unitEnd = wEnd;
+    if (trieVal[walkTrie(buf, at, at + 5)] === U_M && checkUnitPreceding(at)) unitEnd = wEnd;
   }
   pending += buf.slice(at, wEnd);
   return wEnd;

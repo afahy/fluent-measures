@@ -89,6 +89,10 @@ describe('lazy tokenizer parity across chunk boundaries', () => {
     [`${' '.repeat(56)}1234,567８`, false],
     [`${' '.repeat(63)}−１`, false],
     [`${'a'.repeat(64)}ａ`, false],
+    [`${' '.repeat(59)}5feet5`, false],
+    [`${' '.repeat(59)}5feet.5`, false],
+    [`${' '.repeat(62)},5`, false],
+    [`${' '.repeat(62)}/1/2`, false],
     [`${'ａ'.repeat(64)} 5 kg`, false],
     [`${' '.repeat(2)}${'5 '.repeat(35)}kg`, false],
     ['5 ft 11 in', false],
@@ -136,6 +140,36 @@ describe('lazy tokenizer parity across chunk boundaries', () => {
     expect(emojiTokens).toHaveLength(64);
     expect(emojiTokens[63]).toBe('^other');
     expect(drainTags(`kg${' '.repeat(57)}−seventeen`)).toEqual(['unit:kg', '-', '^word:17']);
+    expect(drainTags(`${' '.repeat(59)}5feet5`)).toEqual(['int:5:1', '^unit:ft', 'int:5:1']);
+    expect(drainTags(`${' '.repeat(59)}5feet.5`)).toEqual(['int:5:1', '^unit.ft', 'int:5:1']);
+    expect(drainTags(`${' '.repeat(62)},5`)).toEqual(['dec:0.5']);
+    expect(drainTags(`${' '.repeat(62)}/1/2`)).toEqual(['/', '^int:1:1', '^/', '^int:2:1']);
+    expect(drainTags('5 ft, 1,,5')).toEqual(['int:5:1', 'unit:ft', '^,', 'other']);
+    expect(drainTags('5 ft / 1,,5')).toEqual(['int:5:1', 'unit:ft', '/', 'other']);
+  });
+
+  it('preserves pending word state across re-entrant tokenize() calls', () => {
+    openTokens('5.FOO');
+    try {
+      expect(tokenAt(0)).toBeGreaterThan(0);
+      expect(
+        formatToken(
+          { kind: tokKind[tokBase], value: tokVal[tokBase], meta: tokMeta[tokBase] },
+          true
+        )
+      ).toBe('tdot:5');
+      expect(tokenize('bar').map(token => formatToken(token, true))).toEqual(['other']);
+      expect(tokenAt(1)).toBeGreaterThan(0);
+      expect(
+        formatToken(
+          { kind: tokKind[tokBase + 1], value: tokVal[tokBase + 1], meta: tokMeta[tokBase + 1] },
+          true
+        )
+      ).toBe('^other');
+      expect(tokenAt(2)).toBe(0);
+    } finally {
+      closeTokens();
+    }
   });
 
   it('checks skipSpaces and normAscii boundaries', () => {

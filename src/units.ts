@@ -1,4 +1,34 @@
-import { MeasurementType, Unit } from './types';
+import { MeasurementType, Unit, UnitCode } from './types';
+
+/** Numeric unit codes stored in `MeasurementColumns.units`. */
+export const UNIT_CODES = Object.freeze({
+  none: 0,
+  ft: 1,
+  in: 2,
+  cm: 3,
+  m: 4,
+  lb: 5,
+  kg: 6,
+} as const);
+
+/** Numeric measurement type codes stored in `MeasurementColumns.types`. */
+export const TYPE_CODES = Object.freeze({
+  none: 0,
+  height: 1,
+  weight: 2,
+} as const);
+
+export const CODE_TO_UNIT: readonly [undefined, 'ft', 'in', 'cm', 'm', 'lb', 'kg'] = [
+  undefined,
+  'ft',
+  'in',
+  'cm',
+  'm',
+  'lb',
+  'kg',
+];
+
+export type ValidUnitCode = Exclude<UnitCode, 0>;
 
 export const UNIT_ALIASES: Record<MeasurementType, [Unit, ...string[]][]> = {
   height: [

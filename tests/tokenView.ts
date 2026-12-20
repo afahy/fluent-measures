@@ -60,7 +60,7 @@ export function formatToken({ kind, value, meta }: IntToken, includeAdj = false)
   if (kind === T_NUM_WORD) return `${prefix}word:${value}`;
   if (kind === T_MULT) return `${prefix}mult:${value}`;
   if (kind === T_UNIT) {
-    const u = UNITS[value];
+    const u = UNITS[value] ?? '?';
     if (meta & TF_MARK) return `${prefix}mark:${u}`;
     if (meta & TF_DOT) return `${prefix}unit.${u}`;
     return `${prefix}unit:${u}${meta & TF_NEEDS_LABEL ? '!' : ''}`;
