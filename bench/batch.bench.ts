@@ -1,0 +1,151 @@
+import { readFileSync } from 'node:fs';
+import { bench, describe } from 'vitest';
+import * as parser from '../src';
+import type { ParseOptions } from '../src';
+
+const OPTIONS = { time: 100, warmupTime: 50 };
+const ASCII_SAMPLES = ['175 cm', '180 lbs', '5\'11"', '72.5 kg', '5 ft 11 in'];
+const MIXED_SAMPLES = [
+  ...Array.from({ length: 16 }, (_, i) => ASCII_SAMPLES[i % ASCII_SAMPLES.length]),
+  '5’11”',
+  '72,5 kg',
+  'about 180 cm',
+  'N/A',
+];
+
+const NORMALIZED_HEIGHT: ParseOptions = { normalizedUnit: 'cm', type: 'height' };
+const makeBatch = (samples: readonly string[], size: number): string[] =>
+  Array.from({ length: size }, (_, i) => samples[i % samples.length]);
+
+const corpusInputs = readFileSync('tests/corpus/measurements.jsonl', 'utf8')
+  .trim()
+  .split('\n')
+  .map(line => (JSON.parse(line) as { input: string }).input);
+
+const hasBatch = typeof parser.parseMeasurements === 'function';
+const hasColumnar = typeof parser.parseMeasurementsColumnar === 'function';
+
+function loopParse(inputs: readonly string[], options?: ParseOptions): unknown[] {
+  const len = inputs.length;
+  const out = new Array(len);
+  for (let i = 0; i < len; i++) out[i] = parser.parseMeasurement(inputs[i], options);
+  return out;
+}
+
+for (const size of [100, 10_000] as const) {
+  const asciiBatch = makeBatch(ASCII_SAMPLES, size);
+
+  describe(`batch ASCII plain (${size} items)`, () => {
+    bench(
+      'parseMeasurement loop',
+      () => {
+        loopParse(asciiBatch);
+      },
+      OPTIONS
+    );
+    if (hasBatch) {
+      bench(
+        'parseMeasurements',
+        () => {
+          parser.parseMeasurements(asciiBatch);
+        },
+        OPTIONS
+      );
+    }
+    if (hasColumnar) {
+      bench(
+        'parseMeasurementsColumnar',
+        () => {
+          parser.parseMeasurementsColumnar(asciiBatch);
+        },
+        OPTIONS
+      );
+    }
+  });
+
+  describe(`batch ASCII normalized height (${size} items)`, () => {
+    bench(
+      'parseMeasurement loop',
+      () => {
+        loopParse(asciiBatch, NORMALIZED_HEIGHT);
+      },
+      OPTIONS
+    );
+    if (hasBatch) {
+      bench(
+        'parseMeasurements',
+        () => {
+          parser.parseMeasurements(asciiBatch, NORMALIZED_HEIGHT);
+        },
+        OPTIONS
+      );
+    }
+    if (hasColumnar) {
+      bench(
+        'parseMeasurementsColumnar',
+        () => {
+          parser.parseMeasurementsColumnar(asciiBatch, NORMALIZED_HEIGHT);
+        },
+        OPTIONS
+      );
+    }
+  });
+}
+
+describe(`batch full corpus (${corpusInputs.length} items)`, () => {
+  bench(
+    'parseMeasurement loop',
+    () => {
+      loopParse(corpusInputs);
+    },
+    OPTIONS
+  );
+  if (hasBatch) {
+    bench(
+      'parseMeasurements',
+      () => {
+        parser.parseMeasurements(corpusInputs);
+      },
+      OPTIONS
+    );
+  }
+  if (hasColumnar) {
+    bench(
+      'parseMeasurementsColumnar',
+      () => {
+        parser.parseMeasurementsColumnar(corpusInputs);
+      },
+      OPTIONS
+    );
+  }
+});
+
+const mixedBatch = makeBatch(MIXED_SAMPLES, 10_000);
+
+describe('batch mixed spreadsheet 80/15/5 (10000 items)', () => {
+  bench(
+    'parseMeasurement loop',
+    () => {
+      loopParse(mixedBatch);
+    },
+    OPTIONS
+  );
+  if (hasBatch) {
+    bench(
+      'parseMeasurements',
+      () => {
+        parser.parseMeasurements(mixedBatch);
+      },
+      OPTIONS
+    );
+  }
+  if (hasColumnar) {
+    bench(
+      'parseMeasurementsColumnar',
+      () => {
+        parser.parseMeasurementsColumnar(mixedBatch);
+      },
+      OPTIONS
+    );
+  }
+});

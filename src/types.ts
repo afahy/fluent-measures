@@ -4,7 +4,13 @@ export type Unit = 'ft' | 'in' | 'cm' | 'm' | 'lb' | 'kg';
 /** The kind of measurement. */
 export type MeasurementType = 'height' | 'weight';
 
-/** Options for `parseMeasurement`. Invalid values throw. */
+/** A numeric unit code stored in `MeasurementColumns.units` (`0` = none, `1..6` = `ft`, `in`, `cm`, `m`, `lb`, `kg`). */
+export type UnitCode = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
+/** A numeric measurement type code stored in `MeasurementColumns.types` (`0` = none, `1` = height, `2` = weight). */
+export type MeasurementTypeCode = 0 | 1 | 2;
+
+/** Options for `parseMeasurement`, `parseMeasurements` and `parseMeasurementsColumnar`. Invalid values throw. */
 export interface ParseOptions {
   /**
    * The largest raw `input.length`, checked before trimming. Defaults to 1000.
@@ -47,4 +53,14 @@ export interface ParsedValue {
   matches: Match[];
   /** The input text. */
   raw: string;
+}
+
+/** Compact columnar output returned by `parseMeasurementsColumnar`. */
+export interface MeasurementColumns {
+  /** Parsed numeric values, or `NaN` for invalid entries. */
+  values: Float64Array;
+  /** Numeric unit codes matching `UNIT_CODES` (`0` when invalid). */
+  units: Uint8Array;
+  /** Numeric measurement type codes matching `TYPE_CODES` (`0` when invalid). */
+  types: Uint8Array;
 }
