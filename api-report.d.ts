@@ -9,6 +9,11 @@ interface ParseOptions {
   defaultUnit?: Unit;
   normalizedUnit?: Unit;
 }
+interface CreateMeasurementParserOptions extends ParseOptions {
+  cacheSize?: number;
+  maxCachedInputLength?: number;
+}
+type MeasurementParser = (input: string) => ParsedValue | null;
 interface Match {
   value: number;
   unit: Unit | null;
@@ -26,6 +31,9 @@ interface MeasurementColumns {
   types: Uint8Array;
 }
 declare function parseMeasurement(input: string, options?: ParseOptions): ParsedValue | null;
+declare function createMeasurementParser(
+  options?: CreateMeasurementParserOptions
+): MeasurementParser;
 declare function parseMeasurements(
   inputs: readonly string[],
   options?: ParseOptions
@@ -49,7 +57,9 @@ declare const TYPE_CODES: Readonly<{
   readonly weight: 2;
 }>;
 export {
+  type CreateMeasurementParserOptions,
   type MeasurementColumns,
+  type MeasurementParser,
   type MeasurementType,
   type MeasurementTypeCode,
   type ParseOptions,
@@ -58,6 +68,7 @@ export {
   UNIT_CODES,
   type Unit,
   type UnitCode,
+  createMeasurementParser,
   parseMeasurement,
   parseMeasurements,
   parseMeasurementsColumnar,

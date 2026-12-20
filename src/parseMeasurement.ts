@@ -24,8 +24,10 @@ import {
   type ValidUnitCode,
 } from './units';
 import {
+  CreateMeasurementParserOptions,
   Match,
   MeasurementColumns,
+  MeasurementParser,
   MeasurementType,
   MeasurementTypeCode,
   ParseOptions,
@@ -647,6 +649,86 @@ export function parseMeasurement(
     optDefaultUnitCode,
     optNormCode
   );
+}
+
+function cloneResult(parsed: ParsedValue): ParsedValue {
+  const m = parsed.matches;
+  const first = m[0];
+  const matches: Match[] =
+    m.length === 1
+      ? [{ value: first.value, unit: first.unit }]
+      : [
+          { value: first.value, unit: first.unit },
+          { value: m[1].value, unit: m[1].unit },
+        ];
+  return {
+    value: parsed.value,
+    unit: parsed.unit,
+    type: parsed.type,
+    raw: parsed.raw,
+    matches,
+  };
+}
+
+/**
+ * Creates a reusable measurement parser with pre-validated options and optional bounded caching.
+ *
+ * @returns A parser function that reads one height or weight from a string.
+ * @throws When an option is invalid.
+ * @example
+ * const parseWeight = createMeasurementParser({ type: 'weight', normalizedUnit: 'kg', cacheSize: 256 });
+ * parseWeight('180 lbs'); // { value: 81.6466266, unit: 'kg', type: 'weight', ... }
+ */
+export function createMeasurementParser(
+  options?: CreateMeasurementParserOptions
+): MeasurementParser {
+  readOptions(options);
+  const maxLength = optMaxLength;
+  const requestedType = optRequestedType;
+  const fuzzy = optFuzzy;
+  const onlyTypeCode = optOnlyTypeCode;
+  const defaultUnitCode = optDefaultUnitCode;
+  const normCode = optNormCode;
+  let cacheSize = 0;
+  let maxCachedInputLength = 64;
+  if (options !== undefined) {
+    const rawCacheSize = options.cacheSize;
+    if (rawCacheSize !== undefined) {
+      if (!Number.isSafeInteger(rawCacheSize) || rawCacheSize < 0) {
+        throw new Error('cacheSize must be a non-negative safe integer');
+      }
+      cacheSize = rawCacheSize;
+    }
+    const rawMaxCached = options.maxCachedInputLength;
+    if (rawMaxCached !== undefined) {
+      if (!Number.isSafeInteger(rawMaxCached) || rawMaxCached < 1) {
+        throw new Error('maxCachedInputLength must be a positive safe integer');
+      }
+      maxCachedInputLength = rawMaxCached;
+    }
+  }
+  const run = (input: string): ParsedValue | null =>
+    parseOne(input, maxLength, requestedType, fuzzy, onlyTypeCode, defaultUnitCode, normCode);
+  if (cacheSize === 0) {
+    return (input: string): ParsedValue | null => (typeof input === 'string' ? run(input) : null);
+  }
+  const cacheMaxLength = Math.min(maxCachedInputLength, maxLength);
+  const cache = new Map<string, ParsedValue | null>();
+  return (input: string): ParsedValue | null => {
+    if (typeof input !== 'string') return null;
+    if (input.length > cacheMaxLength) return run(input);
+    const cached = cache.get(input);
+    if (cached !== undefined) {
+      return cached === null ? null : cloneResult(cached);
+    }
+    const key = (' ' + input).slice(1);
+    const parsed = run(key);
+    if (!cache.has(key) && cache.size >= cacheSize) {
+      cache.delete(cache.keys().next().value as string);
+    }
+    cache.set(key, parsed);
+    return parsed === null ? null : cloneResult(parsed);
+  };
 }
 
 /**
