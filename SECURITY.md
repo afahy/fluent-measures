@@ -1,6 +1,6 @@
 # Security policy
 
-<!-- cspell:words anthropics GHSA publint -->
+<!-- cspell:words anthropics publint -->
 
 ## Supported versions
 
@@ -168,9 +168,6 @@ Gaps:
   the package. The second build uses the same lock file, so it could contain the same change.
 - The job in `deploy-docs.yml` installs and runs development dependencies with a token that can
   write to the repository and to GitHub Pages. A compromised dependency could use that token.
-- The pinned pnpm 10.10.0 has known vulnerabilities. GHSA-379q-355j-w6rj lets a Git dependency run
-  install scripts, but the lock file has no Git dependency. GHSA-hwx4-2j3j-g496 lets a package
-  replace project files during an install.
 - The dependency audit is a nightly run, not a check on a PR. A PR can thus add a dependency with a
   known vulnerability, and a failed audit blocks no merge and no release. The audit does not cover
   GitHub Actions, the pinned pnpm, or the tools that a workflow runs with `npx`.
