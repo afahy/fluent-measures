@@ -1,6 +1,6 @@
 # Security policy
 
-<!-- cspell:words anthropics publint -->
+<!-- cspell:words anthropics GHSA publint -->
 
 ## Supported versions
 
@@ -168,6 +168,12 @@ Gaps:
   the package. The second build uses the same lock file, so it could contain the same change.
 - The job in `deploy-docs.yml` installs and runs development dependencies with a token that can
   write to the repository and to GitHub Pages. A compromised dependency could use that token.
+- A release tag keeps the pnpm version of its commit, and pnpm changes to that version in the source
+  of the tag. `deploy-docs.yml` thus installs and builds each tag up to `v0.3.1` with pnpm 10.10.0,
+  which has known vulnerabilities. GHSA-hwx4-2j3j-g496 lets a package replace project files during
+  an install.
+- Only Corepack compares pnpm with the hash in `packageManager`. `pnpm/action-setup` in CI and the
+  fallback in `.husky/bin/pnpm` install that version with no hash check.
 - The dependency audit is a nightly run, not a check on a PR. A PR can thus add a dependency with a
   known vulnerability, and a failed audit blocks no merge and no release. The audit does not cover
   GitHub Actions, the pinned pnpm, or the tools that a workflow runs with `npx`.
