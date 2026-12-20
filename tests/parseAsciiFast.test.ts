@@ -396,9 +396,24 @@ describe('parseMeasurement ASCII fast path integration', () => {
     ['5ft.5', undefined, 65, 'in'],
     ['5 ft.5', undefined, 65, 'in'],
     ['about 185#', undefined, 185, 'lb'],
+    ['72.5 kg.', undefined, 72.5, 'kg'],
+  ] as readonly (readonly [string, ParseOptions | undefined, number, Unit])[])(
+    'bails out of parseAsciiFast onto the Irregexp fast path for %j',
+    (raw, options, value, unit) => {
+      const openSpy = vi.spyOn(tokenizer, 'openTokens');
+      try {
+        expect(parseAsciiFast(raw, undefined, undefined, undefined)).toBeUndefined();
+        expect(parseMeasurement(raw, options)).toMatchObject({ value, unit, raw });
+        expect(openSpy).not.toHaveBeenCalled();
+      } finally {
+        openSpy.mockRestore();
+      }
+    }
+  );
+
+  it.each([
     ['5 ft 11 inc', { fuzzy: true }, 71, 'in'],
     ['180 ponds', { fuzzy: true }, 180, 'lb'],
-    ['72.5 kg.', undefined, 72.5, 'kg'],
     ['5\'11", 180 lbs', { type: 'weight' }, 180, 'lb'],
     ['1000000000000000 kg', undefined, 1e15, 'kg'],
     ['0000000000000001 kg', undefined, 1, 'kg'],

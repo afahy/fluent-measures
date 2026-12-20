@@ -1,4 +1,5 @@
 import { matchAnyUnit } from './matchUnit';
+import { parseFastRegex } from './parseFastRegex';
 import {
   asciiLetter,
   closeTokens,
@@ -480,6 +481,11 @@ export function parseMeasurement(
 
   const start = skipSpaces(input, 0);
   if (!canStart(input, start, fuzzy)) return null;
+
+  const regexParts = parseFastRegex(input, onlyType);
+  if (regexParts !== undefined) {
+    return regexParts && result(regexParts, input, normalizedUnit);
+  }
 
   const prevTokens = tokens;
   const prevRawInput = rawInput;
