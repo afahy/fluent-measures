@@ -18,7 +18,7 @@ import { git, withoutGitRepository } from './gitEnvironment';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const readText = (relativePath: string): string => readFileSync(join(root, relativePath), 'utf8');
-const readJson = <T>(relativePath: string): T => JSON.parse(readText(relativePath)) as T;
+const readJson = (relativePath: string): unknown => JSON.parse(readText(relativePath));
 
 const IGNORED_DIRS = new Set([
   '.changeset',
@@ -118,12 +118,12 @@ describe('the repository file list', () => {
 });
 
 describe('spellcheck and config coverage', () => {
-  const cspell = readJson<{
+  const cspell = readJson('cspell.json') as {
     files: string[];
     ignorePaths: string[];
     words: string[];
-  }>('cspell.json');
-  const lintStaged = readJson<Record<string, string[]>>('.lintstagedrc');
+  };
+  const lintStaged = readJson('.lintstagedrc') as Record<string, string[]>;
 
   const NOT_SPELLCHECKED = ['tests/fixtures/mutation/README.md'];
   const isSpellchecked = (file: string): boolean =>
@@ -215,7 +215,7 @@ describe('spellcheck and config coverage', () => {
   });
 
   it('references only existing directories in tsconfig.json include and cspell.json ignorePaths', () => {
-    const tsconfig = readJson<{ include: string[] }>('tsconfig.json');
+    const tsconfig = readJson('tsconfig.json') as { include: string[] };
     const generated = new Set(['coverage', 'dist', 'build', 'reports']);
     const missingTs = tsconfig.include
       .map(glob => glob.split('/')[0])
@@ -248,7 +248,7 @@ describe('CONTRIBUTING.md budgets', () => {
 });
 
 describe('agent-facing and contributor doc references', () => {
-  const pkg = readJson<{ scripts: Record<string, string> }>('package.json');
+  const pkg = readJson('package.json') as { scripts: Record<string, string> };
   const validCommands = new Set([
     ...Object.keys(pkg.scripts),
     'add',

@@ -23,8 +23,8 @@ Use the map before you change a result:
   file that the map names but that doesn't exist.
 
 These tests check every feature, so no feature file lists them: `tests/corpus.test.ts`,
-`tests/readme.test.ts`, `tests/docsExamples.test.ts`, `tests/resultSnapshot.test.ts` and
-`tests/invariants.test.ts`.
+`tests/readme.test.ts`, `tests/docsExamples.test.ts`, `tests/resultSnapshot.test.ts`,
+`tests/invariants.test.ts` and `tests/unicodeFuzz.test.ts`.
 
 ## Features
 

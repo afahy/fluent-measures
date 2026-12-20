@@ -334,7 +334,7 @@ describe('batch and columnar parsing behavior', () => {
     sparse[5] = ['6 ft'] as unknown as string;
     sparse[6] = true as unknown as string;
     sparse[7] = Symbol('6 ft') as unknown as string;
-    sparse[8] = Object('6 ft') as unknown as string;
+    sparse[8] = new String('6 ft') as unknown as string;
     sparse[10] = '180 lbs';
 
     const objs = parseMeasurements(sparse);
@@ -585,14 +585,49 @@ describe('batch and columnar parsing behavior', () => {
 
 describe('batch call isolation and re-entrancy', () => {
   it('does not leak batch options into subsequent calls', () => {
-    expect(parseMeasurements(['5 foots 10 inc'], { fuzzy: true })[0]).toMatchObject({
-      value: 70,
-      unit: 'in',
+    const fullOptions: ParseOptions = {
+      maxLength: 20,
+      type: 'height',
+      fuzzy: true,
+      defaultUnit: 'in',
+      normalizedUnit: 'cm',
+    };
+    expect(parseMeasurements(['5 foots 10 inc'], fullOptions)[0]).toMatchObject({
+      unit: 'cm',
+      type: 'height',
     });
-    expect(parseMeasurementsColumnar(['5 foots 10 inc'], { fuzzy: true }).values[0]).toBe(70);
+    expect(parseMeasurementsColumnar(['5 foots 10 inc'], fullOptions).units[0]).toBe(UNIT_CODES.cm);
+    const over20 = '6 ft' + ' '.repeat(25);
+    const followUpInputs = [over20, '5-11', '5 foots 10 inc', '180 lbs', '72', '6 ft'];
+    const expectedFollowUp: (ParsedValue | null)[] = [
+      {
+        value: 6,
+        unit: 'ft',
+        type: 'height',
+        raw: over20,
+        matches: [{ value: 6, unit: 'ft' }],
+      },
+      null,
+      null,
+      {
+        value: 180,
+        unit: 'lb',
+        type: 'weight',
+        raw: '180 lbs',
+        matches: [{ value: 180, unit: 'lb' }],
+      },
+      null,
+      {
+        value: 6,
+        unit: 'ft',
+        type: 'height',
+        raw: '6 ft',
+        matches: [{ value: 6, unit: 'ft' }],
+      },
+    ];
     expect(parseMeasurement('5 foots 10 inc')).toBeNull();
-    expect(parseMeasurements(['5 foots 10 inc'])).toEqual([null]);
-    expect(Number.isNaN(parseMeasurementsColumnar(['5 foots 10 inc']).values[0])).toBe(true);
+    expect(parseMeasurements(followUpInputs)).toEqual(expectedFollowUp);
+    assertExactColumnParity(parseMeasurementsColumnar(followUpInputs), expectedFollowUp);
   });
 
   it('stays isolated when options getters, array getters, or Number.isInteger re-enter', () => {

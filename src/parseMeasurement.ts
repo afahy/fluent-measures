@@ -205,11 +205,11 @@ function computeFastValue(kind: number, outCode: ValidUnitCode): void {
 function fastParsed(kind: number, raw: string, normCode: UnitCode): ParsedValue {
   const u1Code = fastU1;
   const outCode: ValidUnitCode = normCode || (kind === 1 ? u1Code : fastU2);
-  const u1 = CODE_TO_UNIT[u1Code]!;
+  const u1 = CODE_TO_UNIT[u1Code];
   computeFastValue(kind, outCode);
   return {
     value: fastVals[2],
-    unit: CODE_TO_UNIT[outCode]!,
+    unit: CODE_TO_UNIT[outCode],
     type: outCode <= 4 ? 'height' : 'weight',
     raw,
     matches:
@@ -217,7 +217,7 @@ function fastParsed(kind: number, raw: string, normCode: UnitCode): ParsedValue 
         ? [{ value: fastVals[0], unit: u1 }]
         : [
             { value: fastVals[0], unit: u1 },
-            { value: fastVals[1], unit: CODE_TO_UNIT[fastU2]! },
+            { value: fastVals[1], unit: CODE_TO_UNIT[fastU2] },
           ],
   };
 }
@@ -453,7 +453,7 @@ function shorthand(): [feet: number, inches: number] | undefined {
 function unitOption(value: unknown, name: 'defaultUnit' | 'normalizedUnit'): Unit | undefined {
   if (value === undefined || (name === 'normalizedUnit' && (value === null || value === '')))
     return undefined;
-  if (typeof value !== 'string' || !UNIT_TYPES[value as Unit]) {
+  if (typeof value !== 'string' || !(UNIT_TYPES as Partial<typeof UNIT_TYPES>)[value as Unit]) {
     throw new TypeError(`${name} must be ft, in, cm, m, lb or kg`);
   }
   return value as Unit;
@@ -480,19 +480,23 @@ function unitAt(at: number): Unit | null {
   return matchAnyUnit(word, isFuzzy);
 }
 
-type ValidatedOptions = readonly [
-  maxLength: number,
-  requestedType: MeasurementType | undefined,
-  fuzzy: boolean | undefined,
-  onlyTypeCode: MeasurementTypeCode,
-  defaultUnitCode: UnitCode,
-  normCode: UnitCode,
-];
+let optMaxLength = 1000;
+let optRequestedType: MeasurementType | undefined;
+let optFuzzy: boolean | undefined;
+let optOnlyTypeCode: MeasurementTypeCode = 0;
+let optDefaultUnitCode: UnitCode = 0;
+let optNormCode: UnitCode = 0;
 
-const DEFAULT_OPTIONS: ValidatedOptions = [1000, undefined, undefined, 0, 0, 0];
-
-function validateOptions(options: ParseOptions | undefined): ValidatedOptions {
-  if (options === undefined) return DEFAULT_OPTIONS;
+function readOptions(options: ParseOptions | null | undefined): void {
+  if (options === undefined) {
+    optMaxLength = 1000;
+    optRequestedType = undefined;
+    optFuzzy = undefined;
+    optOnlyTypeCode = 0;
+    optDefaultUnitCode = 0;
+    optNormCode = 0;
+    return;
+  }
   if (!options || typeof options !== 'object' || Array.isArray(options)) {
     throw new TypeError('options must be an object');
   }
@@ -533,29 +537,34 @@ function validateOptions(options: ParseOptions | undefined): ValidatedOptions {
   if (defaultUnit && onlyType && UNIT_TYPES[defaultUnit] !== onlyType) {
     throw new Error('defaultUnit must match the requested measurement type');
   }
-  return [
-    maxLength,
-    requestedType,
-    fuzzy,
-    onlyType ? TYPE_CODES[onlyType] : 0,
-    defaultUnit ? UNIT_CODES[defaultUnit] : 0,
-    normalizedUnit ? UNIT_CODES[normalizedUnit] : 0,
-  ];
+  optMaxLength = maxLength;
+  optRequestedType = requestedType;
+  optFuzzy = fuzzy;
+  optOnlyTypeCode = onlyType ? TYPE_CODES[onlyType] : 0;
+  optDefaultUnitCode = defaultUnit ? UNIT_CODES[defaultUnit] : 0;
+  optNormCode = normalizedUnit ? UNIT_CODES[normalizedUnit] : 0;
 }
 
-function validateBatch(
+function readBatchOptions(
   inputs: readonly string[],
-  options: ParseOptions | undefined
-): ValidatedOptions {
+  options: ParseOptions | null | undefined
+): void {
   if (!Array.isArray(inputs)) {
     throw new TypeError('inputs must be an array');
   }
-  return validateOptions(options);
+  readOptions(options);
 }
 
-function parseSlow(input: string, opts: ValidatedOptions): ParsedValue | null {
+function parseSlow(
+  input: string,
+  requestedType: MeasurementType | undefined,
+  fuzzy: boolean | undefined,
+  onlyTypeCode: MeasurementTypeCode,
+  defaultUnitCode: UnitCode,
+  normCode: UnitCode
+): ParsedValue | null {
   const start = skipSpaces(input, 0);
-  if (!canStart(input, start, opts[2])) return null;
+  if (!canStart(input, start, fuzzy)) return null;
 
   const prevTokens = tokens;
   const prevRawInput = rawInput;
@@ -566,19 +575,17 @@ function parseSlow(input: string, opts: ValidatedOptions): ParsedValue | null {
   const prevReadingInvalidAt = readingInvalidAt;
   const prevNumberEnd = numberEnd;
   const prevNumberInvalidAt = numberInvalidAt;
-  const normCode = opts[5];
-  const onlyTypeCode = opts[3];
   rawInput = input;
-  isFuzzy = opts[2];
+  isFuzzy = fuzzy;
   targetNormalizedUnit = CODE_TO_UNIT[normCode];
   targetUnitType = normCode ? (normCode <= 4 ? 'height' : 'weight') : undefined;
   bareNumber = 0;
   try {
-    tokens = openTokens(input, opts[2], start);
+    tokens = openTokens(input, fuzzy, start);
     return parseTokens(
-      opts[1],
+      requestedType,
       onlyTypeCode ? (onlyTypeCode === 1 ? 'height' : 'weight') : undefined,
-      CODE_TO_UNIT[opts[4]]
+      CODE_TO_UNIT[defaultUnitCode]
     );
   } finally {
     closeTokens();
@@ -594,11 +601,21 @@ function parseSlow(input: string, opts: ValidatedOptions): ParsedValue | null {
   }
 }
 
-function parseOne(input: string, opts: ValidatedOptions): ParsedValue | null {
-  if (input.length > opts[0]) return null;
-  const kind = scanAsciiFast(input, opts[3], opts[4]);
-  if (kind > 0) return fastParsed(kind, input, opts[5]);
-  return kind === 0 ? null : parseSlow(input, opts);
+function parseOne(
+  input: string,
+  maxLength: number,
+  requestedType: MeasurementType | undefined,
+  fuzzy: boolean | undefined,
+  onlyTypeCode: MeasurementTypeCode,
+  defaultUnitCode: UnitCode,
+  normCode: UnitCode
+): ParsedValue | null {
+  if (input.length > maxLength) return null;
+  const kind = scanAsciiFast(input, onlyTypeCode, defaultUnitCode);
+  if (kind > 0) return fastParsed(kind, input, normCode);
+  return kind === 0
+    ? null
+    : parseSlow(input, requestedType, fuzzy, onlyTypeCode, defaultUnitCode, normCode);
 }
 
 /**
@@ -613,10 +630,20 @@ function parseOne(input: string, opts: ValidatedOptions): ParsedValue | null {
 export function parseMeasurement(input: string, options?: ParseOptions): ParsedValue | null;
 export function parseMeasurement(
   input: string,
-  options: ParseOptions | undefined = undefined
+  options: ParseOptions | null | undefined = undefined
 ): ParsedValue | null {
   if (typeof input !== 'string') return null;
-  return parseOne(input, validateOptions(options));
+  if (options === undefined) return parseOne(input, 1000, undefined, undefined, 0, 0, 0);
+  readOptions(options);
+  return parseOne(
+    input,
+    optMaxLength,
+    optRequestedType,
+    optFuzzy,
+    optOnlyTypeCode,
+    optDefaultUnitCode,
+    optNormCode
+  );
 }
 
 /**
@@ -634,15 +661,24 @@ export function parseMeasurements(
 ): (ParsedValue | null)[];
 export function parseMeasurements(
   inputs: readonly string[],
-  options: ParseOptions | undefined = undefined
+  options: ParseOptions | null | undefined = undefined
 ): (ParsedValue | null)[] {
-  const opts = validateBatch(inputs, options);
+  readBatchOptions(inputs, options);
+  const maxLength = optMaxLength;
+  const requestedType = optRequestedType;
+  const fuzzy = optFuzzy;
+  const onlyTypeCode = optOnlyTypeCode;
+  const defaultUnitCode = optDefaultUnitCode;
+  const normCode = optNormCode;
   const len = inputs.length;
   // Stryker disable next-line ArrayDeclaration: pre-allocates the output array to inputs.length to avoid resizing; new Array() grows to the same elements.
   const out = new Array<ParsedValue | null>(len);
   for (let i = 0; i < len; i++) {
     const raw = inputs[i];
-    out[i] = typeof raw === 'string' ? parseOne(raw, opts) : null;
+    out[i] =
+      typeof raw === 'string'
+        ? parseOne(raw, maxLength, requestedType, fuzzy, onlyTypeCode, defaultUnitCode, normCode)
+        : null;
   }
   return out;
 }
@@ -666,13 +702,15 @@ export function parseMeasurementsColumnar(
 ): MeasurementColumns;
 export function parseMeasurementsColumnar(
   inputs: readonly string[],
-  options: ParseOptions | undefined = undefined
+  options: ParseOptions | null | undefined = undefined
 ): MeasurementColumns {
-  const opts = validateBatch(inputs, options);
-  const maxLength = opts[0];
-  const onlyTypeCode = opts[3];
-  const defaultUnitCode = opts[4];
-  const normCode = opts[5];
+  readBatchOptions(inputs, options);
+  const maxLength = optMaxLength;
+  const requestedType = optRequestedType;
+  const fuzzy = optFuzzy;
+  const onlyTypeCode = optOnlyTypeCode;
+  const defaultUnitCode = optDefaultUnitCode;
+  const normCode = optNormCode;
   const len = inputs.length;
   const values = new Float64Array(len);
   const units = new Uint8Array(len);
@@ -690,7 +728,14 @@ export function parseMeasurementsColumnar(
         continue;
       }
       if (kind < 0) {
-        const parsed = parseSlow(raw, opts);
+        const parsed = parseSlow(
+          raw,
+          requestedType,
+          fuzzy,
+          onlyTypeCode,
+          defaultUnitCode,
+          normCode
+        );
         if (parsed) {
           const code = UNIT_CODES[parsed.unit!];
           values[i] = parsed.value;

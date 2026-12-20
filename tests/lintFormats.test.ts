@@ -1,7 +1,15 @@
 import tsParser from '@typescript-eslint/parser';
 import { ESLint } from 'eslint';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, matchesGlob, relative } from 'node:path';
@@ -268,14 +276,78 @@ describe('the lint config for each test format', () => {
     }
   );
 
-  it('uses the configured source libraries without building a TypeScript program', async () => {
+  it('uses the configured source libraries without building a TypeScript program for a path outside the project', async () => {
     const { compilerOptions } = readJson('tsconfig.json') as {
       compilerOptions: { lib: string[] };
     };
-    const config = await eslint.calculateConfigForFile('src/x.ts');
+    const config = (await eslint.calculateConfigForFile('src/x.ts')) as {
+      languageOptions: { parserOptions: Record<string, unknown> };
+    };
     expect(config.languageOptions.parserOptions.lib).toEqual(compilerOptions.lib);
     expect(config.languageOptions.parserOptions.project).toBeUndefined();
     expect(config.languageOptions.parserOptions.projectService).toBeUndefined();
+  });
+
+  it('finds promises with type information in each TypeScript file and script', async () => {
+    const nested = ['src', 'tests', 'bench', '.github', '.claude/skills'].flatMap(directory =>
+      readdirSync(join(root, directory), { encoding: 'utf8', recursive: true }).map(
+        file => `${directory}/${file.replace(/\\/g, '/')}`
+      )
+    );
+    const files = [
+      ...readdirSync(root).filter(file => file.endsWith('.config.ts')),
+      ...nested,
+    ].filter(file => /\.[cm]?tsx?$/.test(file) || file.endsWith('.mjs'));
+    expect(files).toEqual(
+      expect.arrayContaining([
+        'src/index.ts',
+        'tests/timing.ts',
+        'bench/typical.bench.ts',
+        'tsup.config.ts',
+        '.github/scripts/pr-state.d.mts',
+        '.github/scripts/pr-state.mjs',
+        '.claude/skills/usability-hill-climb/grade.mjs',
+        'tests/mutationShards.test.mjs',
+      ])
+    );
+    const configs = await Promise.all(
+      files.map(async file => {
+        const config = (await eslint.calculateConfigForFile(file)) as {
+          languageOptions: { parserOptions: Record<string, unknown> };
+          rules: Partial<Record<string, [number, ...unknown[]]>>;
+        };
+        const { project, projectService } = config.languageOptions.parserOptions;
+        return {
+          file,
+          projects: [project, projectService].filter(Boolean).length,
+          severity: config.rules['@typescript-eslint/no-floating-promises']?.[0],
+        };
+      })
+    );
+    expect(configs.filter(({ projects, severity }) => projects !== 1 || severity !== 2)).toEqual(
+      []
+    );
+  });
+
+  it.each([
+    'src/units.ts',
+    'tests/timing.ts',
+    'vitest.config.ts',
+    'tsup.config.ts',
+    '.github/scripts/pr-state.mjs',
+  ])('finds a promise that nothing handles in %s', { timeout: 30_000 }, async filePath => {
+    // With CI=true, the parser reads a file of `project` from disk and ignores the text given here.
+    const textLinter = new ESLint({
+      cwd: root,
+      overrideConfig: {
+        languageOptions: { parserOptions: { disallowAutomaticSingleRunInference: true } },
+      },
+    });
+    const code = 'export function start() {\n  Promise.resolve();\n}\n';
+    const [result] = await textLinter.lintText(code, { filePath });
+    expect(result.messages.map(message => message.ruleId)).toContain(
+      '@typescript-eslint/no-floating-promises'
+    );
   });
 
   it.each([

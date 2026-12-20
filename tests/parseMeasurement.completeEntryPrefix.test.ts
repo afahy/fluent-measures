@@ -51,14 +51,14 @@ describe('complete prefix ownership controls', () => {
         matches: [{ value: height, unit: heightUnit }],
       });
       expect(parseMeasurement(raw, { normalizedUnit: 'cm' })).toEqual({
-        value: expect.closeTo(cm, 10),
+        value: expect.closeTo(cm, 10) as number,
         unit: 'cm',
         type: 'height',
         raw,
         matches: [{ value: height, unit: heightUnit }],
       });
       expect(parseMeasurement(raw, { normalizedUnit: 'kg' })).toEqual({
-        value: expect.closeTo(kg, 10),
+        value: expect.closeTo(kg, 10) as number,
         unit: 'kg',
         type: 'weight',
         raw,
