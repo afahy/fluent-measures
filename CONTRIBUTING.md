@@ -56,6 +56,12 @@ node .github/scripts/mutation-check.mjs --base origin/main --report reports/muta
 
 A `// Stryker disable next-line <mutator>: <reason>` comment must have a reason.
 
+### Lint rules
+
+ESLint uses type information for each file that `tsconfig.json` or `tsconfig.scripts.json` includes.
+The second file is only for ESLint. If a rule is wrong for this code, turn it off in
+`eslint.config.js` and give the reason there. Don't add a disable comment to a line.
+
 ### Bundle size
 
 The budgets are 8.0 kB for `dist/index.js` and 8.0 kB for `dist/index.cjs`, minified and

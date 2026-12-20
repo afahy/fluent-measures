@@ -83,8 +83,12 @@ function runCoverage(
     }
   );
   if (result.error) throw result.error;
-  const coverage = JSON.parse(readFileSync(join(root, 'coverage/coverage-final.json'), 'utf8'));
-  const summary = JSON.parse(readFileSync(join(root, 'coverage/coverage-summary.json'), 'utf8'));
+  const coverage = JSON.parse(
+    readFileSync(join(root, 'coverage/coverage-final.json'), 'utf8')
+  ) as object;
+  const summary = JSON.parse(
+    readFileSync(join(root, 'coverage/coverage-summary.json'), 'utf8')
+  ) as { total: Summary };
   return {
     status: result.status,
     output: result.stdout + result.stderr,
@@ -115,10 +119,10 @@ describe('coverage configuration', () => {
         expect(result.status, result.output).toBe(0);
         expect(result.files).toEqual(sourceFiles);
         expect(result.summary).toMatchObject({
-          branches: expect.objectContaining({ total: 2, covered: 2, pct: 100 }),
-          functions: expect.objectContaining({ total: 2, covered: 2, pct: 100 }),
-          lines: expect.objectContaining({ pct: 100 }),
-          statements: expect.objectContaining({ pct: 100 }),
+          branches: expect.objectContaining({ total: 2, covered: 2, pct: 100 }) as unknown,
+          functions: expect.objectContaining({ total: 2, covered: 2, pct: 100 }) as unknown,
+          lines: expect.objectContaining({ pct: 100 }) as unknown,
+          statements: expect.objectContaining({ pct: 100 }) as unknown,
         });
       }
     );

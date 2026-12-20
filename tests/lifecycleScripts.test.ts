@@ -110,7 +110,7 @@ describe('package lifecycle scripts', () => {
     const bin = createDirectory('fluent-measures-no-pnpm-');
     writeFileSync(resolve(bin, 'pnpm'), '#!/bin/sh\nexit 127\n', { mode: 0o755 });
 
-    const result = runPrepare(repository, 'npm', `${bin}${delimiter}${env.PATH}`);
+    const result = runPrepare(repository, 'npm', `${bin}${delimiter}${env.PATH ?? ''}`);
 
     expect(result.status, result.stdout + result.stderr).toBe(0);
     expect(hooksPath(repository)).toBe('.husky/_');

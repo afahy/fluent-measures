@@ -3,12 +3,15 @@ import tseslint from '@typescript-eslint/eslint-plugin';
 import tsParser from '@typescript-eslint/parser';
 import vitest from '@vitest/eslint-plugin';
 import { readFileSync } from 'node:fs';
-import { URL } from 'node:url';
+import { relative } from 'node:path';
+import { fileURLToPath, URL } from 'node:url';
+import ts from 'typescript';
 import vitestChains from './eslint-rules/vitest-chains.js';
 
-const { compilerOptions } = JSON.parse(
-  readFileSync(new URL('./tsconfig.json', import.meta.url), 'utf8')
-);
+const root = fileURLToPath(new URL('.', import.meta.url));
+const readJson = file => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
+const { compilerOptions } = readJson('tsconfig.json');
+const strict = tseslint.configs['strict-type-checked'].rules;
 const compilerChecks = Object.fromEntries(
   Object.entries(tseslint.configs['flat/eslint-recommended'].rules).filter(
     ([, rule]) => rule === 'off'
@@ -19,6 +22,21 @@ const TS_TESTS = 'tests/**/*.{ts,mts,cts,tsx}';
 const JS_TESTS = 'tests/**/*.{js,mjs,cjs,jsx}';
 const ROOT_TS_CONFIGS = '*.ts';
 const BENCHMARKS = 'bench/**/*.ts';
+const SCRIPT_TYPES = '.github/scripts/**/*.d.mts';
+// The parser can't give type information for a path that isn't in a TypeScript project, such as the
+// virtual paths in tests/lintFormats.test.ts. Those paths get only the rules without types.
+const projectFiles = project =>
+  ts
+    .parseJsonConfigFileContent(readJson(project), ts.sys, root)
+    .fileNames.map(file => relative(root, file).replaceAll('\\', '/'));
+const TYPE_CHECKED = projectFiles('tsconfig.json');
+// Only ESLint uses this project. It has the root configs, the scripts and the .mjs tests.
+const SCRIPTS_PROJECT = 'tsconfig.scripts.json';
+const SCRIPT_FILES = projectFiles(SCRIPTS_PROJECT);
+const TYPE_CHECKED_CONFIGS = SCRIPT_FILES.filter(file => file.endsWith('.ts'));
+const TYPE_CHECKED_SCRIPTS = SCRIPT_FILES.filter(file => !file.endsWith('.ts'));
+const EXAMPLE_TESTS = ['tests/{docsExamples,docsPage,readme}.test.ts'];
+const EXEC_SPY_TESTS = ['tests/{leadingRejectWork,tokenize.scan}.test.ts'];
 const NODE_SCRIPTS = [
   'eslint.config.js',
   'commitlint*.js',
@@ -89,7 +107,7 @@ export default [
   },
   eslint.configs.recommended,
   {
-    files: ['src/**/*.ts', TS_TESTS, ROOT_TS_CONFIGS, BENCHMARKS],
+    files: ['src/**/*.ts', TS_TESTS, ROOT_TS_CONFIGS, BENCHMARKS, SCRIPT_TYPES],
     languageOptions: {
       parser: tsParser,
       parserOptions: {
@@ -113,7 +131,82 @@ export default [
     },
   },
   {
-    files: [TS_TESTS, ROOT_TS_CONFIGS, BENCHMARKS],
+    files: [...TYPE_CHECKED, ...SCRIPT_FILES],
+    languageOptions: { parser: tsParser, parserOptions: { tsconfigRootDir: root } },
+    plugins: { '@typescript-eslint': tseslint },
+  },
+  {
+    files: TYPE_CHECKED,
+    languageOptions: { parserOptions: { projectService: true } },
+  },
+  {
+    files: SCRIPT_FILES,
+    languageOptions: { parserOptions: { project: SCRIPTS_PROJECT } },
+  },
+  {
+    files: TYPE_CHECKED_SCRIPTS,
+    // The scripts have few type annotations, so the other rules that need types report each `any`.
+    rules: {
+      '@typescript-eslint/await-thenable': 'error',
+      '@typescript-eslint/no-floating-promises': 'error',
+      '@typescript-eslint/no-misused-promises': 'error',
+    },
+  },
+  {
+    files: [...TYPE_CHECKED, ...TYPE_CHECKED_CONFIGS],
+    rules: {
+      ...strict,
+      '@typescript-eslint/no-unused-vars': ['error', UNUSED],
+      // `() => rmSync(dir)` is the usual form of a hook and of a function that must throw.
+      '@typescript-eslint/no-confusing-void-expression': ['error', { ignoreArrowShorthand: true }],
+      // A template writes a number as String() does.
+      '@typescript-eslint/restrict-template-expressions': [
+        'error',
+        { ...strict['@typescript-eslint/restrict-template-expressions'][1], allowNumber: true },
+      ],
+    },
+  },
+  {
+    files: ['src/**/*.ts', TS_TESTS],
+    rules: {
+      // `!` adds no code. In src/, a check in its place adds bundle size and a branch that no input
+      // reaches, which fails the 100% coverage limit. In a test, a wrong `!` fails the test.
+      '@typescript-eslint/no-non-null-assertion': 'off',
+    },
+  },
+  {
+    files: ['src/parseMeasurement.ts'],
+    rules: {
+      // `options = undefined` keeps `parseMeasurement.length` at 1.
+      '@typescript-eslint/no-useless-default-assignment': 'off',
+    },
+  },
+  {
+    files: [TS_TESTS],
+    rules: {
+      // Tests remove names from environment and attribute records.
+      '@typescript-eslint/no-dynamic-delete': 'off',
+      // A fake of an async function is async, so that a throw in it rejects as in the real one.
+      '@typescript-eslint/require-await': 'off',
+    },
+  },
+  {
+    // These tests evaluate the code examples of the README and the docs page.
+    files: EXAMPLE_TESTS,
+    rules: { '@typescript-eslint/no-implied-eval': 'off' },
+  },
+  {
+    // The spies on `RegExp.prototype.exec` call the original with `.call(this, value)`.
+    files: EXEC_SPY_TESTS,
+    rules: { '@typescript-eslint/unbound-method': 'off' },
+  },
+  {
+    // The regex test needs a RegExp call that never runs, so a condition here is always true.
+    files: ['tests/fixtures/regexes/superLinear.ts'],
+    rules: { '@typescript-eslint/no-unnecessary-condition': 'off' },
+  },
+  {
+    files: [TS_TESTS, ROOT_TS_CONFIGS, BENCHMARKS, SCRIPT_TYPES],
     rules: { 'no-undef': 'off' },
   },
   {

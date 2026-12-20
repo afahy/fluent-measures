@@ -6,7 +6,7 @@ const { FUZZ_RUNS, FUZZ_SEED, FUZZ_PATH, STRYKER_MUTATOR_WORKER } = env;
 const runs = Number(FUZZ_RUNS ?? (STRYKER_MUTATOR_WORKER === undefined ? 2000 : 100));
 const seed = Number(FUZZ_SEED ?? 20261219);
 const timeLimit = FUZZ_RUNS === undefined ? 60_000 : 20 * 60_000;
-const readTypes = FUZZ_PATH === undefined ? ['height', 'weight'] : expect.any(Array);
+const readTypes = FUZZ_PATH === undefined ? ['height', 'weight'] : (expect.any(Array) as unknown);
 
 describe('parseMeasurement with any Unicode string', () => {
   it(

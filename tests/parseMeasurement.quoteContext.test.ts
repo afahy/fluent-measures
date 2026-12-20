@@ -86,7 +86,7 @@ describe('quotation context and spaced unit marks', () => {
       raw,
       type: 'height',
       unit: 'cm',
-      value: expect.closeTo(180.34, 10),
+      value: expect.closeTo(180.34, 10) as number,
       matches: [
         { value: 5, unit: 'ft' },
         { value: 11, unit: 'in' },

@@ -34,7 +34,8 @@ function buildLookup(groups: [Unit, ...string[]][], extra: readonly [string, Uni
   }
   const fuzzyExact = new Map(exact);
   for (const [typo, unit] of FUZZY_TYPOS) {
-    if (UNIT_TYPES[unit as Unit]) fuzzyExact.set(typo, unit as Unit);
+    if ((UNIT_TYPES as Partial<typeof UNIT_TYPES>)[unit as Unit])
+      fuzzyExact.set(typo, unit as Unit);
   }
   return { exact, fuzzyExact, fuzzy };
 }

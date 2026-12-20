@@ -44,7 +44,7 @@ let url = values.url;
 if (url && !/^https?:\/\//.test(url)) throw new Error('--url must use http or https');
 if (!url) {
   const root = values.directory ? resolve(values.directory) : buildDocs();
-  server = createServer(async (req, res) => {
+  const respond = async (req, res) => {
     try {
       const pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
       if (!pathname.startsWith(basePath)) throw new Error('Outside project');
@@ -62,7 +62,8 @@ if (!url) {
     } catch {
       res.writeHead(404).end();
     }
-  });
+  };
+  server = createServer((req, res) => void respond(req, res));
   await new Promise((done, fail) => {
     server.once('error', fail);
     server.listen(0, '127.0.0.1', done);
