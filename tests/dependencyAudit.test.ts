@@ -41,7 +41,7 @@ describe('the nightly dependency audit', () => {
   });
 
   it.each(['advisory', 'package', 'reason'])('rejects an accepted entry with no %s', field => {
-    const [complete] = JSON.parse(entry('GHSA-c859-jr93-m5j4', 'minimatch@10.2.6'));
+    const [complete] = JSON.parse(entry('GHSA-c859-jr93-m5j4', 'minimatch@10.2.6')) as [object];
     expect(() => readAccepted(JSON.stringify([{ ...complete, [field]: ' ' }]))).toThrow(
       `has no ${field}`
     );
@@ -71,7 +71,9 @@ describe('the nightly dependency audit', () => {
     expect(workflow).toMatch(/^ {2}schedule:\n {4}- cron: '\d+ \d+ \* \* \*'\n/m);
     expect(workflow).toMatch(/^permissions:\n {2}contents: read\n\n/m);
     expect(workflow).toMatch(/^ {8}run: npm run audit:deps\n/m);
-    const { scripts } = JSON.parse(readFileSync('package.json', 'utf8'));
+    const { scripts } = JSON.parse(readFileSync('package.json', 'utf8')) as {
+      scripts: Record<string, string>;
+    };
     expect(scripts['audit:deps']).toMatch(/ \| node \.github\/scripts\/dependency-audit\.mjs$/);
   });
 });

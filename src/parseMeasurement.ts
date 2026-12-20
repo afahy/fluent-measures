@@ -20,13 +20,17 @@ type Part = QualifiedMatch & { end: number; suffix?: boolean };
 type Expression = { parsed: ParsedValue; end: number };
 const closeOf = (word: string | undefined): string | undefined =>
   word === '(' ? ')' : word === '[' ? ']' : undefined;
-const QUALIFIER_LIST = ['about', 'around', 'roughly', 'approximately', 'approx.'] as const;
+const isQualifier = (word: string): boolean =>
+  word === 'about' ||
+  word === 'around' ||
+  word === 'roughly' ||
+  word === 'approximately' ||
+  word === 'approx.';
 const isPairSeparator = (word: string): boolean =>
   word === ',' || word === ';' || word === '/' || word === 'and' || word === '(' || word === '[';
 const NON_ASCII_START = /[¼-¾⅐-⅞↉㎝㎏Kİ]/;
 
 let numericWords: Set<string> | undefined;
-let qualifiers: Set<string> | undefined;
 let openingWords: Set<string> | undefined;
 let longAsciiUnits: Map<string, Unit> | undefined;
 let dashPattern: RegExp | undefined;
@@ -44,8 +48,6 @@ const getNumericWords = (): Set<string> =>
     'point',
   ]));
 
-const getQualifiers = (): Set<string> => qualifiers || (qualifiers = new Set(QUALIFIER_LIST));
-
 const getOpeningWords = (): Set<string> =>
   openingWords ||
   (openingWords = new Set([
@@ -58,7 +60,10 @@ const getOpeningWords = (): Set<string> =>
     'an',
     'point',
     'approx',
-    ...QUALIFIER_LIST,
+    'about',
+    'around',
+    'roughly',
+    'approximately',
     ...getNumberWords().keys(),
     'hundred',
     'thousand',
@@ -182,8 +187,9 @@ function scanAsciiUnit(
     if (end - start > 11) return undefined;
   }
   if (end === start) return undefined;
+  const unit = matchAsciiUnit(input, start, end - start);
   scanPos = end;
-  return matchAsciiUnit(input, start, end - start);
+  return unit;
 }
 
 export function parseAsciiFast(
@@ -292,7 +298,7 @@ function canStart(input: string, start: number, fuzzy?: boolean): boolean {
 
 const isDash = (word: string): boolean => {
   if (word === '-') return true;
-  // Stryker disable next-line ConditionalExpression,EqualityOperator: tokenize emits DASH chars alone and '-' is the only one <= 128, so if (false) and <= 128 only skip the regex.
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: tokenize emits dashPattern chars alone and '-' is the only one <= 128, so if (false) and <= 128 only skip the regex.
   if (word.charCodeAt(0) < 128) return false;
   return getDash().test(word);
 };
@@ -408,7 +414,7 @@ function shorthand(): [feet: number, inches: number] | undefined {
 function unitOption(value: unknown, name: 'defaultUnit' | 'normalizedUnit'): Unit | undefined {
   if (value === undefined || (name === 'normalizedUnit' && (value === null || value === '')))
     return undefined;
-  if (typeof value !== 'string' || !UNIT_TYPES[value as Unit]) {
+  if (typeof value !== 'string' || !(UNIT_TYPES as Partial<typeof UNIT_TYPES>)[value as Unit]) {
     throw new TypeError(`${name} must be ft, in, cm, m, lb or kg`);
   }
   return value as Unit;
@@ -447,7 +453,7 @@ function unitAt(at: number): Unit | null {
 export function parseMeasurement(input: string, options?: ParseOptions): ParsedValue | null;
 export function parseMeasurement(
   input: string,
-  options: ParseOptions | undefined = undefined
+  options: ParseOptions | null | undefined = undefined
 ): ParsedValue | null {
   if (typeof input !== 'string') return null;
   let maxLength = 1000;
@@ -491,7 +497,7 @@ export function parseMeasurement(
     }
     unitType = normalizedUnit && UNIT_TYPES[normalizedUnit];
     if (requestedType && unitType && requestedType !== unitType) {
-      throw new Error(`normalizedUnit ${normalizedUnit} is not a ${requestedType} unit`);
+      throw new Error(`normalizedUnit ${normalizedUnit!} is not a ${requestedType} unit`);
     }
     onlyType = requestedType || unitType;
     if (defaultUnit && onlyType && UNIT_TYPES[defaultUnit] !== onlyType) {
@@ -782,7 +788,7 @@ function expression(start: number, limit: number, close?: string): Expression | 
       if (text(at) === 'is' || text(at) === ':' || text(at) === '=') at++;
     } else if (at !== start) return null;
   }
-  if (getQualifiers().has(text(at))) at++;
+  if (isQualifier(text(at))) at++;
   const first = readPart(at, limit);
   if (
     !first ||

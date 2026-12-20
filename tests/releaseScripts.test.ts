@@ -211,7 +211,7 @@ if (publishing) {
       encoding: 'utf8',
       env: {
         ...env,
-        PATH: `${bin}${delimiter}${env.PATH}`,
+        PATH: `${bin}${delimiter}${env.PATH ?? ''}`,
         NODE_OPTIONS: `--import=${pathToFileURL(terminal).href}`,
       },
       stdio: ['ignore', 'pipe', 'pipe'],

@@ -91,7 +91,7 @@ describe('complete-entry tokens', () => {
     ['70 kg 🧊', ['70', 'kg', '🧊']],
     ['I’m 70 kg', ['i’m', '70', 'kg']],
   ])('retains the full normalized token sequence in %s', (raw, expected) => {
-    expect(tokenTexts(raw as string)).toEqual(expected);
+    expect(tokenTexts(raw)).toEqual(expected);
   });
 
   it('retains adjacency and spacing in normalized coordinates', () => {

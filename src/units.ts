@@ -13,14 +13,16 @@ export const UNIT_ALIASES: Record<MeasurementType, [Unit, ...string[]][]> = {
   ],
 };
 
-export const FUZZY_TYPOS: ReadonlyMap<string, string> = new Map([
+export const FUZZY_TYPO_ENTRIES = [
   ['kilgrm', 'kg'],
   ['lbss', 'lb'],
   ['ibs', 'lb'],
   ['cenitmeters', 'cm'],
   ['fourty', 'forty'],
   ['ninty', 'ninety'],
-]);
+] as const;
+
+export const FUZZY_TYPOS: ReadonlyMap<string, string> = new Map(FUZZY_TYPO_ENTRIES);
 
 const TYPES: Record<Unit, MeasurementType> = {
   ft: 'height',
@@ -31,14 +33,17 @@ const TYPES: Record<Unit, MeasurementType> = {
   kg: 'weight',
 };
 export const UNIT_TYPES: Readonly<Record<Unit, MeasurementType>> = Object.assign(
-  Object.create(null),
+  Object.create(null) as object,
   TYPES
 );
 
-export const NEXT_PART: Readonly<Partial<Record<Unit, Unit>>> = Object.assign(Object.create(null), {
-  ft: 'in',
-  m: 'cm',
-});
+export const NEXT_PART: Readonly<Partial<Record<Unit, Unit>>> = Object.assign(
+  Object.create(null) as Partial<Record<Unit, Unit>>,
+  {
+    ft: 'in',
+    m: 'cm',
+  }
+);
 
 export const ftToIn = (value: number): number => value * 12;
 

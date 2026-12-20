@@ -43,10 +43,11 @@ function initFuzzyUnits(): void {
   }
   const fuzzyExact = new Map(exact);
   for (const [typo, unit] of FUZZY_TYPOS) {
-    if (UNIT_TYPES[unit as Unit]) fuzzyExact.set(typo, unit as Unit);
+    if ((UNIT_TYPES as Partial<typeof UNIT_TYPES>)[unit as Unit])
+      fuzzyExact.set(typo, unit as Unit);
   }
-  fuzzyExactUnits = fuzzyExact;
   fuzzyCandidates = fuzzy;
+  fuzzyExactUnits = fuzzyExact;
 }
 
 export function matchAnyUnit(word: string, fuzzy?: boolean): Unit | null {
