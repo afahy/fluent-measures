@@ -18,12 +18,15 @@
   data such as recorded GitHub API responses.
 - `tests/corpus/measurements.jsonl`: the measurement corpus ("Measurement corpus" in
   `CONTRIBUTING.md`).
+- `bench/`: Vitest benchmarks of the parser ("Benchmarks" in `CONTRIBUTING.md`).
 - `features/`: one file per parser feature, with how a user reaches it and its tests.
 - `docs/`: the documentation site.
 - `.changeset/`: pending changesets for the next release.
 - `.github/workflows/`: CI, review and release workflows. `.github/scripts/`: the scripts they
   run.
 - `RELEASING.md`: the maintainer's release process.
+- `SECURITY.md`: how to report a vulnerability, and the threat model. Update it when a PR changes a
+  mitigation or closes a gap that it names.
 
 ## Skills
 
@@ -48,5 +51,6 @@ Run from the repository root:
 - `pnpm test:mutation`: Stryker; fails below the `break` threshold in `stryker.config.json`.
 - `pnpm build`, then `pnpm check:size`, `pnpm check:api` and `pnpm test:package`.
 - `pnpm check`: all of the above. Run it before opening a PR.
+- `pnpm bench`: build, then measure the parser speed. `pnpm check` doesn't run it.
 - `pnpm docs:build`: build the docs site.
 - `pnpm pr:status <pr>...`: what a PR is waiting on; `--wait` waits for a change.

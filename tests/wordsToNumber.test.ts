@@ -63,6 +63,7 @@ describe('wordsToNumber', () => {
   });
 
   it('handles hundreds correctly', () => {
+    expect(wordsToNumber('hundred')).toEqual(100);
     expect(wordsToNumber('one hundred')).toEqual(100);
     expect(wordsToNumber('two hundred')).toEqual(200);
     expect(wordsToNumber('five hundred')).toEqual(500);
@@ -76,6 +77,7 @@ describe('wordsToNumber', () => {
   });
 
   it('handles thousands correctly', () => {
+    expect(wordsToNumber('thousand')).toEqual(1000);
     expect(wordsToNumber('one thousand')).toEqual(1000);
     expect(wordsToNumber('five thousand')).toEqual(5000);
   });
