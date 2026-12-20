@@ -1153,6 +1153,26 @@ describe('tokenize: the single scan', () => {
         ['180', 4, 7],
       ],
     ],
+    [
+      '5 ft, 180 lbs',
+      [
+        ['5', 0, 1],
+        ['ft', 2, 4],
+        [',', 4, 5],
+        ['180', 6, 9],
+        ['lbs', 10, 13],
+      ],
+    ],
+    [
+      '5 ft/ 180 lbs',
+      [
+        ['5', 0, 1],
+        ['ft', 2, 4],
+        ['/', 4, 5],
+        ['180', 6, 9],
+        ['lbs', 10, 13],
+      ],
+    ],
   ] as [string, [string, number, number][]][])('others: reads %j', (input, expected) => {
     expect(tokens(input)).toEqual(expected);
   });

@@ -59,8 +59,7 @@ const COMMA_NUMBER = /[.,]?\d(?:[\d.,]*\d)?/g;
 export const digit = (code: number): boolean => code > 47 && code < 58;
 export const digitOrPeriod = (code: number): boolean => code === 46 || digit(code);
 const asciiAlpha = (code: number): boolean => (code | 32) > 96 && (code | 32) < 123;
-export const asciiLetter = (code: number): boolean =>
-  code === 95 || ((code | 32) > 96 && (code | 32) < 123);
+export const asciiLetter = (code: number): boolean => code === 95 || asciiAlpha(code);
 const asciiSpace = (code: number): boolean => code === 32 || (code > 8 && code < 14);
 const mark = (code: number): boolean => code === 39 || code === 8217 || code === 8242;
 const unicodeFraction = (code: number): boolean =>
@@ -110,7 +109,6 @@ function readNumber(run: string): string | undefined {
       });
     if (!valid) return undefined;
   }
-  // Stryker disable next-line ConditionalExpression: without a Unicode fraction, UNICODE_FRACTION matches nothing and returns commas unchanged, only slower.
   const fractions = FRACTION.test(commas)
     ? commas.replace(
         UNICODE_FRACTION,
@@ -295,8 +293,11 @@ function unit(start: number, end: number): boolean {
   const length = end - start;
   const short =
     c0 === 109 ? length === 1 : length === 2 && (text.charCodeAt(start + 1) | 32) === 116;
-  // Stryker disable next-line ConditionalExpression,LogicalOperator: UNIT only matches 4-6 character words, so checking length first only skips slice and regex.
-  if (!short && (length < 4 || length > 6 || !UNIT.test(text.slice(start, end)))) return false;
+  if (!short) {
+    // Stryker disable next-line ConditionalExpression,LogicalOperator: UNIT only matches 4-6 character words, so checking length first only skips slice and regex.
+    if (length < 4 || length > 6) return false;
+    if (!UNIT.test(text.slice(start, end))) return false;
+  }
   const fraction = start - +unicodeFraction(text.charCodeAt(start - 1));
   let number = fraction;
   let dots = 0;
@@ -466,11 +467,6 @@ function piece(at: number): number {
         DIGITS_AND_LETTERS.test(text);
         end = DIGITS_AND_LETTERS.lastIndex;
         hasUpper = true;
-        // Stryker disable next-line ConditionalExpression,BlockStatement: without growing here, PIECE re-scans chunk-spanning alphanumeric runs quadratically.
-        if (needsMore(end)) {
-          grow();
-          return at;
-        }
       }
     }
     // Stryker disable next-line ConditionalExpression,EqualityOperator: the pattern below reads the same letters, and a letter that isn't ASCII after them.
@@ -524,8 +520,9 @@ function piece(at: number): number {
   if (letters) {
     const end = at + letters.length;
     const next = text.charCodeAt(end);
-    // Stryker disable next-line ConditionalExpression: calling unit() unconditionally only sets unitEnd where readRun never reads it, only slower.
-    return word(at, letters, (next === 46 || digitOrFraction(next)) && unit(at, end), true);
+    // Stryker disable next-line ConditionalExpression: skipping this guard only calls unit() when not followed by a dot, digit, or fraction, where readRun never uses unitEnd.
+    const maySplit = next === 46 || digitOrFraction(next);
+    return word(at, letters, maySplit && unit(at, end), true);
   }
   while (at < pieceEnd) at = other(at);
   return at;

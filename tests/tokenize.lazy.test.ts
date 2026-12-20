@@ -174,6 +174,30 @@ describe('lazy tokenizer parity across chunk boundaries', () => {
       { text: 'feet', start: 60, end: 64 },
       { text: '5', start: 65, end: 66 },
     ]);
+    expect(drainLazy(`${' '.repeat(59)}5feet.5`)).toEqual([
+      { text: '5', start: 59, end: 60 },
+      { text: 'feet.', start: 60, end: 65 },
+      { text: '5', start: 66, end: 67 },
+    ]);
+    expect(drainLazy(`${' '.repeat(62)},5`)).toEqual([{ text: '.5', start: 62, end: 64 }]);
+    expect(drainLazy(`${' '.repeat(62)}/1/2`)).toEqual([
+      { text: '/', start: 62, end: 63 },
+      { text: '1', start: 63, end: 64 },
+      { text: '/', start: 64, end: 65 },
+      { text: '2', start: 65, end: 66 },
+    ]);
+    expect(drainLazy('5 ft, 1,,5')).toEqual([
+      { text: '5', start: 0, end: 1 },
+      { text: 'ft', start: 2, end: 4 },
+      { text: ',', start: 4, end: 5 },
+      { text: '\0', start: 6, end: 7 },
+    ]);
+    expect(drainLazy('5 ft / 1,,5')).toEqual([
+      { text: '5', start: 0, end: 1 },
+      { text: 'ft', start: 2, end: 4 },
+      { text: '/', start: 5, end: 6 },
+      { text: '\0', start: 7, end: 8 },
+    ]);
   });
 
   it('preserves pending uppercase state across re-entrant tokenize() calls', () => {
