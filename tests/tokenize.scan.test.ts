@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   closeTokens,
+  curKind,
   ensureTrie,
   FUZZY_BUCKETS,
   matchFuzzySpan,
   openTokens,
-  tokenAt,
   tokenize,
   UNITS,
 } from '../src/tokenize';
@@ -483,6 +483,11 @@ describe('tokenize: the single scan', () => {
     '70 ㎏',
     '5´11´´',
     '5ʹ11ʺ',
+    '5 1/2 ft',
+    '5 9/10 ft',
+    '1/2 lb',
+    '1/1000000 lb',
+    '5 ½ ft',
   ])('executes zero RegExps on hot-path input %j', input => {
     expect(countRegexExecs(input)).toBe(0);
   });
@@ -506,7 +511,7 @@ describe('tokenize: the single scan', () => {
     });
     openTokens('5 /2');
     try {
-      expect(tokenAt(0)).toBeGreaterThan(0);
+      expect(curKind()).toBeGreaterThan(0);
       expect(calls).toBe(0);
     } finally {
       closeTokens();

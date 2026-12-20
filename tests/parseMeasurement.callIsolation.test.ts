@@ -349,4 +349,43 @@ describe('call isolation across hoisted parser state', () => {
       'inferUnit was removed; use defaultUnit'
     );
   });
+
+  it('does not leak prefix-unit and-split mark state across calls or pairs', () => {
+    expect(parseMeasurement('kg: one hundred and fifty')).toMatchObject({ value: 150, unit: 'kg' });
+    expect(parseMeasurement('m: 1 cm: 80')).toMatchObject({
+      value: 180,
+      unit: 'cm',
+      matches: [
+        { value: 1, unit: 'm' },
+        { value: 80, unit: 'cm' },
+      ],
+    });
+    expect(parseMeasurement('kg: 5 and a half')).toMatchObject({ value: 5.5, unit: 'kg' });
+    expect(parseMeasurement('m: 1 cm: 80')).toMatchObject({
+      value: 180,
+      unit: 'cm',
+      matches: [
+        { value: 1, unit: 'm' },
+        { value: 80, unit: 'cm' },
+      ],
+    });
+    expect(
+      parseMeasurement('kg: one hundred and fifty, m: 1 cm: 80', { type: 'height' })
+    ).toMatchObject({ value: 180, unit: 'cm' });
+    expect(
+      parseMeasurement('kg: one hundred and fifty, m: 1 cm: 80', { type: 'weight' })
+    ).toMatchObject({ value: 150, unit: 'kg' });
+    expect(
+      parseMeasurement('lb: one hundred and eighty, ft: 5 in: 11', { type: 'height' })
+    ).toMatchObject({ value: 71, unit: 'in' });
+    expect(
+      parseMeasurement('kg: seventy and a half (m: 1 cm: 80)', { type: 'weight' })
+    ).toMatchObject({ value: 70.5, unit: 'kg' });
+    expect(
+      parseMeasurement('kg: one hundred and fifty / m: 1 cm: 80', { type: 'height' })
+    ).toMatchObject({ value: 180, unit: 'cm' });
+    expect(
+      parseMeasurement('pounds: two and a half thousand; m: 1 cm: 80', { type: 'height' })
+    ).toMatchObject({ value: 180, unit: 'cm' });
+  });
 });
