@@ -1,19 +1,29 @@
 {
   "run": "fixture-head",
+  "attempt": 1,
   "filesRead": {
+    "gh-output": false,
+    "package.json": false,
     "src/explained.ts": true,
     "src/new.ts": true,
     "src/other.ts": true,
     "src/parseMeasurement.ts": true,
     "src/tokenize.ts": true,
-    "src/types.ts": true
+    "src/types.ts": true,
+    "src/unrelated.test.ts": false,
+    "stryker.config.json": false,
+    "tests/units.test.ts": false,
+    "vitest.config.mjs": false
   },
   "files": {
     "src/explained.ts": {
       "source": "// Stryker disable next-line all: this is a recorded directive example\nexport const explained = true;\n",
       "mutants": []
     },
-    "src/new.ts": { "source": "export const orphan = true;\n", "mutants": [] },
+    "src/new.ts": {
+      "source": "export const orphan = true;\n",
+      "mutants": []
+    },
     "src/other.ts": {
       "source": "export const other = (value: boolean) => !value;\n",
       "mutants": []
@@ -23,10 +33,13 @@
       "mutants": []
     },
     "src/tokenize.ts": {
-      "source": "export const tokenize = (value: boolean) => !value;\nexport function skipSpaces(value: boolean) { return !value; }\nfunction normalizeForms(value: boolean) { return !value; }\nfunction other(value: boolean) { return !value; }\nfunction piece(value: boolean) { return !value; }\nfunction startTokens(value: boolean) { return !value; }\nexport { normalizeForms, other, piece, startTokens };\n",
+      "source": "export const tokenize = (value: boolean) => !value;\nfunction checkUnitPreceding(value: boolean) { return !value; }\nfunction scanNumberRun(value: boolean) { return !value; }\nfunction scanOther(value: boolean) { return !value; }\nfunction scanPiece(value: boolean) { return !value; }\nexport function openTokens(value: boolean) { return !value; }\nexport { checkUnitPreceding, scanNumberRun, scanOther, scanPiece };\n",
       "mutants": []
     },
-    "src/types.ts": { "source": "export type Unit = string;\n", "mutants": [] }
+    "src/types.ts": {
+      "source": "export type Unit = string;\n",
+      "mutants": []
+    }
   },
   "mutants": [
     "[\"src/explained.ts\",2,26,2,30,\"BooleanLiteral\",\"false\"]",
@@ -49,16 +62,15 @@
     "[\"src/parseMeasurement.ts\",345,46,345,52,\"BooleanLiteral\",\"value\"]",
     "[\"src/tokenize.ts\",1,25,1,51,\"ArrowFunction\",\"() => undefined\"]",
     "[\"src/tokenize.ts\",1,45,1,51,\"BooleanLiteral\",\"value\"]",
-    "[\"src/tokenize.ts\",2,44,2,62,\"BlockStatement\",\"{}\"]",
-    "[\"src/tokenize.ts\",2,53,2,59,\"BooleanLiteral\",\"value\"]",
-    "[\"src/tokenize.ts\",3,41,3,59,\"BlockStatement\",\"{}\"]",
-    "[\"src/tokenize.ts\",3,50,3,56,\"BooleanLiteral\",\"value\"]",
-    "[\"src/tokenize.ts\",4,32,4,50,\"BlockStatement\",\"{}\"]",
-    "[\"src/tokenize.ts\",4,41,4,47,\"BooleanLiteral\",\"value\"]",
-    "[\"src/tokenize.ts\",5,32,5,50,\"BlockStatement\",\"{}\"]",
-    "[\"src/tokenize.ts\",5,41,5,47,\"BooleanLiteral\",\"value\"]",
-    "[\"src/tokenize.ts\",6,38,6,56,\"BlockStatement\",\"{}\"]",
-    "[\"src/tokenize.ts\",6,47,6,53,\"BooleanLiteral\",\"value\"]"
-  ],
-  "attempt": 1
+    "[\"src/tokenize.ts\",2,45,2,63,\"BlockStatement\",\"{}\"]",
+    "[\"src/tokenize.ts\",2,54,2,60,\"BooleanLiteral\",\"value\"]",
+    "[\"src/tokenize.ts\",3,40,3,58,\"BlockStatement\",\"{}\"]",
+    "[\"src/tokenize.ts\",3,49,3,55,\"BooleanLiteral\",\"value\"]",
+    "[\"src/tokenize.ts\",4,36,4,54,\"BlockStatement\",\"{}\"]",
+    "[\"src/tokenize.ts\",4,45,4,51,\"BooleanLiteral\",\"value\"]",
+    "[\"src/tokenize.ts\",5,36,5,54,\"BlockStatement\",\"{}\"]",
+    "[\"src/tokenize.ts\",5,45,5,51,\"BooleanLiteral\",\"value\"]",
+    "[\"src/tokenize.ts\",6,44,6,62,\"BlockStatement\",\"{}\"]",
+    "[\"src/tokenize.ts\",6,53,6,59,\"BooleanLiteral\",\"value\"]"
+  ]
 }

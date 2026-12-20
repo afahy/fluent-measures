@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { wordsToNumber } from '../src/wordsToNumber';
+import { MULTIPLIERS, parseDecimal, wordsToNumber } from '../src/wordsToNumber';
 
 describe('wordsToNumber', () => {
   it.each(['one point oh five', 'one point five oh', 'one point five point two'])(
@@ -152,5 +152,13 @@ describe('wordsToNumber', () => {
   it('handles multiple spaces between words', () => {
     expect(wordsToNumber('twenty  one')).toEqual(21);
     expect(wordsToNumber('one   hundred   twenty')).toEqual(120);
+  });
+
+  it('rejects non-tens compound pairs, ten after tens, and parses digit 9', () => {
+    expect(MULTIPLIERS.get('hundred')).toBe(100);
+    expect(MULTIPLIERS.get('thousand')).toBe(1000);
+    expect(parseDecimal('9')).toBe(9);
+    expect(wordsToNumber('eleven five')).toBeNull();
+    expect(wordsToNumber('twenty ten')).toBeNull();
   });
 });
