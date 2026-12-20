@@ -67,14 +67,6 @@ export const UNIT_TYPES: Readonly<Record<Unit, MeasurementType>> = Object.assign
 
 export const LABEL_ALIASES = new Set(['in', 'm']);
 
-export const NEXT_PART: Readonly<Partial<Record<Unit, Unit>>> = Object.assign(
-  Object.create(null) as Partial<Record<Unit, Unit>>,
-  {
-    ft: 'in',
-    m: 'cm',
-  }
-);
-
 export const ftToIn = (value: number): number => value * 12;
 
 export const inToFt = (value: number): number => value / 12;
@@ -94,19 +86,3 @@ export const cmToFt = (value: number): number => value / (12 * 2.54);
 export const lbToKg = (value: number): number => value * 0.45359237;
 
 export const kgToLb = (value: number): number => value / 0.45359237;
-
-const finiteOr = (value: number, fallback: number): number =>
-  Number.isFinite(value) ? value : fallback;
-
-export const unitConversions: Record<Unit, Partial<Record<Unit, (value: number) => number>>> = {
-  ft: { in: ftToIn, cm: ftToCm, m: value => finiteOr(cmToM(ftToCm(value)), value * 0.3048) },
-  in: { ft: inToFt, cm: inToCm, m: value => finiteOr(cmToM(inToCm(value)), value * 0.0254) },
-  cm: { in: cmToIn, ft: cmToFt, m: cmToM },
-  m: {
-    cm: mToCm,
-    in: value => finiteOr(cmToIn(mToCm(value)), value / 0.0254),
-    ft: value => finiteOr(cmToFt(mToCm(value)), value / 0.3048),
-  },
-  lb: { kg: lbToKg },
-  kg: { lb: kgToLb },
-};

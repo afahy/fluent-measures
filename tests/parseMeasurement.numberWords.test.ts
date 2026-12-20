@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { parseMeasurement } from '../src';
 import * as numberSpan from '../src/numberSpan';
-import { closeTokens, openTokens, tokenAt, tokenize } from '../src/tokenize';
+import * as tokenizer from '../src/tokenize';
+import { closeTokens, curKind, openTokens } from '../src/tokenize';
 
 describe('measurement number phrases', () => {
   it.each([
@@ -94,16 +95,15 @@ describe('measurement number phrases', () => {
     ['1 and ', '1 ' + 'and '.repeat(1000) + '1 pounds'],
   ])('bounds phrase parsing work for a long run of %s', (_label, raw) => {
     const parser = vi.spyOn(numberSpan, 'readNumberSpan');
+    const adv = vi.spyOn(tokenizer, 'advance');
     try {
       expect(parseMeasurement(raw, { maxLength: Infinity })).toBeNull();
       expect(parser.mock.calls.length).toBeGreaterThan(0);
-      const parsedTokens = parser.mock.calls.reduce(
-        (total, [start, end]) => total + (end - start),
-        0
-      );
-      expect(parsedTokens).toBeLessThan(tokenize(raw).length * 4);
+      expect(parser.mock.calls.length).toBeLessThanOrEqual(2);
+      expect(adv.mock.calls.length).toBeLessThan(20);
     } finally {
       parser.mockRestore();
+      adv.mockRestore();
     }
   });
 
@@ -118,20 +118,20 @@ describe('measurement number phrases', () => {
     }
   });
 
-  it('ignores stale TypedArray lanes past end in readNumberSpan and adj()', () => {
+  it('handles single-token boundaries and nested cursor frames in readNumberSpan', () => {
     expect(parseMeasurement('a-five pounds')?.value).toBe(5);
     openTokens('a', false, 0);
     try {
-      expect(tokenAt(0)).toBeGreaterThan(0);
-      expect(numberSpan.readNumberSpan(0, 1)).toBeNull();
+      expect(curKind()).toBeGreaterThan(0);
+      expect(numberSpan.readNumberSpan(false)).toBeNull();
     } finally {
       closeTokens();
     }
     expect(parseMeasurement('a five pounds')?.value).toBe(5);
     openTokens('a', false, 0);
     try {
-      expect(tokenAt(0)).toBeGreaterThan(0);
-      expect(numberSpan.readNumberSpan(0, 1)).toBeNull();
+      expect(curKind()).toBeGreaterThan(0);
+      expect(numberSpan.readNumberSpan(false)).toBeNull();
     } finally {
       closeTokens();
     }
@@ -139,17 +139,62 @@ describe('measurement number phrases', () => {
     expect(parseMeasurement('5-', { defaultUnit: 'lb' })).toBeNull();
     openTokens('half', false, 0);
     try {
-      expect(tokenAt(0)).toBeGreaterThan(0);
+      expect(curKind()).toBeGreaterThan(0);
+      expect(numberSpan.readNumberSpan(false)).toBeNull();
       openTokens('5', false, 0);
       try {
-        expect(tokenAt(0)).toBeGreaterThan(0);
-        expect(numberSpan.readNumberSpan(0, 1)).toBe(5);
+        expect(curKind()).toBeGreaterThan(0);
+        expect(numberSpan.readNumberSpan(false)).toBe(5);
       } finally {
         closeTokens();
       }
     } finally {
       closeTokens();
     }
+  });
+
+  it('handles streaming decimal, half, and hyphenated phrase edge cases', () => {
+    expect(parseMeasurement('ft five-.')?.value).toBe(5);
+    expect(parseMeasurement('ft five point 0 and a half')?.value).toBe(5.5);
+    expect(parseMeasurement('ft five point 5 and a half')).toBeNull();
+    expect(parseMeasurement('ft five point and a half')).toBeNull();
+    expect(parseMeasurement('ft five half')).toBeNull();
+    expect(parseMeasurement('ft five a half')).toBeNull();
+    expect(parseMeasurement('ft five a two')?.value).toBe(62);
+    expect(parseMeasurement('ft five a foo')).toBeNull();
+    expect(parseMeasurement('ft five point five half')).toBeNull();
+    expect(parseMeasurement('ft five point five a half')).toBeNull();
+    expect(parseMeasurement('ft five and a half thousand')?.value).toBe(5500);
+    expect(parseMeasurement('ft five and a half thousand 5 in')?.value).toBe(66005);
+    expect(parseMeasurement('ft five and a half thousand in')).toBeNull();
+    expect(parseMeasurement('ft five and a half 5')).toBeNull();
+    expect(parseMeasurement('ft five point five 5')?.value).toBe(5.55);
+    expect(parseMeasurement('ft five point five twenty')).toBeNull();
+    expect(parseMeasurement('ft five point five and 70 kg', { type: 'height' })?.value).toBe(5.5);
+    expect(
+      parseMeasurement('ft five point 0 and a half and 70 kg', { type: 'height' })?.value
+    ).toBe(5.5);
+    expect(parseMeasurement('ft 5.-5')).toBeNull();
+    expect(parseMeasurement('ft 5.-five')?.value).toBe(65);
+    expect(parseMeasurement('ft 5-5.')).toBeNull();
+    expect(parseMeasurement('ft five-5.')?.value).toBe(65);
+    expect(parseMeasurement('ft one hundred 5.-5')).toBeNull();
+    expect(parseMeasurement('ft one hundred 5-5.')).toBeNull();
+    expect(parseMeasurement('ft five and a two')?.value).toBe(62);
+    expect(parseMeasurement('0.0003 thousand 0.7 point 5 lb')?.value).toBe(1.5);
+    expect(parseMeasurement('one hundred and a five pounds')).toBeNull();
+    expect(parseMeasurement('five point 0 twenty a half lb')).toBeNull();
+    expect(parseMeasurement('5 -ft')).toBeNull();
+    expect(parseMeasurement('70 kg (1.80 m) tall', { type: 'height' })?.value).toBe(1.8);
+    expect(parseMeasurement('5 ft (kg) 70', { type: 'weight' })?.value).toBe(70);
+    expect(parseMeasurement('5 ft 11 (kg 70)', { type: 'height' })?.value).toBe(71);
+    expect(parseMeasurement('5 ft point five')?.value).toBe(60.5);
+    expect(parseMeasurement(`1${'0'.repeat(308)} ft, 70 kg`, { normalizedUnit: 'kg' })?.value).toBe(
+      70
+    );
+    expect(parseMeasurement('5 ft (180', { defaultUnit: 'cm' })).toBeNull();
+    expect(parseMeasurement('29. kg')?.value).toBe(29);
+    expect(parseMeasurement("1,234,567''")?.value).toBe(1234567);
   });
 
   it('validates bare weigh-in labels, prefix-unit pairs, and unit dashes', () => {
@@ -162,7 +207,23 @@ describe('measurement number phrases', () => {
     expect(parseMeasurement('lb one hundred and 5 ft', { type: 'weight' })?.value).toBe(100);
     expect(parseMeasurement('5-(lb)')).toBeNull();
     expect(parseMeasurement('5-#')).toBeNull();
+    expect(parseMeasurement('180 (#)')?.value).toBe(180);
+    expect(parseMeasurement('180 ( # )')).toBeNull();
+    expect(parseMeasurement('(#) 180')).toBeNull();
     expect(parseMeasurement('weight 5 ft')).toBeNull();
     expect(parseMeasurement('5 ft. .')).toBeNull();
+    expect(parseMeasurement('ft one hundred and')).toBeNull();
+    expect(parseMeasurement('kg one thousand and')).toBeNull();
+    expect(parseMeasurement('lb: two hundred and')).toBeNull();
+    expect(parseMeasurement('m: one hundred and')).toBeNull();
+    expect(parseMeasurement('kg 70 point 0 and a half (cm) 180', { type: 'height' })).toBeNull();
+    expect(parseMeasurement('kg 70 point 0 and a half (cm) 180', { type: 'weight' })).toBeNull();
+    expect(parseMeasurement('ft 5 point 0 and a half hundred in: 1')).toBeNull();
+    expect(
+      parseMeasurement('kg one hundred and 5 point 0 and a half cm', { type: 'weight' })?.value
+    ).toBe(100);
+    expect(
+      parseMeasurement('70 point 0 and a half kg, m: 1 cm: 80', { type: 'height' })?.value
+    ).toBe(180);
   });
 });
