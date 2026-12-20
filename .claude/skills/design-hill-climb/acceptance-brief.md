@@ -26,8 +26,9 @@ Product constraints:
 
 ## Inspect the page
 
-Run `pnpm docs:shot` in `{REPO}`. Its arguments are `--width`, `--height`, `--scheme` (`light` or
-`dark`), `--full` and `--out`. Take and inspect screenshots at 1440px and 390px, in light
+Run `pnpm docs:shot` in `{REPO}`. Its arguments are the page (a path or a URL; the default is
+`docs/index.html`), `--width`, `--height`, `--scheme` (`light` or `dark`), `--full` and `--out`.
+Take and inspect screenshots at 1440px and 390px, in light
 and dark, saving them to your scratch folder. Use normal viewport heights while scrolling;
 full-page captures can misplace sticky elements. Read the page's HTML, CSS and JavaScript,
 and check hover, keyboard focus and accessibility.

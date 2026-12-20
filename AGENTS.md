@@ -19,7 +19,10 @@
 - `tests/corpus/measurements.jsonl`: the measurement corpus.
 - `bench/`: Vitest benchmarks of the parser.
 - `features/`: one file per parser feature, with how a user reaches it and its tests.
-- `docs/`: the documentation site.
+- `docs/`: the documentation site. The page loads `docs/tailwind.css`, which is generated. After
+  you change `docs/site.css` or `docs/tailwind.config.cjs`, build it again and commit it:
+  `pnpm dlx tailwindcss@3.4.17 -c docs/tailwind.config.cjs -o docs/tailwind.css`, then
+  `pnpm exec prettier --write docs/tailwind.css`.
 - `.changeset/`: pending changesets for the next release.
 - `.github/workflows/`: CI, review and release workflows. `.github/scripts/`: the scripts they
   run.

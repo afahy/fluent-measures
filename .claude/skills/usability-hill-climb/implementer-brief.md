@@ -54,8 +54,7 @@ or took wrong turns, at the places listed below. Your job is to remove those cau
 When you finish, run each gate in "2. Gates" of `.claude/skills/design-hill-climb/SKILL.md`, in
 `{REPO}`. Each one must pass. Don't change a test, a lint rule or the spell checker's word list to
 make a gate pass (pull request rule 3 in `.claude/skills/pull-request/SKILL.md`). Reword the page
-instead. If `pnpm` isn't on PATH, the git hooks find it through `.husky/bin/pnpm`. Never use
-`--no-verify`.
+instead. If `pnpm` isn't on PATH, run `.husky/bin/pnpm` in its place. Never use `--no-verify`.
 
 ## Look at it
 

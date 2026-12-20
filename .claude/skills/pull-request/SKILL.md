@@ -47,7 +47,8 @@ with other work. Don't look for a way around the check.
 2. Every bug fix adds a regression test built from the ticket's failure inputs. Confirm that it
    fails on `main` and passes with the fix, and say so in the PR body. When the fix changes the
    parser in `src/`, also add the failure inputs to the corpus with the ticket ID as `source`.
-   The regression test check fails without it.
+   The regression test check fails without it. `checkEntry` in `tests/corpus.test.ts` gives the
+   fields of a corpus line.
 3. Never skip, delete, loosen, or mark as expected to fail an existing test to make CI pass.
 4. Add a changeset for any change to `src/` or to `package.json` fields that reach consumers.
    Write `.changeset/<short-name>.md` yourself (`pnpm changeset` is interactive): a `---` line,

@@ -42,13 +42,14 @@ from each judge.
 When you finish, run each gate in "2. Gates" of `.claude/skills/design-hill-climb/SKILL.md`, in
 `{REPO}`. Each one must pass. Don't change a test, a lint rule or the spell checker's word list to
 make a gate pass (pull request rule 3 in `.claude/skills/pull-request/SKILL.md`). Reword or reformat
-the page instead. If `pnpm` isn't on PATH, the git hooks find it through `.husky/bin/pnpm`. Never
-use `--no-verify`.
+the page instead. If `pnpm` isn't on PATH, run `.husky/bin/pnpm` in its place. Never use
+`--no-verify`.
 
 ## Look at it
 
 Take screenshots with `pnpm docs:shot` at 1440px and 390px, in light and in dark. Its arguments are
-`--width`, `--height`, `--scheme` (`light` or `dark`), `--full` and `--out`. Headless Chrome's
+the page (a path or a URL; the default is `docs/index.html`), `--width`, `--height`, `--scheme`
+(`light` or `dark`), `--full` and `--out`. Headless Chrome's
 `--window-size` can't go below about 500px, so don't use it for phone widths. Look at the images,
 and fix what you find in the parts that you changed. Then
 review your own change as a picky judge would, at 1440, 820 and 390px, in light and in dark.
