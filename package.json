@@ -30,6 +30,7 @@
   "sideEffects": false,
   "scripts": {
     "audit:deps": "npx --yes pnpm@11.29.1 --pm-on-fail=ignore audit --json | node .github/scripts/dependency-audit.mjs",
+    "bench": "pnpm build && vitest bench --run --config vitest.bench.config.ts",
     "build": "tsup",
     "check:api": "node .github/scripts/api-report.mjs",
     "check": "pnpm lint && pnpm test:unit:coverage && pnpm test:types && pnpm test:mutation && pnpm build && pnpm check:size && pnpm check:api && pnpm test:package",
