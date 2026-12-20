@@ -100,8 +100,8 @@ describe('local/no-code-comments ESLint rule', () => {
     ],
     [
       'JSDoc on exported test helper',
-      'tests/gitEnvironment.ts',
-      '/** Finds tests. */\nexport function findChildProcessTests(): string[] {\n  return [];\n}\n',
+      'tests/helper.ts',
+      '/** Finds tests. */\nexport function findHelperTests(): string[] {\n  return [];\n}\n',
     ],
     [
       'inline comment in .github/scripts/usability/grade.mjs',
