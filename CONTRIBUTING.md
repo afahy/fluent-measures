@@ -93,6 +93,43 @@ node .github/scripts/bench-compare.mjs <base build>/index.js dist/index.js
 Run `pnpm test:unit -u` to update `tests/__snapshots__/corpus.test.ts.snap`. A `fix` PR that
 changes `src/` must add an entry whose `source` is the ticket on its `Fixes` or `Part of` line.
 
+### Unicode fuzz test
+
+`tests/unicodeFuzz.test.ts` gives `parseMeasurement` generated strings from all of Unicode and
+checks that each call doesn't throw, isn't slow, and returns `null` or a valid result.
+`pnpm test` runs a small number of inputs with a fixed seed. `.github/workflows/nightly.yml` sets
+the number of inputs for each night in `FUZZ_RUNS`, with a new seed.
+
+A failure prints the seed, the path and the smallest failing input, such as:
+
+```text
+{ seed: 20261219, path: "9:1:1:1:1:1:1:1:1:1:1", endOnFailure: true }
+Counterexample: ["\ud800",{"type":undefined,"normalizedUnit":undefined, ...}]
+```
+
+To replay it:
+
+1. Check out the commit that failed. The same seed and path can give a different input after a
+   change to the test or to fast-check.
+2. Run the test with the printed seed and path:
+
+   ```bash
+   FUZZ_SEED=20261219 FUZZ_PATH=9:1:1:1:1:1:1:1:1:1:1 pnpm test:unit tests/unicodeFuzz.test.ts
+   ```
+
+3. Add the smallest failing input to a regression test. The path finds the input only while the
+   generator stays the same.
+
+If the job stops with no path, a parse possibly never ended. To find its input:
+
+1. In `tests/unicodeFuzz.ts`, temporarily add `writeFileSync('fuzz-input.txt', escaped(raw))`
+   before the `parseWithin` call.
+2. Run the test with the `FUZZ_RUNS` and `FUZZ_SEED` values in the job's log. When it stops, the
+   file has the input.
+
+Each night uses a new seed, so a later pass doesn't show that a failure is fixed. A failure is
+fixed only when its input passes.
+
 ### Security checks
 
 - **Regexes:** `tests/regexBacktracking.test.ts` checks each regex literal and `RegExp` call in
