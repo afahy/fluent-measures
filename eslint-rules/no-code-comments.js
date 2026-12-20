@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const MESSAGE =
-  'Remove this comment so the code speaks for itself. Allowed: public API JSDoc in src/, Stryker disable pragmas in src/, pure /** @type {...} */ annotations in JS scripts, /* global ... */ directives, @ts-expect-error in tests, and shebangs.';
+  'Remove this comment so the code speaks for itself. Allowed: public API JSDoc in src/, Stryker disable pragmas in src/, rule reason comments in eslint.config.js, pure /** @type {...} */ annotations in JS scripts, /* global ... */ directives, @ts-expect-error in tests, and shebangs.';
 
 const CONTAINER_NODES = new Set([
   'Program',
@@ -97,6 +97,14 @@ function isTsExpectError(comment, filePath) {
   );
 }
 
+function isEslintConfigReason(comment, filePath) {
+  return (
+    filePath === 'eslint.config.js' &&
+    comment.type === 'Line' &&
+    !/^\s*eslint-disable\b/.test(comment.value)
+  );
+}
+
 function nodeStartingAt(sourceCode, offset) {
   let node = sourceCode.getNodeByRangeIndex(offset);
   while (
@@ -172,6 +180,7 @@ function isAllowedComment(comment, filePath, sourceCode) {
   if (comment.type === 'Shebang') return true;
   if (isStrykerPragma(comment, filePath)) return true;
   if (isTsExpectError(comment, filePath)) return true;
+  if (isEslintConfigReason(comment, filePath)) return true;
   if (isJsFile(filePath) && (isPureTypeAnnotation(comment) || isGlobalDirective(comment))) {
     return true;
   }

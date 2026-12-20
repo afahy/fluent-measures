@@ -15,7 +15,7 @@ async function commentProblems(code: string, filePath: string): Promise<string[]
 }
 
 const DISALLOWED_MESSAGE =
-  'Remove this comment so the code speaks for itself. Allowed: public API JSDoc in src/, Stryker disable pragmas in src/, pure /** @type {...} */ annotations in JS scripts, /* global ... */ directives, @ts-expect-error in tests, and shebangs.';
+  'Remove this comment so the code speaks for itself. Allowed: public API JSDoc in src/, Stryker disable pragmas in src/, rule reason comments in eslint.config.js, pure /** @type {...} */ annotations in JS scripts, /* global ... */ directives, @ts-expect-error in tests, and shebangs.';
 
 function findDisallowedDotfileComments(content: string): number[] {
   const lines = content.split(/\r?\n/);
@@ -104,6 +104,17 @@ describe('local/no-code-comments ESLint rule', () => {
       'export const ACCEPT = { min: 0.9 }; // of all attempts\n',
     ],
     ['line comment in eslint-rules/', 'eslint-rules/example.js', '// note\nexport default {};\n'],
+    [
+      'eslint-disable comment in eslint.config.js',
+      'eslint.config.js',
+      '// eslint-disable-next-line no-unused-vars\nexport default [];\n',
+    ],
+    ['block comment in eslint.config.js', 'eslint.config.js', '/* note */\nexport default [];\n'],
+    [
+      'explanatory line comment in tests/lintFormats.test.ts',
+      'tests/lintFormats.test.ts',
+      "import { expect, it } from 'vitest';\nit('x', () => {\n  // With CI=true, the parser reads from disk.\n  expect(1).toBe(1);\n});\n",
+    ],
     ['line comment in CJS config', '.size-limit.cjs', '// budget\nmodule.exports = [];\n'],
     [
       'pure @type comment in a TypeScript file',
@@ -190,6 +201,26 @@ describe('local/no-code-comments ESLint rule', () => {
       'shebang in an MJS script',
       '.github/scripts/example.mjs',
       '#!/usr/bin/env node\nexport const ok = true;\n',
+    ],
+    [
+      'rule reason comments in eslint.config.js',
+      'eslint.config.js',
+      [
+        '// Only ESLint uses this project.',
+        'export default [',
+        '  {',
+        '    // These tests evaluate README code examples.',
+        "    files: ['tests/readme.test.ts'],",
+        '    rules: {',
+        '      // `options = undefined` keeps `parseMeasurement.length` at 1.',
+        "      '@typescript-eslint/no-useless-default-assignment': 'off',",
+        '      // A template writes a number as String() does.',
+        "      '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],",
+        '    },',
+        '  },',
+        '];',
+        '',
+      ].join('\n'),
     ],
     [
       'skill scripts excluded from the rule',
