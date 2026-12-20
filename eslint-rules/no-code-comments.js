@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const MESSAGE =
-  'Remove this comment so the code speaks for itself. Allowed: public API JSDoc in src/, Stryker disable pragmas in src/, rule reason comments in eslint.config.js, pure /** @type {...} */ annotations in JS scripts, /* global ... */ directives, @ts-expect-error in tests, and shebangs.';
+  'Remove this comment so the code speaks for itself. Allowed: public API JSDoc in src/, Stryker disable pragmas in src/, rule reason comments in eslint.config.js, pure /** @type {...} */ annotations in JS scripts, @ts-expect-error in tests, and shebangs.';
 
 const CONTAINER_NODES = new Set([
   'Program',
@@ -72,13 +72,13 @@ function isPureTypeAnnotation(comment) {
   return close > match[0].length - 1 && /^\s*$/.test(comment.value.slice(close + 1));
 }
 
-function isGlobalDirective(comment) {
-  return (
-    comment.type === 'Block' &&
-    /^\s*global\s+[A-Za-z_$][\w$]*(?:\s*:\s*(?:readonly|writable|off))?(?:\s*,\s*[A-Za-z_$][\w$]*(?:\s*:\s*(?:readonly|writable|off))?)*\s*$/.test(
+function isEslintInlineConfig(comment) {
+  if (comment.type === 'Block') {
+    return /^\s*(?:eslint(?:-disable(?:-next-line|-line)?|-enable)?|globals?|exported)(?:\s|$)/.test(
       comment.value
-    )
-  );
+    );
+  }
+  return comment.type === 'Line' && /^\s*eslint-disable-(?:next-)?line(?:\s|$)/.test(comment.value);
 }
 
 function isStrykerPragma(comment, filePath) {
@@ -178,10 +178,11 @@ function isPublicApiJsdoc(comment, filePath, sourceCode) {
 
 function isAllowedComment(comment, filePath, sourceCode) {
   if (comment.type === 'Shebang') return true;
+  if (isEslintInlineConfig(comment)) return true;
   if (isStrykerPragma(comment, filePath)) return true;
   if (isTsExpectError(comment, filePath)) return true;
   if (isEslintConfigReason(comment, filePath)) return true;
-  if (isJsFile(filePath) && (isPureTypeAnnotation(comment) || isGlobalDirective(comment))) {
+  if (isJsFile(filePath) && isPureTypeAnnotation(comment)) {
     return true;
   }
   return isPublicApiJsdoc(comment, filePath, sourceCode);

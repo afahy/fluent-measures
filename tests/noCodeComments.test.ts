@@ -20,7 +20,7 @@ async function commentProblems(code: string, filePath: string): Promise<string[]
 }
 
 const DISALLOWED_MESSAGE =
-  'Remove this comment so the code speaks for itself. Allowed: public API JSDoc in src/, Stryker disable pragmas in src/, rule reason comments in eslint.config.js, pure /** @type {...} */ annotations in JS scripts, /* global ... */ directives, @ts-expect-error in tests, and shebangs.';
+  'Remove this comment so the code speaks for itself. Allowed: public API JSDoc in src/, Stryker disable pragmas in src/, rule reason comments in eslint.config.js, pure /** @type {...} */ annotations in JS scripts, @ts-expect-error in tests, and shebangs.';
 
 function findDisallowedDotfileComments(content: string): number[] {
   const lines = content.split(/\r?\n/);
@@ -110,9 +110,9 @@ describe('local/no-code-comments ESLint rule', () => {
     ],
     ['line comment in eslint-rules/', 'eslint-rules/example.js', '// note\nexport default {};\n'],
     [
-      'eslint-disable comment in eslint.config.js',
+      'eslint-disable line comment in eslint.config.js',
       'eslint.config.js',
-      '// eslint-disable-next-line no-unused-vars\nexport default [];\n',
+      '// eslint-disable no-unused-vars\nexport default [];\n',
     ],
     ['block comment in eslint.config.js', 'eslint.config.js', '/* note */\nexport default [];\n'],
     [
@@ -142,16 +142,6 @@ describe('local/no-code-comments ESLint rule', () => {
       "import { expect, it } from 'vitest';\n// Stryker disable next-line StringLiteral: reason\nit('x', () => {\n  expect(1).toBe(1);\n});\n",
     ],
     ['@ts-expect-error in src/', 'src/tokenize.ts', '// @ts-expect-error\nexport const x = 1;\n'],
-    [
-      'ESLint global directive in a TypeScript file',
-      'src/tokenize.ts',
-      '/* global window */\nexport const x = 1;\n',
-    ],
-    [
-      'ESLint global directive with prose',
-      '.github/docs-preview/switcher.js',
-      '/* global window -- browser global */\nexport const x = window;\n',
-    ],
     [
       'stacked JSDoc before public type',
       'src/types.ts',
@@ -193,11 +183,6 @@ describe('local/no-code-comments ESLint rule', () => {
       '/** @type {Array<{ a: number, b?: { c: string } }>} */\nexport const items = [];\n',
     ],
     [
-      'ESLint global directive in JS script',
-      '.github/docs-preview/switcher.js',
-      '/* global document, window */\nexport const ok = Boolean(document && window);\n',
-    ],
-    [
       '@ts-expect-error in a test file',
       'tests/a/x.test.ts',
       "import { expect, it } from 'vitest';\nit('x', () => {\n  // @ts-expect-error invalid call\n  expect(1).toBe(1);\n});\n",
@@ -235,6 +220,33 @@ describe('local/no-code-comments ESLint rule', () => {
   ])('allows %s', { timeout: 30_000 }, async (_label, filePath, code) => {
     expect(await commentProblems(code, filePath)).toEqual([]);
   });
+
+  it.each([
+    [
+      'eslint-disable-next-line in eslint.config.js',
+      'eslint.config.js',
+      '// eslint-disable-next-line no-unused-vars\nexport default [];\n',
+    ],
+    [
+      'global directive in JS script',
+      '.github/docs-preview/switcher.js',
+      '/* global document, window */\nexport const ok = Boolean(document && window);\n',
+    ],
+  ])(
+    'defers %s to ESLint noInlineConfig without double-reporting',
+    { timeout: 30_000 },
+    async (_label, filePath, code) => {
+      const [result] = await eslint.lintText(code, { filePath });
+      expect(
+        result.messages.filter(message => message.ruleId === 'local/no-code-comments')
+      ).toEqual([]);
+      expect(
+        result.messages.some(
+          message => message.ruleId === null && message.message.includes('noInlineConfig')
+        )
+      ).toBe(true);
+    }
+  );
 });
 
 describe('non-JS comment policy', () => {
