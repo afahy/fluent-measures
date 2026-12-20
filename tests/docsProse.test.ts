@@ -247,7 +247,7 @@ describe('docs Simplified Technical English and plain-language checks', () => {
     expect(codeOnly.passiveSupport).toEqual([]);
   });
 
-  it('removes a comment that the first removal leaves in the text', () => {
+  it('removes a comment that the removal of another comment creates', () => {
     const nested = proseViolations(`
       <main>
         <p>The parser reads <!<!-- a -->-- b > utilize --> one entry.</p>
@@ -260,9 +260,12 @@ describe('docs Simplified Technical English and plain-language checks', () => {
   it('decodes an escaped entity one time', () => {
     const escaped = proseViolations(`
       <main>
-        <p>Write &amp;lt;b&amp;gt; to utilize bold text.</p>
+        <p>Write &amp;lt;b&amp;gt;, don&amp;#39;t and &amp;quot;no&amp;quot; to utilize bold text.</p>
       </main>
     `);
-    expect(escaped.disallowedWords).toEqual(['[utilize] Write &lt;b&gt; to utilize bold text.']);
+    expect(escaped.disallowedWords).toEqual([
+      '[utilize] Write &lt;b&gt;, don&#39;t and &quot;no&quot; to utilize bold text.',
+    ]);
+    expect(escaped.contractions).toEqual([]);
   });
 });
