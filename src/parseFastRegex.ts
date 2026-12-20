@@ -35,18 +35,19 @@ export function parseFastRegex(
   const u1 = resolveUnit(u1Raw, match[3]);
   if (!u1) return undefined;
 
-  const v2Raw = match[6];
-  const u2Raw = match[8];
+  const joiner = match[5] as string | undefined;
+  const v2Raw = match[6] as string | undefined;
+  const u2Raw = match[8] as string | undefined;
   const nextUnit = NEXT_PART[u1];
   if (v2Raw && (!nextUnit || (u2Raw && resolveUnit(u2Raw, match[7]) !== nextUnit))) {
     return undefined;
   }
 
-  const tail = match[9];
+  const tail = match[9] as string | undefined;
   const isTall = !!tail && /t/i.test(tail);
   const type = UNIT_TYPES[u1];
   if (
-    (!u2Raw && match[5]?.includes(',')) ||
+    (!u2Raw && joiner?.includes(',')) ||
     (isTall && type !== 'height') ||
     (!isTall && tail?.includes('.') && (v2Raw ? u2Raw : u1Raw)?.endsWith('.')) ||
     (match[1] && (/w/i.test(match[1]) ? 'weight' : 'height') !== type) ||
