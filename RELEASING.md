@@ -77,8 +77,8 @@ through another PR and select a new approved release commit. Do not substitute a
 run on a different SHA. Save the successful run URL on the release ticket. The release CLI
 checks these same fields using `gh`, failing closed on a missing, running or failed run.
 
-A push to `main` runs only CI's `test` and `package` jobs. Mutation testing runs again in step 3's
-`pnpm check`. The docs audit runs only on pull requests and in the Nightly workflow
+A push to `main` runs only CI's `test`, `tooling` and `package` jobs. Mutation testing runs again
+in step 3's `pnpm check`. The docs audit runs only on pull requests and in the Nightly workflow
 (`nightly.yml`). So also find a successful Nightly run on `main` whose head SHA is the release
 commit or a later commit, and save its URL on the release ticket:
 

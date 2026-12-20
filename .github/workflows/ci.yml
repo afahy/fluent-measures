@@ -84,7 +84,7 @@ jobs:
         run: pnpm lint
 
       - name: Unit tests with coverage
-        run: pnpm test:unit:coverage
+        run: pnpm test:group unit --coverage
 
       - name: Type check
         run: pnpm test:types
@@ -97,6 +97,40 @@ jobs:
 
       - name: Check the exported types
         run: pnpm check:api
+
+  tooling:
+    # The test files that start child processes are slow, and Vitest runs the files one at a
+    # time. Each group thus has its own job. `.github/scripts/test-groups.mjs` puts each test
+    # file in exactly one group, and the `test` job runs the `unit` group.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # `ci-ok` reads one output for each group. The result of a matrix job can be `success` when
+    # one of its jobs never started.
+    outputs:
+      subprocess: ${{ steps.passed.outputs.subprocess }}
+      git-isolation: ${{ steps.passed.outputs.git-isolation }}
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [subprocess, git-isolation]
+        node-version: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '[22,24]' || '[24]') }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ matrix.node-version }}
+
+      - name: Tests that start child processes
+        run: pnpm test:group ${{ matrix.group }}
+
+      - name: Record that the group passed
+        id: passed
+        env:
+          GROUP: ${{ matrix.group }}
+        run: echo "$GROUP=passed" >> "$GITHUB_OUTPUT"
 
   package:
     runs-on: ubuntu-latest
@@ -256,7 +290,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [parse-start, parse-end, tokenize, rest]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -325,10 +359,10 @@ jobs:
           pattern: mutation-shard-*
           path: reports/downloads/
 
-      - name: Collect the four shard artifacts
+      - name: Collect the shard artifacts
         run: |
           mkdir -p reports/shards
-          for shard in parse-start parse-end tokenize rest; do
+          for shard in 1 2 3 4 5 6 7 8 9 10; do
             mkdir -p "reports/shards/$shard"
             cp "reports/downloads/mutation-shard-$shard/mutation-shard.json" "reports/shards/$shard/"
           done
@@ -386,7 +420,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [changes, test, package, mutation-inventory, mutation, mutation-report, docs]
+    needs: [changes, test, tooling, package, mutation-inventory, mutation, mutation-report, docs]
     runs-on: ubuntu-latest
     steps:
       - name: Check all CI jobs passed
@@ -400,6 +434,10 @@ jobs:
             const gate = job.startsWith('mutation') ? ran.mutation : job === 'docs' ? ran.docs : '';
             return result !== (gate === 'false' ? 'skipped' : 'success');
           });
+          for (const group of ['subprocess', 'git-isolation']) {
+            if (needs.tooling?.outputs?.[group] === 'passed') continue;
+            failed.push([`tooling (${group})`, { result: 'did not pass' }]);
+          }
           for (const [job, { result }] of failed) console.log(`${job}: ${result}`);
           process.exitCode = failed.length ? 1 : 0;
           EOF
