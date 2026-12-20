@@ -1,5 +1,5 @@
 import { FUZZY_TYPOS } from './units';
-import { MULTIPLIERS, NUMBER_WORDS } from './wordsToNumber';
+import { getNumberWords, multiplierValue, NUMBER_WORD_LIST } from './wordsToNumber';
 
 export interface Token {
   text: string;
@@ -8,55 +8,94 @@ export interface Token {
 }
 
 const FRACTIONS = '¼-¾⅐-⅞↉';
-const NUMBER_WORD = [...NUMBER_WORDS.keys(), ...MULTIPLIERS.keys()].join('|');
-const FRACTION = new RegExp(`[${FRACTIONS}]`);
-const DIGIT_OR_FRACTION = new RegExp(`[\\d${FRACTIONS}]`);
-const NUMERALS = new RegExp(`^[\\d.${FRACTIONS}]*$`);
 const SPACE = /\s/;
 const MARK = /['’′]/;
 // Stryker disable next-line StringLiteral: without a mark here, the pattern in piece() reads it, only slower.
 const MARKS = '’”−﹣′″‘“';
-const NUMBER_START = new RegExp(`[\\d.,/⁄${FRACTIONS}]`);
-const NUMBER_RUN = new RegExp(`[\\d.,/⁄${FRACTIONS}\\s]+`, 'y');
-const PIECE = new RegExp(
-  `(\\s*)(?:([\\p{L}\\p{M}_](?:[\\p{L}\\p{M}\\p{Nl}_]|(?![\\d${FRACTIONS}])\\p{N})*)|[^\\s\\p{L}\\p{M}_\\d.,/⁄${FRACTIONS}]+)?`,
-  'uy'
-);
-const WORD_PART = /[\p{L}\p{M}\p{N}_]/u;
-
 const FORM = /[！-～㎝㎏´ʹʺ]/g;
-const HAS_FORM = new RegExp(FORM.source);
+const HAS_FORM = /[！-～㎝㎏´ʹʺ]/;
 const FORMS: Record<string, string> = { '´': '′', ʹ: '′', ʺ: '″' };
 const normalizeForm = (form: string): string => FORMS[form] ?? form.normalize('NFKC');
-
-const NUMBER_TYPOS = new RegExp(
-  String.raw`\b(?:${[...FUZZY_TYPOS]
-    .filter(([, word]) => NUMBER_WORDS.has(word))
-    .map(([typo]) => typo)
-    .join('|')})\b`,
-  'gi'
-);
-const NUMBER = new RegExp(String.raw`\d|[${FRACTIONS}]|\b(?:${NUMBER_WORD})\b`, 'i');
-const SIGNED = new RegExp(
-  String.raw`[.,]?\d|[${FRACTIONS}]|(?:an?[\s-]+)?(?:${NUMBER_WORD})\b`,
-  'iy'
-);
 const SIGNED_PREFIX = /(?:an?[\s-]+)?[a-z]*/iy;
 const INITIAL_CHUNK = 64;
-const WORD_END = new RegExp(String.raw`(?:^|\W)(?:${NUMBER_WORD})$`, 'i');
 const UNIT = /^(?:ft|foot|feet|m|meters?|metres?)$/iu;
-
 const FRACTION_NUMBER = String.raw`(\d+(?:\.\d+)?|\.\d+)`;
-const SLASH_FRACTION = new RegExp(
-  String.raw`(?<![\d/⁄.])(?:${FRACTION_NUMBER}\s+|(?=[\d.])(?<![\p{L}'"′″]\s*))${FRACTION_NUMBER}[/⁄]${FRACTION_NUMBER}(?![\d/⁄])`,
-  'gu'
-);
-const UNICODE_FRACTION = new RegExp(
-  String.raw`(?<![\d/.])(?:${FRACTION_NUMBER}\s*)?([${FRACTIONS}])(\d+)?`,
-  'gu'
-);
-const LABEL_NUMERALS = new RegExp(`^[\\d.${FRACTIONS}]*,`);
 const COMMA_NUMBER = /[.,]?\d(?:[\d.,]*\d)?/g;
+
+const numberWordPattern = (): string => `${NUMBER_WORD_LIST.replace(/ /g, '|')}|hundred|thousand`;
+
+let fractionPattern: RegExp;
+let digitOrFractionPattern: RegExp;
+let numberStartPattern: RegExp;
+let numberRunPattern: RegExp;
+let quotedBeforePattern: RegExp;
+let numeralsPattern: RegExp;
+let labelNumeralsPattern: RegExp;
+let unicodeFractionPattern: RegExp;
+let slashFractionPattern: RegExp;
+let piecePattern: RegExp | undefined;
+let wordPartPattern: RegExp;
+let unitBeforePattern: RegExp;
+let unicodeNumeralPattern: RegExp;
+let numberTyposPattern: RegExp | undefined;
+let numberPattern: RegExp;
+let signedPattern: RegExp;
+let wordEndPattern: RegExp | undefined;
+
+function initTokenizer(): void {
+  fractionPattern = new RegExp(`[${FRACTIONS}]`);
+  digitOrFractionPattern = new RegExp(`[\\d${FRACTIONS}]`);
+  numberStartPattern = new RegExp(`[\\d.,/⁄${FRACTIONS}]`);
+  numberRunPattern = new RegExp(`[\\d.,/⁄${FRACTIONS}\\s]+`, 'y');
+}
+
+function initComplexNumbers(): void {
+  quotedBeforePattern = new RegExp('[\\p{L}\'"′″]$', 'u');
+  numeralsPattern = new RegExp(`^[\\d.${FRACTIONS}]*$`);
+  labelNumeralsPattern = new RegExp(`^[\\d.${FRACTIONS}]*,`);
+  unicodeFractionPattern = new RegExp(
+    String.raw`(?<![\d/.])(?:${FRACTION_NUMBER}\s*)?([${FRACTIONS}])(\d+)?`,
+    'gu'
+  );
+  slashFractionPattern = new RegExp(
+    String.raw`(?<![\d/⁄.])(?:${FRACTION_NUMBER}\s+|(?=[\d.])(?<![\p{L}'"′″]\s*))${FRACTION_NUMBER}[/⁄]${FRACTION_NUMBER}(?![\d/⁄])`,
+    'gu'
+  );
+}
+
+const getPiece = (): RegExp =>
+  piecePattern ||
+  (piecePattern = new RegExp(
+    `(\\s*)(?:([\\p{L}\\p{M}_](?:[\\p{L}\\p{M}\\p{Nl}_]|(?![\\d${FRACTIONS}])\\p{N})*)|[^\\s\\p{L}\\p{M}_\\d.,/⁄${FRACTIONS}]+)?`,
+    'uy'
+  ));
+
+function initUnicodeClasses(): void {
+  const wordChars = '\\p{L}\\p{M}\\p{N}_';
+  wordPartPattern = new RegExp(`[${wordChars}]`, 'u');
+  unitBeforePattern = new RegExp(`[${wordChars}.]$`, 'u');
+  unicodeNumeralPattern = new RegExp('\\p{N}', 'u');
+}
+
+const getNumberTypos = (): RegExp =>
+  numberTyposPattern ||
+  (numberTyposPattern = new RegExp(
+    String.raw`\b(?:${[...FUZZY_TYPOS]
+      .filter(([, word]) => getNumberWords().has(word))
+      .map(([typo]) => typo)
+      .join('|')})\b`,
+    'gi'
+  ));
+
+function initSigned(): void {
+  const words = numberWordPattern();
+  numberPattern = new RegExp(String.raw`\d|[${FRACTIONS}]|\b(?:${words})\b`, 'i');
+  signedPattern = new RegExp(String.raw`[.,]?\d|[${FRACTIONS}]|(?:an?[\s-]+)?(?:${words})\b`, 'iy');
+}
+
+const getWordEnd = (): RegExp =>
+  wordEndPattern ||
+  (wordEndPattern = new RegExp(String.raw`(?:^|\W)(?:${numberWordPattern()})$`, 'i'));
 
 export const digit = (code: number): boolean => code > 47 && code < 58;
 export const digitOrPeriod = (code: number): boolean => code === 46 || digit(code);
@@ -86,7 +125,7 @@ function writeFraction(text: string, whole = '', numerator: string, denominator:
 }
 
 function readNumber(run: string, label: boolean, quoted: boolean): string | undefined {
-  const skip = (label && LABEL_NUMERALS.exec(run)?.[0].length) || 0;
+  const skip = (label && labelNumeralsPattern.exec(run)?.[0].length) || 0;
   let valid = true;
   const commas =
     run.slice(0, skip) +
@@ -101,7 +140,7 @@ function readNumber(run: string, label: boolean, quoted: boolean): string | unde
     });
   if (!valid) return undefined;
   const fractions = commas.replace(
-    UNICODE_FRACTION,
+    unicodeFractionPattern,
     (text: string, whole: string | undefined, fraction: string, trailing: string | undefined) => {
       const [numerator, denominator] = fraction.normalize('NFKD').split('⁄');
       return trailing || whole?.includes('.')
@@ -111,7 +150,7 @@ function readNumber(run: string, label: boolean, quoted: boolean): string | unde
   );
   return (quoted ? 'a' : '')
     .concat(fractions)
-    .replace(SLASH_FRACTION, writeFraction)
+    .replace(slashFractionPattern, writeFraction)
     .slice(+quoted);
 }
 
@@ -172,7 +211,7 @@ function grow(): void {
     const trail = isWord(raw.charCodeAt(end));
     chunk = (lead ? 'a' : '')
       .concat(chunk, trail ? 'a' : '')
-      .replace(NUMBER_TYPOS, typo => FUZZY_TYPOS.get(typo.toLowerCase())!)
+      .replace(getNumberTypos(), typo => FUZZY_TYPOS.get(typo.toLowerCase())!)
       .slice(+lead, trail ? -1 : undefined);
   }
   text += chunk;
@@ -208,8 +247,8 @@ function close(): void {
   const before = word[word.length - 1] === '.' ? word.slice(0, -1) : '';
   if (
     before &&
-    (NUMBER_WORDS.has(before) ||
-      MULTIPLIERS.has(before) ||
+    (getNumberWords().has(before) ||
+      multiplierValue(before) > 0 ||
       before === 'half' ||
       /^\d*\.\d+$/.test(before))
   ) {
@@ -240,9 +279,12 @@ function number(digits: string): void {
 }
 
 function put(character: string): void {
-  if (kind === WORD_TOKEN && WORD_PART.test(character)) {
-    token += character;
-    return;
+  if (kind === WORD_TOKEN) {
+    if (!unicodeNumeralPattern) initUnicodeClasses();
+    if (wordPartPattern.test(character)) {
+      token += character;
+      return;
+    }
   }
   close();
   if (character === 'x') {
@@ -262,7 +304,7 @@ function space(count: number): void {
 
 function unit(start: number, end: number): boolean {
   if (!'fFmM'.includes(text[start]) || !UNIT.test(text.slice(start, end))) return false;
-  const fraction = start - +FRACTION.test(text[start - 1]);
+  const fraction = start - +fractionPattern.test(text[start - 1]);
   let number = fraction;
   let dots = 0;
   while (digitOrPeriod(text.charCodeAt(number - 1))) dots += +(text[--number] === '.');
@@ -271,19 +313,23 @@ function unit(start: number, end: number): boolean {
     text[fraction - 1] !== '.' &&
     !(text.charCodeAt(number - 1) < 128
       ? /[\w.]/.test(text[number - 1])
-      : /[\p{L}\p{M}\p{N}_.]$/u.test(text.slice(Math.max(0, number - 2), number)))
+      : (unicodeNumeralPattern || initUnicodeClasses(),
+        unitBeforePattern.test(text.slice(Math.max(0, number - 2), number))))
   );
 }
 
 function wordEnd(end: number): boolean {
-  return WORD_END.test(text.slice(Math.max(0, end - 10), end));
+  return getWordEnd().test(text.slice(Math.max(0, end - 10), end));
 }
 
 function afterNumber(at: number): boolean {
   let end = at;
   while (SPACE.test(text[end - 1])) end--;
   const last = text[end - 1];
-  if (DIGIT_OR_FRACTION.test(last) || (MARK.test(last) && DIGIT_OR_FRACTION.test(text[end - 2])))
+  if (
+    digitOrFractionPattern.test(last) ||
+    (MARK.test(last) && digitOrFractionPattern.test(text[end - 2]))
+  )
     return true;
   if (!/[a-z]/i.test(last) || /[a-z]/i.test(text[at + 1] ?? '')) return false;
   if (wordEnd(end)) return true;
@@ -298,7 +344,7 @@ function afterNumber(at: number): boolean {
 
 function readRun(at: number, run: string): number {
   let end = at + run.length;
-  if (at === unitEnd && DIGIT_OR_FRACTION.test(run[+(run[0] === '.')])) {
+  if (at === unitEnd && digitOrFractionPattern.test(run[+(run[0] === '.')])) {
     if (run[0] === '.') {
       number('.');
       run = run.slice(1);
@@ -308,7 +354,8 @@ function readRun(at: number, run: string): number {
   let read: string | undefined = run;
   if (/^[\d.]+$/.test(run)) number(run);
   else {
-    read = readNumber(run, label, /[\p{L}'"′″]$/u.test(solid));
+    if (!slashFractionPattern) initComplexNumbers();
+    read = readNumber(run, label, quotedBeforePattern.test(solid));
     if (read === undefined) {
       if (normalizeForms()) {
         reset();
@@ -320,7 +367,7 @@ function readRun(at: number, run: string): number {
       rawAt = raw.length;
       return Infinity;
     }
-    label &&= NUMERALS.test(run);
+    label &&= numeralsPattern.test(run);
     for (let start = 0, end = 0; start < read.length; start = end) {
       while (digitOrPeriod(read.charCodeAt(end))) end++;
       if (end > start) number(read.slice(start, end));
@@ -356,9 +403,10 @@ function other(at: number): number {
       grow();
       return at;
     }
-    SIGNED.lastIndex = end;
-    if (SIGNED.test(text)) {
-      first ??= text.slice(0, at).search(NUMBER);
+    if (!signedPattern) initSigned();
+    signedPattern.lastIndex = end;
+    if (signedPattern.test(text)) {
+      first ??= text.slice(0, at).search(numberPattern);
       if (first < 0) {
         first = 0;
         character = '-';
@@ -369,7 +417,7 @@ function other(at: number): number {
   }
   put(character);
   solid = character;
-  label &&= /\p{N}/u.test(character);
+  label &&= (unicodeNumeralPattern || initUnicodeClasses(), unicodeNumeralPattern.test(character));
   return end;
 }
 
@@ -419,15 +467,15 @@ function piece(at: number): number {
     // Stryker disable next-line ConditionalExpression,EqualityOperator: the pattern below reads the same letters, and a letter that isn't ASCII after them.
     if (!(text.charCodeAt(end) > 127)) return word(at, text.slice(at, end), isUnit);
   }
-  if (code > 127 ? NUMBER_START.test(text[at]) : code > 43 && code < 58 && code !== 45) {
-    NUMBER_RUN.lastIndex = at;
-    NUMBER_RUN.test(text);
-    if (needsMore(NUMBER_RUN.lastIndex + 3)) {
+  if (code > 127 ? numberStartPattern.test(text[at]) : code > 43 && code < 58 && code !== 45) {
+    numberRunPattern.lastIndex = at;
+    numberRunPattern.test(text);
+    if (needsMore(numberRunPattern.lastIndex + 3)) {
       grow();
       return at;
     }
     // Stryker disable next-line MethodExpression: spaces at the end of a run change nothing in it, and readRun reads them as spaces.
-    return readRun(at, text.slice(at, NUMBER_RUN.lastIndex).trimEnd());
+    return readRun(at, text.slice(at, numberRunPattern.lastIndex).trimEnd());
   }
   if (asciiSpace(code)) {
     let end = at + 1;
@@ -449,9 +497,10 @@ function piece(at: number): number {
     reset();
     return 0;
   }
-  PIECE.lastIndex = at;
-  const [, spaces, letters] = PIECE.exec(text)!;
-  const pieceEnd = PIECE.lastIndex;
+  const pieceRegex = getPiece();
+  pieceRegex.lastIndex = at;
+  const [, spaces, letters] = pieceRegex.exec(text)!;
+  const pieceEnd = pieceRegex.lastIndex;
   if (needsMore(pieceEnd + 3)) {
     grow();
     return at;
@@ -470,6 +519,7 @@ function startTokens(
   initialChunk: number,
   eagerForm: boolean
 ): Token[] {
+  if (!numberRunPattern) initTokenizer();
   saved.push({
     raw,
     rawAt,

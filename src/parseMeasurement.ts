@@ -10,15 +10,8 @@ import {
   tokenAt,
   type Token,
 } from './tokenize';
-import { MULTIPLIERS, NUMBER_WORDS, parseDecimal, readNumberTokens } from './wordsToNumber';
-import {
-  FUZZY_TYPOS,
-  LABEL_ALIASES,
-  NEXT_PART,
-  UNIT_ALIASES,
-  UNIT_TYPES,
-  unitConversions,
-} from './units';
+import { getNumberWords, multiplierValue, parseDecimal, readNumberTokens } from './wordsToNumber';
+import { FUZZY_TYPOS, NEXT_PART, UNIT_ALIASES, UNIT_TYPES, unitConversions } from './units';
 import { ParseOptions, ParsedValue, Match, MeasurementType, Unit } from './types';
 
 type Tokens = Token[];
@@ -27,43 +20,69 @@ type Part = QualifiedMatch & { end: number; suffix?: boolean };
 type Expression = { parsed: ParsedValue; end: number };
 const closeOf = (word: string | undefined): string | undefined =>
   word === '(' ? ')' : word === '[' ? ']' : undefined;
-const NUMERIC_WORDS = new Set([
-  ...NUMBER_WORDS.keys(),
-  ...MULTIPLIERS.keys(),
-  'and',
-  'a',
-  'an',
-  'half',
-  'point',
-]);
-const QUALIFIERS = new Set(['about', 'around', 'roughly', 'approximately', 'approx.']);
-const PAIR_SEPARATORS = new Set([',', ';', '/', 'and', '(', '[']);
-const OPENING_WORDS = new Set([
-  'i',
-  'weigh',
-  'my',
-  'height',
-  'weight',
-  'a',
-  'an',
-  'point',
-  'approx',
-  ...QUALIFIERS,
-  ...NUMBER_WORDS.keys(),
-  ...MULTIPLIERS.keys(),
-  ...UNIT_ALIASES.height.flat(),
-  ...UNIT_ALIASES.weight.flat(),
-]);
+const QUALIFIER_LIST = ['about', 'around', 'roughly', 'approximately', 'approx.'] as const;
+const isPairSeparator = (word: string): boolean =>
+  word === ',' || word === ';' || word === '/' || word === 'and' || word === '(' || word === '[';
 const NON_ASCII_START = /[¼-¾⅐-⅞↉㎝㎏Kİ]/;
-const LONG_ASCII_UNITS = new Map<string, Unit>();
-for (const group of [UNIT_ALIASES.height, UNIT_ALIASES.weight]) {
-  for (const aliases of group) {
-    for (const alias of aliases) {
-      // Stryker disable next-line ConditionalExpression: matchAsciiUnit handles lengths 1..3 inline, so shorter aliases in this map are never looked up.
-      if (alias.length >= 4) LONG_ASCII_UNITS.set(alias, aliases[0]);
+
+let numericWords: Set<string> | undefined;
+let qualifiers: Set<string> | undefined;
+let openingWords: Set<string> | undefined;
+let longAsciiUnits: Map<string, Unit> | undefined;
+let dashPattern: RegExp | undefined;
+
+const getNumericWords = (): Set<string> =>
+  numericWords ||
+  (numericWords = new Set([
+    ...getNumberWords().keys(),
+    'hundred',
+    'thousand',
+    'and',
+    'a',
+    'an',
+    'half',
+    'point',
+  ]));
+
+const getQualifiers = (): Set<string> => qualifiers || (qualifiers = new Set(QUALIFIER_LIST));
+
+const getOpeningWords = (): Set<string> =>
+  openingWords ||
+  (openingWords = new Set([
+    'i',
+    'weigh',
+    'my',
+    'height',
+    'weight',
+    'a',
+    'an',
+    'point',
+    'approx',
+    ...QUALIFIER_LIST,
+    ...getNumberWords().keys(),
+    'hundred',
+    'thousand',
+    ...UNIT_ALIASES.height.flat(),
+    ...UNIT_ALIASES.weight.flat(),
+  ]));
+
+function getLongAsciiUnits(): Map<string, Unit> {
+  if (!longAsciiUnits) {
+    const units = new Map<string, Unit>();
+    for (const group of [UNIT_ALIASES.height, UNIT_ALIASES.weight]) {
+      for (const aliases of group) {
+        for (const alias of aliases) {
+          // Stryker disable next-line ConditionalExpression: matchAsciiUnit handles lengths 1..3 inline, so shorter aliases in this map are never looked up.
+          if (alias.length >= 4) units.set(alias, aliases[0]);
+        }
+      }
     }
+    longAsciiUnits = units;
   }
+  return longAsciiUnits;
 }
+
+const getDash = (): RegExp => dashPattern || (dashPattern = new RegExp('[\\p{Dash}−]', 'u'));
 
 const isAsciiSpace = (code: number): boolean => code === 32 || (code >= 9 && code <= 13);
 const isAsciiDigit = (code: number): boolean => code >= 48 && code <= 57;
@@ -122,7 +141,7 @@ function matchAsciiUnit(input: string, start: number, len: number): Unit | undef
     }
     return undefined;
   }
-  return LONG_ASCII_UNITS.get(input.slice(start, start + len).toLowerCase());
+  return getLongAsciiUnits().get(input.slice(start, start + len).toLowerCase());
 }
 
 function scanAsciiUnit(
@@ -162,6 +181,7 @@ function scanAsciiUnit(
     // Stryker disable next-line ConditionalExpression: longest unit alias is 11 chars, so longer words fail lookup either way; early exit avoids slicing long non-unit words.
     if (end - start > 11) return undefined;
   }
+  if (end === start) return undefined;
   scanPos = end;
   return matchAsciiUnit(input, start, end - start);
 }
@@ -257,7 +277,7 @@ function canStart(input: string, start: number, fuzzy?: boolean): boolean {
       const after = input.charCodeAt(end);
       if (after > 127) return true;
       const word = input.slice(start, end).toLowerCase();
-      if (OPENING_WORDS.has(word)) return true;
+      if (getOpeningWords().has(word)) return true;
       if (!fuzzy) return false;
       if (FUZZY_TYPOS.has(word)) return true;
       if (!'ficmpk'.includes(word[0])) return false;
@@ -270,12 +290,11 @@ function canStart(input: string, start: number, fuzzy?: boolean): boolean {
   return NON_ASCII_START.test(ch);
 }
 
-const DASH = /[\p{Dash}−]/u;
 const isDash = (word: string): boolean => {
   if (word === '-') return true;
   // Stryker disable next-line ConditionalExpression,EqualityOperator: tokenize emits DASH chars alone and '-' is the only one <= 128, so if (false) and <= 128 only skip the regex.
   if (word.charCodeAt(0) < 128) return false;
-  return DASH.test(word);
+  return getDash().test(word);
 };
 
 let tokens: Tokens;
@@ -306,14 +325,19 @@ function isDigitToken(word: string): boolean {
   return true;
 }
 
+function isNumericWord(word: string): boolean {
+  const code = word.charCodeAt(0);
+  return code >= 97 && code <= 122 && getNumericWords().has(word);
+}
+
 function isNumericToken(word: string): boolean {
-  return isDigitToken(word) || NUMERIC_WORDS.has(word);
+  return isDigitToken(word) || isNumericWord(word);
 }
 
 function numberValue(words: string[]): number | null {
   let offset = 0;
   if (words[0] === 'a' || words[0] === 'an') {
-    if (!NUMBER_WORDS.has(words[1]) && !MULTIPLIERS.has(words[1])) return failReading(0);
+    if (!getNumberWords().has(words[1]) && !multiplierValue(words[1])) return failReading(0);
     words = words.slice(1);
     offset = 1;
   }
@@ -334,7 +358,7 @@ function numberValue(words: string[]): number | null {
   let value = whole.value + 0.5;
   let previous = whole.value;
   for (let at = half + 1; at < words.length; at++) {
-    const multiplier = MULTIPLIERS.get(words[at]);
+    const multiplier = multiplierValue(words[at]);
     if (!multiplier || multiplier <= previous) return failReading(at + offset);
     value *= multiplier;
     previous = multiplier;
@@ -366,15 +390,16 @@ function result(parts: QualifiedMatch[], input: string, normalizedUnit?: Unit): 
 
 function shorthand(): [feet: number, inches: number] | undefined {
   const feet = get(0)!;
-  const words = NUMBER_WORDS.get(feet.text) ?? 0;
+  const isDigits = /^\d+$/.test(feet.text);
+  const words = isDigits ? 0 : (getNumberWords().get(feet.text) ?? 0);
   const isWords = words > 2 && words < 9;
-  if (!isWords && !/^\d+$/.test(feet.text)) return undefined;
+  if (!isWords && !isDigits) return undefined;
   const dash = get(1);
   if (!dash || dash.text !== '-' || feet.end !== dash.start) return undefined;
   const inches = get(2);
   if (!inches || dash.end !== inches.start || get(3)) return undefined;
   if (isWords) {
-    const value = NUMBER_WORDS.get(inches.text);
+    const value = getNumberWords().get(inches.text);
     return value === undefined ? undefined : [words, value];
   }
   return /^(?:\d*\.)?\d+$/.test(inches.text) ? [+feet.text, +inches.text] : undefined;
@@ -537,7 +562,7 @@ function parseTokens(
       if (!onlyType) return null;
       const separator = text(first.end);
       const bracket = closeOf(separator);
-      if (!PAIR_SEPARATORS.has(separator)) return null;
+      if (!isPairSeparator(separator)) return null;
       const second = expression(first.end + (bracket ? 0 : 1), Infinity, bracket);
       if (!second || get(second.end) || second.parsed.type === first.parsed.type) return null;
       if (second.parsed.type === onlyType) chosen = second;
@@ -569,7 +594,7 @@ function readNumber(start: number, limit: number): number | null {
           next === '-' &&
           adjacent(start, nextIndex) &&
           adjacent(nextIndex, nextIndex + 1) &&
-          NUMERIC_WORDS.has(text(nextIndex + 1))
+          isNumericWord(text(nextIndex + 1))
         ))
     ) {
       return setNumber(firstDecimal, nextIndex, limit);
@@ -623,7 +648,8 @@ function readUnit(start: number, prefix: boolean): { unit: Unit; end: number } |
   if (prefix && assignment) at++;
   if (
     prefix &&
-    (LABEL_ALIASES.has(alias) ||
+    (alias === 'in' ||
+      alias === 'm' ||
       alias === "'" ||
       alias === '"' ||
       alias === '′' ||
@@ -756,7 +782,7 @@ function expression(start: number, limit: number, close?: string): Expression | 
       if (text(at) === 'is' || text(at) === ':' || text(at) === '=') at++;
     } else if (at !== start) return null;
   }
-  if (QUALIFIERS.has(text(at))) at++;
+  if (getQualifiers().has(text(at))) at++;
   const first = readPart(at, limit);
   if (
     !first ||

@@ -98,8 +98,9 @@ changes `src/` must add an entry whose `source` is the ticket on its `Fixes` or 
 - **Regexes:** `tests/regexBacktracking.test.ts` checks each regex literal and `RegExp` call in
   `src/` with [recheck](https://makenowjust-labs.github.io/recheck/). It fails when a regex can
   backtrack in super-linear time, or when it cannot check a `RegExp` call, such as one in a
-  function. CodeQL also has ReDoS rules, but it did not report `/\.+$/` and `/;+$/` while `src/`
-  had them. The test finds both, and it runs in `pnpm test`.
+  parameterized function, one that reads mutable state, or one that the test never runs. CodeQL
+  also has ReDoS rules, but it did not report `/\.+$/` and `/;+$/` while `src/` had them. The test
+  finds both, and it runs in `pnpm test`.
 - **Dependencies:** `dependency-audit.yml` runs this command on `main` each night. It fails for each
   advisory that `.github/accepted-advisories.json` does not list:
 

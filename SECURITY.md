@@ -59,7 +59,8 @@ Mitigations:
   `js/polynomial-redos`). Threat 4 says how CodeQL runs.
 - `tests/regexBacktracking.test.ts` checks each regular expression literal and `RegExp` call in `src/`
   with `recheck`, on each PR and each push to `main`. It fails when one can backtrack in super-linear
-  time, or when it cannot check a `RegExp` call, such as one in a function.
+  time, or when it cannot check a `RegExp` call, such as one in a parameterized function, one that
+  reads mutable state, or one that the test never runs.
 
 Gaps:
 

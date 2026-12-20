@@ -1,13 +1,19 @@
-export const NUMBER_WORDS = new Map(
-  'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety'
-    .split(' ')
-    .map((word, index): [string, number] => [word, index <= 19 ? index : (index - 18) * 10])
-);
+export const NUMBER_WORD_LIST =
+  'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety';
 
-export const MULTIPLIERS = new Map<string, number>([
-  ['hundred', 100],
-  ['thousand', 1000],
-]);
+let numberWords: Map<string, number> | undefined;
+
+export const getNumberWords = (): Map<string, number> =>
+  numberWords ||
+  (numberWords = new Map(
+    NUMBER_WORD_LIST.split(' ').map((word, index): [string, number] => [
+      word,
+      index <= 19 ? index : (index - 18) * 10,
+    ])
+  ));
+
+export const multiplierValue = (word: string | undefined): number =>
+  word === 'hundred' ? 100 : word === 'thousand' ? 1000 : 0;
 
 export interface NumberReading {
   value: number | null;
@@ -57,7 +63,7 @@ export function readNumberTokens(tokens: readonly string[]): NumberReading {
 
     let number = parseDecimal(word);
     let wordNumber: number | undefined;
-    if (number === undefined) number = wordNumber = NUMBER_WORDS.get(word);
+    if (number === undefined) number = wordNumber = getNumberWords().get(word);
 
     if (number !== undefined) {
       if (wordCount > 0) {
@@ -115,7 +121,7 @@ export function readNumberTokens(tokens: readonly string[]): NumberReading {
     if (isDigits(word)) {
       digits += word;
     } else {
-      const number = NUMBER_WORDS.get(word);
+      const number = getNumberWords().get(word);
       if (number === undefined || number >= 10) return { value: null, invalidAt: index };
       digits += number;
     }
