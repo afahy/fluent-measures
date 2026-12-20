@@ -32,6 +32,7 @@ pnpm check:api             # compare the build's exported types with api-report.
 pnpm check:api --update    # rewrite api-report.d.ts
 pnpm test:package          # run the result tests against dist/, after pnpm build
 pnpm check                 # all of the above checks
+pnpm bench                 # build dist/ and measure the parser speed
 pnpm changeset             # add a changeset
 pnpm docs:build            # build the docs site into build/docs/
 pnpm docs:preview          # copy docs/ to .docs-preview/ with palette controls
@@ -65,6 +66,21 @@ The second file is only for ESLint. If a rule is wrong for this code, turn it of
 
 The budgets are 7.0 kB for `dist/index.js` and 7.0 kB for `dist/index.cjs`, minified and
 Brotli-compressed. `.size-limit.cjs` sets them; if this note disagrees, that file is right.
+
+### Benchmarks
+
+`pnpm bench` builds `dist/` and measures it with the files in `bench/`. `typical.bench.ts` has
+README and `PARSING.md` examples and the measurement corpus. `worstCase.bench.ts` has the timing
+test inputs and inputs at the default `maxLength`. `pnpm check` doesn't run the benchmarks, and
+they don't count toward coverage or mutation testing.
+
+On each PR, the Benchmark workflow builds `main` and the PR, and measures both builds in turns on
+one runner. The job summary shows the times side by side. A slower result doesn't fail the PR. To
+compare two builds on your machine:
+
+```bash
+node .github/scripts/bench-compare.mjs <base build>/index.js dist/index.js
+```
 
 ### Measurement corpus
 

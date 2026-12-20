@@ -10,7 +10,7 @@ on:
   issue_comment:
     types: [created, edited, deleted]
   workflow_run:
-    workflows: [CI, Commitlint, Regression test, Evidence]
+    workflows: [CI, Commitlint, Regression test, Evidence, Benchmark]
     types: [in_progress, completed]
   schedule:
     - cron: '*/30 * * * *'

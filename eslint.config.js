@@ -21,6 +21,7 @@ const compilerChecks = Object.fromEntries(
 const TS_TESTS = 'tests/**/*.{ts,mts,cts,tsx}';
 const JS_TESTS = 'tests/**/*.{js,mjs,cjs,jsx}';
 const ROOT_TS_CONFIGS = '*.ts';
+const BENCHMARKS = 'bench/**/*.ts';
 const SCRIPT_TYPES = '.github/scripts/**/*.d.mts';
 // The parser can't give type information for a path that isn't in a TypeScript project, such as the
 // virtual paths in tests/lintFormats.test.ts. Those paths get only the rules without types.
@@ -106,7 +107,7 @@ export default [
   },
   eslint.configs.recommended,
   {
-    files: ['src/**/*.ts', TS_TESTS, ROOT_TS_CONFIGS, SCRIPT_TYPES],
+    files: ['src/**/*.ts', TS_TESTS, ROOT_TS_CONFIGS, BENCHMARKS, SCRIPT_TYPES],
     languageOptions: {
       parser: tsParser,
       parserOptions: {
@@ -200,7 +201,7 @@ export default [
     rules: { '@typescript-eslint/unbound-method': 'off' },
   },
   {
-    files: [TS_TESTS, ROOT_TS_CONFIGS, SCRIPT_TYPES],
+    files: [TS_TESTS, ROOT_TS_CONFIGS, BENCHMARKS, SCRIPT_TYPES],
     rules: { 'no-undef': 'off' },
   },
   {

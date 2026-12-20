@@ -289,7 +289,7 @@ describe('the lint config for each test format', () => {
   });
 
   it('finds promises with type information in each TypeScript file and script', async () => {
-    const nested = ['src', 'tests', '.github', '.claude/skills'].flatMap(directory =>
+    const nested = ['src', 'tests', 'bench', '.github', '.claude/skills'].flatMap(directory =>
       readdirSync(join(root, directory), { encoding: 'utf8', recursive: true }).map(
         file => `${directory}/${file.replace(/\\/g, '/')}`
       )
@@ -302,6 +302,7 @@ describe('the lint config for each test format', () => {
       expect.arrayContaining([
         'src/index.ts',
         'tests/timing.ts',
+        'bench/typical.bench.ts',
         'tsup.config.ts',
         '.github/scripts/pr-state.d.mts',
         '.github/scripts/pr-state.mjs',
