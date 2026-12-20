@@ -149,7 +149,12 @@ Mitigations:
   installs with `--frozen-lockfile`.
 - pnpm 10 does not run the install scripts of dependencies unless the project allows them.
   `package.json` pins the pnpm version and allows none.
-- The workflows pin `pnpm/action-setup` and `anthropics/claude-code-action` to a commit SHA.
+- Each workflow and `.github/actions/setup/action.yml` use each action by commit SHA, with its
+  version in a comment. `tests/workflowActionPins.test.ts` tests this. A repository setting also
+  makes a job fail if it uses an action by tag or branch.
+- Each month, Dependabot opens a PR for the new minor and patch versions of the actions, and a PR
+  for the new major versions. Each PR updates the commit SHA and the version comment.
+  `.github/dependabot.yml` configures this.
 - Each workflow in `.github/workflows/` declares `contents: read` as its default token permission.
   Only `release-candidate.yml` (`actions: read`) and `release-docs.yml` (`actions: write`) add to
   that default. A job that needs more access declares it.
@@ -177,10 +182,13 @@ Gaps:
 - The dependency audit is a nightly run, not a check on a PR. A PR can thus add a dependency with a
   known vulnerability, and a failed audit blocks no merge and no release. The audit does not cover
   GitHub Actions, the pinned pnpm, or the tools that a workflow runs with `npx`.
-- `.github/dependabot.yml` sets `open-pull-requests-limit: 0`, so Dependabot opens no PR for a
-  routine version update. The file covers npm packages, not GitHub Actions.
-- Most workflows use GitHub's own actions by version tag, such as `actions/checkout@v4`, not by
-  commit SHA. This includes `release-candidate.yml` and `deploy-docs.yml`.
+- For npm packages, `.github/dependabot.yml` sets `open-pull-requests-limit: 0`, so Dependabot opens
+  no PR for a routine version update of a package.
+- Dependabot gives no alert for an action that a workflow uses by commit SHA. Its PRs for newer
+  versions come one time each month, and a person must merge them. An action with a known
+  vulnerability can thus stay for a month or more. Dependabot does not update
+  `anthropics/claude-code-action`, because `tests/claudeReviewWorkflow.test.ts` requires its commit
+  SHA. A person must update that action and the test.
 - The `package` job in `.github/workflows/ci.yml` runs `publint` and `@arethetypeswrong/cli` with
   `npx` at exact versions. `dependency-audit.yml` runs a newer pnpm in the same way. The lock file does
   not cover these tools or their dependencies, and npm can run their install scripts.
@@ -202,6 +210,9 @@ Mitigations:
   the release tag. `tests/releaseScripts.test.ts` tests these steps.
 - `RELEASING.md` requires the maintainer's approval for the exact version and commit SHA. It also
   forbids a person to give npm credentials to an agent.
+- GitHub rulesets protect the release tags and the `verified-docs` branch. No person and no token
+  can move or delete a `v*` tag, and only a repository administrator can create one. No person and
+  no token can delete `verified-docs` or force-push to it.
 
 Gaps:
 
@@ -213,8 +224,8 @@ Gaps:
 - The repository cannot show the 2FA and token settings of the npm account.
 - The digest argument of `pnpm release:publish` is optional. Without it, the script compares the
   package only with the record in the same checkout.
-- On 2026-12-19, no GitHub ruleset protects the release tags or the `verified-docs` branch. The only
-  ruleset covers the default branch.
+- A repository administrator can change or delete a ruleset. A workflow token that can write to the
+  repository can still add a commit to `verified-docs`.
 
 ### 6. Untrusted text that reaches CI workflows and agents
 
@@ -223,7 +234,8 @@ A PR, comment or issue contains a shell command, a workflow command or instructi
 Mitigations:
 
 - No workflow uses `pull_request_target`. For a PR from a fork, GitHub gives a `pull_request`
-  workflow a read-only token and no secrets.
+  workflow a read-only token and no secrets. A repository setting stops each workflow run for a PR
+  from a person outside the repository until the maintainer approves it.
 - `commitlint.yml`, `evidence.yml` and `regression-test.yml` pass the PR title or body to a script
   as an environment variable, not as part of a shell command.
 - `.github/scripts/workflow-commands.mjs` escapes the PR text in the annotations and file lists that
@@ -274,14 +286,20 @@ These settings are not files, so a commit cannot show a change to them. The valu
 | `Main` ruleset                         | PRs only, squash merges only, no force-push, no deletion                                                                 |
 | Required status checks in `Main`       | `ci-ok`, `Validate commits and PR title`, `Regression test fails without the fix`                                        |
 | Other rules in `Main`                  | CodeQL: no security alert of high severity or above, and no error. Code quality: no error. Copilot review: on each push. |
+| `Release tags: no change` ruleset      | `v*` tags: no update, no force-push, no deletion. No person can bypass it.                                               |
+| `Release tags: creation` ruleset       | `v*` tags: only a repository administrator creates one                                                                   |
+| `Verified docs` ruleset                | `verified-docs` branch: no force-push, no deletion. No person can bypass it.                                             |
 | Secret scanning and push protection    | On                                                                                                                       |
 | Dependabot alerts and security updates | On                                                                                                                       |
-| Approval for workflow runs from a fork | Only for a first-time contributor                                                                                        |
-| Permitted GitHub Actions               | All actions, with no required commit SHA                                                                                 |
+| Approval for workflow runs from a fork | For each contributor from outside the repository                                                                         |
+| Permitted GitHub Actions               | All actions, each by full commit SHA                                                                                     |
 
-To read the two public settings again, run these commands:
+To read the public settings again, run these commands:
 
 ```bash
 gh api repos/afahy/fluent-measures/private-vulnerability-reporting
 gh api repos/afahy/fluent-measures/rulesets/23835447
+gh api repos/afahy/fluent-measures/rulesets/30021707
+gh api repos/afahy/fluent-measures/rulesets/30021708
+gh api repos/afahy/fluent-measures/rulesets/30021709
 ```
