@@ -103,7 +103,6 @@ describe('mutation shard boundaries', () => {
 
   it('gives each other file, whole, to one shard', () => {
     expect.assertions(8);
-    // `constructor` and `toString` are inherited properties of the table of large files.
     for (const file of ['src/units.ts', 'src/new.ts', 'constructor', 'toString']) {
       expect(shards.filter(shard => selection(shard, file, 'export {};\n'))).toEqual(['6']);
       expect(selection('6', file, 'export {};\n')).toBe(true);

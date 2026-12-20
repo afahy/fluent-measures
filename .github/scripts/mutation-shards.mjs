@@ -8,10 +8,6 @@ import { fullInventory, mutantKey } from './mutation-inventory.mjs';
 
 const parser = 'src/parseMeasurement.ts';
 const tokenizer = 'src/tokenize.ts';
-// The shards that share each large file, in source order. A shard's range starts at the first
-// line that begins with the given text, and ends before the next shard's range. The first range
-// starts at line 1. Each start is a top-level declaration, so that no mutant spans two ranges.
-// The starts give each shard about the same run time, not the same number of mutants.
 const splits = {
   [tokenizer]: [
     ['1'],
@@ -29,7 +25,6 @@ const splits = {
     ['10', 'function expression('],
   ],
 };
-// The shard that also takes each other file, whole.
 const others = '6';
 export const shards = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
 const inputsPath = 'reports/mutation-inputs/inventory.json';
@@ -52,7 +47,6 @@ export function selection(shard, file, source) {
   const lines = source.split('\n');
   const starts = split.map(([, text], part) => {
     if (part === 0) return 0;
-    // The first match is the first overload of a function that has overloads.
     const found = lines.findIndex(line => line.startsWith(text));
     if (found < 0) {
       throw new Error(
