@@ -372,15 +372,18 @@ describe('parseMeasurement ASCII fast path integration', () => {
     ['72', { defaultUnit: 'in' }, 72, 'in', 'height'],
     ['180 lbs', { fuzzy: true }, 180, 'lb', 'weight'],
   ] as readonly (readonly [string, ParseOptions | undefined, number, Unit, MeasurementType])[])(
-    'parses %j without calling tokenize or readNumberTokens',
+    'parses %j without calling openTokens, tokenize, or readNumberTokens',
     (raw, options, value, unit, type) => {
+      const openSpy = vi.spyOn(tokenizer, 'openTokens');
       const tokenizeSpy = vi.spyOn(tokenizer, 'tokenize');
       const numberSpy = vi.spyOn(numbers, 'readNumberTokens');
       try {
         expect(parseMeasurement(raw, options)).toMatchObject({ value, unit, type, raw });
+        expect(openSpy).not.toHaveBeenCalled();
         expect(tokenizeSpy).not.toHaveBeenCalled();
         expect(numberSpy).not.toHaveBeenCalled();
       } finally {
+        openSpy.mockRestore();
         tokenizeSpy.mockRestore();
         numberSpy.mockRestore();
       }
@@ -402,12 +405,12 @@ describe('parseMeasurement ASCII fast path integration', () => {
   ] as readonly (readonly [string, ParseOptions | undefined, number, Unit])[])(
     'falls back to the general parser cleanly for %j',
     (raw, options, value, unit) => {
-      const tokenizeSpy = vi.spyOn(tokenizer, 'tokenize');
+      const openSpy = vi.spyOn(tokenizer, 'openTokens');
       try {
         expect(parseMeasurement(raw, options)).toMatchObject({ value, unit, raw });
-        expect(tokenizeSpy).toHaveBeenCalledTimes(1);
+        expect(openSpy).toHaveBeenCalledTimes(1);
       } finally {
-        tokenizeSpy.mockRestore();
+        openSpy.mockRestore();
       }
     }
   );

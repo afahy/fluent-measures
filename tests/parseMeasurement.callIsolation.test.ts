@@ -155,6 +155,29 @@ describe('call isolation across hoisted parser state', () => {
     }
   );
 
+  it('restores lazy tokenizer state when outer input has unscanned tokens after a re-entrant call', () => {
+    const original = Number.isInteger;
+    const nestedResults: ReturnType<typeof parseMeasurement>[] = [];
+    const spy = vi.spyOn(Number, 'isInteger').mockImplementationOnce(value => {
+      nestedResults.push(parseMeasurement('about 180 lbs', { normalizedUnit: 'kg' }));
+      return original(value);
+    });
+    try {
+      expect(parseMeasurement('about 5 ft 11 in, 70 kg', { type: 'weight' })).toEqual({
+        value: 70,
+        unit: 'kg',
+        type: 'weight',
+        raw: 'about 5 ft 11 in, 70 kg',
+        matches: [{ value: 70, unit: 'kg' }],
+      });
+      expect(nestedResults).toHaveLength(1);
+      expect(nestedResults[0]).toMatchObject({ unit: 'kg', type: 'weight', raw: 'about 180 lbs' });
+      expect(nestedResults[0]?.value).toBeCloseTo(81.6466266, 6);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('restores number-reading state on re-entrant calls inside readNumber', () => {
     const original = Number.isInteger;
     const nestedResults: ReturnType<typeof parseMeasurement>[] = [];
