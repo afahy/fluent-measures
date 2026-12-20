@@ -30,11 +30,21 @@ const PASSIVE_SUPPORT_RE = /\b(?:is|are)\s+(?:not\s+)?supported\b/gi;
 function decodeEntities(text: string): string {
   return text
     .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'");
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&');
+}
+
+function removeComments(html: string): string {
+  let previous: string;
+  let text = html;
+  do {
+    previous = text;
+    text = text.replace(/<!--[\s\S]*?-->/g, '');
+  } while (text !== previous);
+  return text;
 }
 
 function normalizeText(html: string, maskCode: boolean): string {
@@ -49,8 +59,7 @@ function extractProseBlocks(html: string): ProseBlock[] {
   const mainEnd = html.indexOf('</main>');
   const region = mainStart >= 0 && mainEnd > mainStart ? html.slice(mainStart, mainEnd) : html;
 
-  const stripped = region
-    .replace(/<!--[\s\S]*?-->/g, '')
+  const stripped = removeComments(region)
     .replace(/<pre\b[\s\S]*?<\/pre\s*>/g, '')
     .replace(/<svg\b[\s\S]*?<\/svg\s*>/g, '')
     .replace(/<nav\b[\s\S]*?<\/nav\s*>/g, '')
@@ -236,5 +245,24 @@ describe('docs Simplified Technical English and plain-language checks', () => {
     expect(codeOnly.contractions).toEqual([]);
     expect(codeOnly.disallowedWords).toEqual([]);
     expect(codeOnly.passiveSupport).toEqual([]);
+  });
+
+  it('removes a comment that the first removal leaves in the text', () => {
+    const nested = proseViolations(`
+      <main>
+        <p>The parser reads <!<!-- a -->-- b > utilize --> one entry.</p>
+      </main>
+    `);
+    expect(nested.sentenceCount).toBe(1);
+    expect(nested.disallowedWords).toEqual([]);
+  });
+
+  it('decodes an escaped entity one time', () => {
+    const escaped = proseViolations(`
+      <main>
+        <p>Write &amp;lt;b&amp;gt; to utilize bold text.</p>
+      </main>
+    `);
+    expect(escaped.disallowedWords).toEqual(['[utilize] Write &lt;b&gt; to utilize bold text.']);
   });
 });
