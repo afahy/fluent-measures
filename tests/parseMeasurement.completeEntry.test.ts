@@ -58,6 +58,8 @@ describe('approved complete-entry contract', () => {
     '5 ft and −11 in',
     'about (around 70 kg)',
     'height (height 180 cm)',
+    'my 180 lbs',
+    'ft 5-10 in',
     '5 ft in: and 70 kg',
     '1 m cm: and 70 kg',
   ])('rejects the invalid join or incomplete wrapped expression in %s', raw => {
@@ -84,6 +86,8 @@ describe('approved complete-entry contract', () => {
   it.each([
     ['ft: 5,−11 in', 71, 'in', 5, 'ft', 11],
     ['m: 1,−80 cm', 180, 'cm', 1, 'm', 80],
+    ['ft 5-ten in', 70, 'in', 5, 'ft', 10],
+    ['m: 1-eighty cm', 180, 'cm', 1, 'm', 80],
   ] as const)(
     'retains the specifically allowed comma and Unicode height join in %s',
     (raw, value, unit, larger, largerUnit, smaller) => {

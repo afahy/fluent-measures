@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement, type ParseOptions } from '../src';
-import { tokenize } from '../src/tokenize';
+import { T_NUM_WORD, T_OTHER, T_UNIT, tokenize, UNITS } from '../src/tokenize';
 
 const off: (ParseOptions | undefined)[] = [undefined, {}, { fuzzy: false }];
 
@@ -73,11 +73,19 @@ describe('the number-word typos on the fuzzy typo list', () => {
     expect(parseMeasurement(raw, { fuzzy: true })).toBeNull();
   });
 
-  it('writes number-word typos, and leaves unit typos for matchUnit', () => {
-    const texts = (fuzzy?: boolean): string[] =>
-      tokenize('fourty kilgrm NINTY', fuzzy).map(({ text }) => text);
-    expect(texts(true)).toEqual(['forty', 'kilgrm', 'ninety']);
-    expect(texts()).toEqual(['fourty', 'kilgrm', 'ninty']);
+  it('resolves fuzzy number-word and unit typos in fuzzy mode only', () => {
+    const pairs = (fuzzy?: boolean): [number, number][] =>
+      tokenize('fourty kilgrm NINTY', fuzzy).map(({ kind, value }) => [kind, value]);
+    expect(pairs(true)).toEqual([
+      [T_NUM_WORD, 40],
+      [T_UNIT, UNITS.indexOf('kg')],
+      [T_NUM_WORD, 90],
+    ]);
+    expect(pairs()).toEqual([
+      [T_OTHER, 0],
+      [T_OTHER, 0],
+      [T_OTHER, 0],
+    ]);
   });
 });
 
