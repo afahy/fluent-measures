@@ -92,7 +92,7 @@ since the release commit, start one with `gh workflow run nightly.yml --ref main
 
 Also look for a failed `fuzz` job in each Nightly run since the last release. Each run uses a new
 seed, so a later pass doesn't clear that failure. Before you release, make sure that its input
-passes on the release commit ("Unicode fuzz test" in `CONTRIBUTING.md`).
+passes on the release commit.
 
 ## 3. Fetch the validated release candidate
 

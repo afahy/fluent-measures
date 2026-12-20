@@ -28,7 +28,13 @@ from each judge.
 
 - Edit only the files in the folder of `{TARGET}`. Don't touch `README.md`, `PARSING.md`,
   `src/`, `tests/`, `.changeset/`, `.github/`, `package.json` or a config file.
-- If you change `docs/site.css`, build `docs/tailwind.css` again, as `CONTRIBUTING.md` says.
+- If you change `docs/site.css`, build `docs/tailwind.css` again:
+
+  ```bash
+  pnpm dlx tailwindcss@3.4.17 -c docs/tailwind.config.cjs -o docs/tailwind.css
+  pnpm exec prettier --write docs/tailwind.css
+  ```
+
 - Don't commit, branch or push. The agent that started you commits each round.
 
 ## Gates
@@ -36,13 +42,15 @@ from each judge.
 When you finish, run each gate in "2. Gates" of `.claude/skills/design-hill-climb/SKILL.md`, in
 `{REPO}`. Each one must pass. Don't change a test, a lint rule or the spell checker's word list to
 make a gate pass (pull request rule 3 in `.claude/skills/pull-request/SKILL.md`). Reword or reformat
-the page instead. If `pnpm` isn't on PATH, follow `CONTRIBUTING.md`, and never use `--no-verify`.
+the page instead. If `pnpm` isn't on PATH, the git hooks find it through `.husky/bin/pnpm`. Never
+use `--no-verify`.
 
 ## Look at it
 
-Take screenshots with `pnpm docs:shot` at 1440px and 390px, in light and in dark. `CONTRIBUTING.md`
-lists its arguments. Headless Chrome's `--window-size` can't go below about 500px, so don't use it
-for phone widths. Look at the images, and fix what you find in the parts that you changed. Then
+Take screenshots with `pnpm docs:shot` at 1440px and 390px, in light and in dark. Its arguments are
+`--width`, `--height`, `--scheme` (`light` or `dark`), `--full` and `--out`. Headless Chrome's
+`--window-size` can't go below about 500px, so don't use it for phone widths. Look at the images,
+and fix what you find in the parts that you changed. Then
 review your own change as a picky judge would, at 1440, 820 and 390px, in light and in dark.
 Write scratch files only in `{SCRATCH}`.
 

@@ -14,8 +14,8 @@ The page: {PAGE_URL}
 This is a read-only assessment. Do not edit repository files or run git commands. Write only
 in your scratch folder, `{SCRATCH}`. Do not start other agents.
 
-Read only the page and its assets, the named content specifications, the supplied reference
-images, and `CONTRIBUTING.md` for screenshot command arguments. Do not read skill files,
+Read only the page and its assets, the named content specifications and the supplied reference
+images. Do not read skill files,
 calibration records, run folders other than the supplied images and your scratch folder,
 earlier reviews, git history, or ticket and PR discussions. Do not seek earlier scores or the
 coordinator's desired score. If any appears in your context, report the exposure.
@@ -26,7 +26,8 @@ Product constraints:
 
 ## Inspect the page
 
-Run `pnpm docs:shot` in `{REPO}`. Take and inspect screenshots at 1440px and 390px, in light
+Run `pnpm docs:shot` in `{REPO}`. Its arguments are `--width`, `--height`, `--scheme` (`light` or
+`dark`), `--full` and `--out`. Take and inspect screenshots at 1440px and 390px, in light
 and dark, saving them to your scratch folder. Use normal viewport heights while scrolling;
 full-page captures can misplace sticky elements. Read the page's HTML, CSS and JavaScript,
 and check hover, keyboard focus and accessibility.

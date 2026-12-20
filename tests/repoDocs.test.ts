@@ -72,7 +72,6 @@ const markdownFiles = repoFiles.filter(file => file.endsWith('.md'));
 const agentDocFiles = markdownFiles.filter(
   file =>
     file === 'AGENTS.md' ||
-    file === 'CONTRIBUTING.md' ||
     file === 'RELEASING.md' ||
     file === 'SECURITY.md' ||
     file.startsWith('.claude/skills/')
@@ -228,26 +227,7 @@ describe('spellcheck and config coverage', () => {
   });
 });
 
-describe('CONTRIBUTING.md budgets', () => {
-  const contributing = readText('CONTRIBUTING.md');
-
-  it('matches the ESM and CJS size budgets in .size-limit.cjs', () => {
-    const limits = createRequire(import.meta.url)('../.size-limit.cjs') as {
-      path: string;
-      limit: string;
-    }[];
-    const esm = limits.find(entry => entry.path === 'dist/index.js')?.limit;
-    const cjs = limits.find(entry => entry.path === 'dist/index.cjs')?.limit;
-    const match =
-      /budgets\s+are\s+(\d+(?:\.\d+)? kB)\s+for\s+`dist\/index\.js`\s+and\s+(\d+(?:\.\d+)? kB)\s+for\s+`dist\/index\.cjs`/.exec(
-        contributing
-      );
-    expect(match?.[1]).toBe(esm);
-    expect(match?.[2]).toBe(cjs);
-  });
-});
-
-describe('agent-facing and contributor doc references', () => {
+describe('agent-facing doc references', () => {
   const pkg = readJson('package.json') as { scripts: Record<string, string> };
   const validCommands = new Set([
     ...Object.keys(pkg.scripts),

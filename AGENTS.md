@@ -16,16 +16,15 @@
 - `src/`: the library. `src/index.ts` is the public API, and `api-report.d.ts` records its types.
 - `tests/`: Vitest tests. `tests/package/` runs against the build, and `tests/fixtures/` holds test
   data such as recorded GitHub API responses.
-- `tests/corpus/measurements.jsonl`: the measurement corpus ("Measurement corpus" in
-  `CONTRIBUTING.md`).
-- `bench/`: Vitest benchmarks of the parser ("Benchmarks" in `CONTRIBUTING.md`).
+- `tests/corpus/measurements.jsonl`: the measurement corpus.
+- `bench/`: Vitest benchmarks of the parser.
 - `features/`: one file per parser feature, with how a user reaches it and its tests.
 - `docs/`: the documentation site.
 - `.changeset/`: pending changesets for the next release.
 - `.github/workflows/`: CI, review and release workflows. `.github/scripts/`: the scripts they
   run.
 - `.github/accepted-advisories.json`: the audit advisories that the maintainer accepted. Never add an
-  entry yourself. "Security checks" in `CONTRIBUTING.md` describes the audit, regex and CodeQL checks.
+  entry yourself.
 - `RELEASING.md`: the maintainer's release process.
 - `SECURITY.md`: how to report a vulnerability, and the threat model. Update it when a PR changes a
   mitigation or closes a gap that it names.

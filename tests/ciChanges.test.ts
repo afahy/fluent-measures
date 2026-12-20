@@ -227,7 +227,7 @@ function changes(
     'src/parse.ts',
     'docs/site.css',
     'README.md',
-    'CONTRIBUTING.md',
+    'RELEASING.md',
     'tests/parse.test.ts',
     'tests/fixtures/pr-status/pr.json',
     '.github/scripts/pr-state.mjs',
@@ -290,7 +290,7 @@ describe('the changes job', () => {
     ['the README, which both read', edit('README.md'), 'true', 'true'],
     ['an unrelated script', edit('.github/scripts/pr-state.mjs'), 'false', 'false'],
     ['a tooling fixture', edit('tests/fixtures/pr-status/pr.json'), 'false', 'false'],
-    ['CONTRIBUTING.md', edit('CONTRIBUTING.md'), 'false', 'false'],
+    ['RELEASING.md', edit('RELEASING.md'), 'false', 'false'],
     ['nothing', (): void => {}, 'false', 'false'],
     [
       'a deleted mutation script',

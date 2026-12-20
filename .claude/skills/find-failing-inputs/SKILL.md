@@ -50,7 +50,8 @@ or `PARSING.md` shows that combination. When only a combination would give the v
 input out. If you think the combination should work, list it in your report as a question, not
 as a failing input.
 
-Write each input as a corpus line, as "Measurement corpus" in `CONTRIBUTING.md` says. Give each
+Write each input as a corpus line, with the fields that the lines of
+`tests/corpus/measurements.jsonl` have. Give each
 one an `id` that starts with `probe-`, the category that fits, and `"source": "handwritten"`.
 Write the lines in a file in your scratchpad.
 

@@ -39,8 +39,14 @@ or took wrong turns, at the places listed below. Your job is to remove those cau
   tasks, and a fix that knows them can teach to the test.
 - Edit only the files in the folder of `{TARGET}`. Don't touch `README.md`, `PARSING.md`,
   `src/`, `tests/`, `.changeset/`, `.github/`, `package.json` or a config file.
-- If you change `docs/site.css`, build `docs/tailwind.css` again, as `CONTRIBUTING.md` says.
-  Use only existing tokens and classes when you can.
+- If you change `docs/site.css`, use only existing tokens and classes when you can. Then build
+  `docs/tailwind.css` again:
+
+  ```bash
+  pnpm dlx tailwindcss@3.4.17 -c docs/tailwind.config.cjs -o docs/tailwind.css
+  pnpm exec prettier --write docs/tailwind.css
+  ```
+
 - Don't commit, branch or push. The agent that started you commits each round.
 
 ## Gates
@@ -48,7 +54,8 @@ or took wrong turns, at the places listed below. Your job is to remove those cau
 When you finish, run each gate in "2. Gates" of `.claude/skills/design-hill-climb/SKILL.md`, in
 `{REPO}`. Each one must pass. Don't change a test, a lint rule or the spell checker's word list to
 make a gate pass (pull request rule 3 in `.claude/skills/pull-request/SKILL.md`). Reword the page
-instead. If `pnpm` isn't on PATH, follow `CONTRIBUTING.md`, and never use `--no-verify`.
+instead. If `pnpm` isn't on PATH, the git hooks find it through `.husky/bin/pnpm`. Never use
+`--no-verify`.
 
 ## Look at it
 
