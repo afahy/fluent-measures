@@ -491,3 +491,65 @@ describe('the lint config for each test format', () => {
     }
   );
 });
+
+describe('ESLint configuration comments', () => {
+  const eslint = new ESLint({ cwd: root });
+  const use = 'export const x = forgottenName;';
+
+  it.each([
+    'src/x.ts',
+    'tests/a/x.test.ts',
+    'tests/a/x.test.mjs',
+    'bench/x.bench.ts',
+    'vitest.config.ts',
+    'eslint.config.js',
+    'eslint-rules/example.js',
+    '.github/scripts/example.mjs',
+    '.github/docs-preview/switcher.js',
+    '.claude/skills/example/grade.mjs',
+    'docs/tailwind.config.cjs',
+    '.size-limit.cjs',
+  ])('turns off configuration comments in %s', async filePath => {
+    const config = (await eslint.calculateConfigForFile(filePath)) as {
+      linterOptions: { noInlineConfig: boolean };
+    };
+    expect(config.linterOptions.noInlineConfig).toBe(true);
+  });
+
+  it.each([
+    ['a disable comment for the file', `/* eslint-disable */\n${use}\n`],
+    ['a disable comment for one rule', `/* eslint-disable no-undef */\n${use}\n`],
+    ['a disable comment for the next line', `// eslint-disable-next-line no-undef\n${use}\n`],
+    ['a disable comment for its line', `${use} // eslint-disable-line no-undef\n`],
+    ['a rule setting', `/* eslint no-undef: "off" */\n${use}\n`],
+    ['a global declaration', `/* global forgottenName */\n${use}\n`],
+  ])('ignores %s and warns about it', async (_kind, code) => {
+    const [result] = await eslint.lintText(code, { filePath: '.github/scripts/example.mjs' });
+    const found = result.messages.map(({ ruleId, severity, message }) => [
+      ruleId,
+      severity,
+      message.includes('noInlineConfig'),
+    ]);
+    expect(found).toHaveLength(2);
+    expect(found).toEqual(
+      expect.arrayContaining([
+        [null, 1, true],
+        ['no-undef', 2, false],
+      ])
+    );
+  });
+
+  it('gives the docs preview script its names without a global comment', async () => {
+    const filePath = '.github/docs-preview/switcher.js';
+    const names =
+      'common, palettes, URL, location, document, localStorage, MutationObserver, history, window, navigator';
+    const [known] = await eslint.lintText(`export const names = [${names}];\n`, { filePath });
+    expect(known.messages).toEqual([]);
+    const [unknown] = await eslint.lintText(`${use}\n`, { filePath });
+    expect(unknown.messages.map(message => message.ruleId)).toEqual(['no-undef']);
+    const [script] = await eslint.lintText('export const x = palettes;\n', {
+      filePath: '.github/scripts/example.mjs',
+    });
+    expect(script.messages.map(message => message.ruleId)).toEqual(['no-undef']);
+  });
+});

@@ -91,6 +91,20 @@ const BROWSER_GLOBALS = {
   scrollY: 'readonly',
   window: 'readonly',
 };
+// .github/scripts/docs-preview.mjs puts switcher.js in a function that defines `common` and
+// `palettes`.
+const PREVIEW_GLOBALS = {
+  common: 'readonly',
+  document: 'readonly',
+  history: 'readonly',
+  localStorage: 'readonly',
+  location: 'readonly',
+  MutationObserver: 'readonly',
+  navigator: 'readonly',
+  palettes: 'readonly',
+  URL: 'readonly',
+  window: 'readonly',
+};
 export default [
   {
     ignores: [
@@ -106,6 +120,12 @@ export default [
     ],
   },
   eslint.configs.recommended,
+  {
+    // Only this file configures ESLint. A comment such as `eslint-disable` or `global` in a linted
+    // file has no effect, and ESLint reports it as a warning. To turn a rule off for a file, add a
+    // block here with the reason.
+    linterOptions: { noInlineConfig: true },
+  },
   {
     files: ['src/**/*.ts', TS_TESTS, ROOT_TS_CONFIGS, BENCHMARKS, SCRIPT_TYPES],
     languageOptions: {
@@ -224,6 +244,7 @@ export default [
   },
   {
     files: ['.github/docs-preview/**/*.js'],
+    languageOptions: { globals: PREVIEW_GLOBALS },
     rules: { 'no-unused-vars': ['error', UNUSED] },
   },
   {
