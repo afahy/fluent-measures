@@ -77,22 +77,27 @@ function writeAscii(memU8: Uint8Array, offset: number, text: string): number {
 }
 
 describe('emitParserWasm direct WebAssembly module verification', () => {
-  it('lays out non-overlapping, properly aligned memory regions within fixed pages', () => {
-    expect(MEMORY_BYTES).toBe(MEMORY_PAGES * 65536);
+  it('lays out non-overlapping, properly aligned memory regions within fixed 5-page memory', async () => {
+    expect(MEMORY_PAGES).toBe(5);
+    expect(MEMORY_BYTES).toBe(327_680);
+    expect(CHUNK_ITEMS).toBe(4096);
     expect(OFFSETS_OFFSET).toBe(256);
-    expect(OUT_VALUES_OFFSET).toBe(OFFSETS_OFFSET + (CHUNK_ITEMS + 2) * 4);
+    expect(OUT_VALUES_OFFSET).toBe(16_648);
     expect(OUT_VALUES_OFFSET % 8).toBe(0);
-    expect(OUT_V1_OFFSET).toBe(OUT_VALUES_OFFSET + CHUNK_ITEMS * 8);
-    expect(OUT_V2_OFFSET).toBe(OUT_V1_OFFSET + CHUNK_ITEMS * 8);
-    expect(FALLBACK_OFFSET).toBe(OUT_V2_OFFSET + CHUNK_ITEMS * 8);
-    expect(OUT_STATUS_OFFSET).toBe(FALLBACK_OFFSET + CHUNK_ITEMS * 4);
-    expect(OUT_UNIT_OFFSET).toBe(OUT_STATUS_OFFSET + CHUNK_ITEMS);
-    expect(OUT_TYPE_OFFSET).toBe(OUT_UNIT_OFFSET + CHUNK_ITEMS);
-    expect(OUT_VALID_OFFSET).toBe(OUT_TYPE_OFFSET + CHUNK_ITEMS);
-    expect(OUT_U1_OFFSET).toBe(OUT_VALID_OFFSET + CHUNK_ITEMS);
-    expect(OUT_U2_OFFSET).toBe(OUT_U1_OFFSET + CHUNK_ITEMS);
-    expect(DATA_OFFSET).toBe(OUT_U2_OFFSET + CHUNK_ITEMS);
-    expect(DATA_CAPACITY).toBe(MEMORY_BYTES - DATA_OFFSET);
+    expect(OUT_V1_OFFSET).toBe(49_416);
+    expect(OUT_V2_OFFSET).toBe(82_184);
+    expect(FALLBACK_OFFSET).toBe(114_952);
+    expect(OUT_STATUS_OFFSET).toBe(131_336);
+    expect(OUT_UNIT_OFFSET).toBe(135_432);
+    expect(OUT_TYPE_OFFSET).toBe(139_528);
+    expect(OUT_VALID_OFFSET).toBe(143_624);
+    expect(OUT_U1_OFFSET).toBe(147_720);
+    expect(OUT_U2_OFFSET).toBe(151_816);
+    expect(DATA_OFFSET).toBe(155_912);
+    expect(DATA_CAPACITY).toBe(171_768);
+
+    const compiled = await WebAssembly.compile(emitParserWasm());
+    expect(compiled).toBeInstanceOf(WebAssembly.Module);
   });
 
   it('populates the static data table with only >= 4-letter unit aliases before OFFSETS_OFFSET', () => {

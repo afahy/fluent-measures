@@ -133,12 +133,17 @@ jobs:
           import assert from 'node:assert/strict';
           import { readFileSync } from 'node:fs';
           import { parseMeasurement } from '@afahy/fluent-measures';
+          import { parseMeasurementWasm } from '@afahy/fluent-measures/wasm';
 
           const { value, unit } = parseMeasurement('6 ft');
           assert.deepEqual({ value, unit }, { value: 6, unit: 'ft' });
+          const wasmResult = parseMeasurementWasm('6 ft');
+          assert.deepEqual({ value: wasmResult.value, unit: wasmResult.unit }, { value: 6, unit: 'ft' });
 
           const resolved = import.meta.resolve('@afahy/fluent-measures');
           assert.ok(resolved.endsWith('/dist/index.js'), `import resolved to ${resolved}`);
+          const wasmResolved = import.meta.resolve('@afahy/fluent-measures/wasm');
+          assert.ok(wasmResolved.endsWith('/dist/wasm.js'), `import /wasm resolved to ${wasmResolved}`);
 
           // Bundlers that ignore exports read module, so it must name the same file.
           const manifest = import.meta.resolve('@afahy/fluent-measures/package.json');
@@ -160,13 +165,18 @@ jobs:
           const assert = require('node:assert/strict');
           const path = require('node:path');
           const { parseMeasurement } = require('@afahy/fluent-measures');
+          const { parseMeasurementWasm } = require('@afahy/fluent-measures/wasm');
 
           const { value, unit } = parseMeasurement('6 ft');
           assert.deepEqual({ value, unit }, { value: 6, unit: 'ft' });
+          const wasmResult = parseMeasurementWasm('6 ft');
+          assert.deepEqual({ value: wasmResult.value, unit: wasmResult.unit }, { value: 6, unit: 'ft' });
 
           // Node 22+ can require() an ESM file, so check that require picks the CJS build.
           const resolved = require.resolve('@afahy/fluent-measures');
           assert.ok(resolved.endsWith('/dist/index.cjs'), `require resolved to ${resolved}`);
+          const wasmResolved = require.resolve('@afahy/fluent-measures/wasm');
+          assert.ok(wasmResolved.endsWith('/dist/wasm.cjs'), `require /wasm resolved to ${wasmResolved}`);
 
           // Tools that ignore exports read main, so it must name the same file.
           const manifest = require.resolve('@afahy/fluent-measures/package.json');

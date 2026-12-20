@@ -549,9 +549,173 @@ describe('WASM option validation parity', () => {
     expect(colReads).toBe(1);
     expect(Array.from(col.units)).toEqual([3, 3, 3]);
   });
+
+  it('reads inherited retired option getters at most once and isolates null-prototype options', () => {
+    let inheritedReads = 0;
+    Object.defineProperty(Object.prototype, 'inferUnit', {
+      configurable: true,
+      get(): unknown {
+        inheritedReads++;
+        return inheritedReads === 1 ? undefined : true;
+      },
+    });
+    try {
+      expect(parseMeasurementWasm('five ft', {})).toEqual({
+        value: 5,
+        unit: 'ft',
+        type: 'height',
+        raw: 'five ft',
+        matches: [{ value: 5, unit: 'ft' }],
+      });
+      expect(inheritedReads).toBe(1);
+
+      const nullProto = Object.create(null) as ParseOptions;
+      nullProto.normalizedUnit = 'cm';
+      expect(parseMeasurementWasm('five ft', nullProto)?.value).toBe(5 * 12 * 2.54);
+      expect(parseMeasurementsWasm(['five ft'], nullProto)[0]?.value).toBe(5 * 12 * 2.54);
+      expect(parseMeasurementsColumnarWasm(['five ft'], nullProto).values[0]).toBe(5 * 12 * 2.54);
+      expect(inheritedReads).toBe(1);
+    } finally {
+      delete (Object.prototype as Record<string, unknown>).inferUnit;
+    }
+  });
 });
 
 describe('parseMeasurementsWasm and parseMeasurementsColumnarWasm batch behavior', () => {
+  it('handles re-entrant nested calls, single-read getters, throwing getters, proxy length, and sparse arrays', () => {
+    let nestedSingleVal: number | undefined;
+    const nestedSingle = ['175 cm', ''];
+    Object.defineProperty(nestedSingle, 1, {
+      enumerable: true,
+      get(): string {
+        nestedSingleVal = parseMeasurementWasm('999 kg')?.value;
+        return '180 lbs';
+      },
+    });
+    expect(parseMeasurementsWasm(nestedSingle)).toEqual([
+      {
+        value: 175,
+        unit: 'cm',
+        type: 'height',
+        raw: '175 cm',
+        matches: [{ value: 175, unit: 'cm' }],
+      },
+      {
+        value: 180,
+        unit: 'lb',
+        type: 'weight',
+        raw: '180 lbs',
+        matches: [{ value: 180, unit: 'lb' }],
+      },
+    ]);
+    expect(nestedSingleVal).toBe(999);
+
+    let nestedColSingle: number | undefined;
+    let nestedColBatch: number | undefined;
+    let nestedColColumnar: number | undefined;
+    const nestedCol = ['175 cm', ''];
+    Object.defineProperty(nestedCol, 1, {
+      enumerable: true,
+      get(): string {
+        nestedColSingle = parseMeasurementWasm('999 kg')?.value;
+        nestedColBatch = parseMeasurementsWasm(['888 kg'])[0]?.value;
+        nestedColColumnar = parseMeasurementsColumnarWasm(['777 kg', 'bad']).values[0];
+        return '180 lbs';
+      },
+    });
+    const colNested = parseMeasurementsColumnarWasm(nestedCol);
+    expect(nestedColSingle).toBe(999);
+    expect(nestedColBatch).toBe(888);
+    expect(nestedColColumnar).toBe(777);
+    expect(Array.from(colNested.values)).toEqual([175, 180]);
+    expect(Array.from(colNested.units)).toEqual([3, 5]);
+    expect(Array.from(colNested.types)).toEqual([1, 2]);
+    expect(Array.from(colNested.valid)).toEqual([1, 1]);
+
+    let asciiReads = 0;
+    const changingAscii: string[] = [];
+    Object.defineProperty(changingAscii, 0, {
+      enumerable: true,
+      get(): string {
+        asciiReads++;
+        return asciiReads === 1 ? '175 cm' : '180 lbs';
+      },
+    });
+    expect(parseMeasurementsWasm(changingAscii)).toEqual([
+      {
+        value: 175,
+        unit: 'cm',
+        type: 'height',
+        raw: '175 cm',
+        matches: [{ value: 175, unit: 'cm' }],
+      },
+    ]);
+    expect(asciiReads).toBe(1);
+
+    let fallbackReads = 0;
+    const changingFallback: string[] = [];
+    Object.defineProperty(changingFallback, 0, {
+      enumerable: true,
+      get(): string {
+        fallbackReads++;
+        return fallbackReads === 1 ? 'five foot ten' : '180 lbs';
+      },
+    });
+    const colFallback = parseMeasurementsColumnarWasm(changingFallback);
+    expect(fallbackReads).toBe(1);
+    expect(colFallback.values[0]).toBe(70);
+    expect(colFallback.units[0]).toBe(2);
+
+    let lengthReads = 0;
+    const proxyInputs = new Proxy(['175 cm', '180 lbs'], {
+      get(target, prop, receiver): unknown {
+        if (prop === 'length') {
+          lengthReads++;
+          return lengthReads === 1 ? 2 : 5;
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+    const proxyCol = parseMeasurementsColumnarWasm(proxyInputs);
+    expect(lengthReads).toBe(1);
+    expect(proxyCol.length).toBe(2);
+    expect(Array.from(proxyCol.values)).toEqual([175, 180]);
+
+    const throwing: string[] = ['175 cm', ''];
+    Object.defineProperty(throwing, 1, {
+      enumerable: true,
+      get(): string {
+        throw new Error('boom');
+      },
+    });
+    expect(() => parseMeasurementsWasm(throwing)).toThrow('boom');
+    const parseSpy = vi.spyOn(parser, 'parseMeasurement');
+    try {
+      expect(parseMeasurementWasm('175 cm')?.value).toBe(175);
+      expect(parseSpy).not.toHaveBeenCalled();
+    } finally {
+      parseSpy.mockRestore();
+    }
+
+    const sparse = new Array<string>(3);
+    sparse[1] = '175 cm';
+    expect(parseMeasurementsWasm(sparse)).toEqual([
+      null,
+      {
+        value: 175,
+        unit: 'cm',
+        type: 'height',
+        raw: '175 cm',
+        matches: [{ value: 175, unit: 'cm' }],
+      },
+      null,
+    ]);
+    const sparseCol = parseMeasurementsColumnarWasm(sparse);
+    expect(Array.from(sparseCol.valid)).toEqual([0, 1, 0]);
+    expect(Number.isNaN(sparseCol.values[0])).toBe(true);
+    expect(sparseCol.values[1]).toBe(175);
+    expect(Number.isNaN(sparseCol.values[2])).toBe(true);
+  });
   it.each([null, undefined, '175 cm', 42, { length: 1 }])(
     'throws TypeError for non-array inputs %j',
     bad => {

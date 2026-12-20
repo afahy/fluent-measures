@@ -28,8 +28,8 @@ pnpm lint:format:fix       # format with Prettier
 pnpm build                 # build dist/
 pnpm dev                   # build in watch mode
 pnpm check:size            # check dist/ against .size-limit.cjs
-pnpm check:api             # compare the build's exported types with api-report.d.ts
-pnpm check:api --update    # rewrite api-report.d.ts
+pnpm check:api             # compare the build's exported types with api-report.d.ts and api-report-wasm.d.ts
+pnpm check:api --update    # rewrite api-report.d.ts and api-report-wasm.d.ts
 pnpm test:package          # run the result tests against dist/, after pnpm build
 pnpm check                 # all of the above checks
 pnpm bench                 # build dist/ and measure the parser speed

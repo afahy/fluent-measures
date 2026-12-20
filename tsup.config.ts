@@ -11,8 +11,10 @@ const shared: Options = {
   treeshake: true,
 };
 
-export default defineConfig(() => {
-  rmSync('dist', { recursive: true, force: true });
+export default defineConfig(options => {
+  if (options.clean !== false) {
+    rmSync(options.outDir ?? 'dist', { recursive: true, force: true });
+  }
   return [
     { ...shared, entry: ['src/index.ts'] },
     { ...shared, entry: ['src/wasm.ts'] },

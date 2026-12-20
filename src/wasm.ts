@@ -112,6 +112,9 @@ const DEFAULT_RESOLVED: ResolvedOptions = {
 };
 
 let cachedEngine: WasmEngine | null | undefined;
+let engineBusy = false;
+// Stryker disable next-line ArrayDeclaration: pre-allocating fixed chunk capacity avoids per-chunk array growth and is behaviorally equivalent to [].
+const chunkInputs: string[] = new Array<string>(CHUNK_ITEMS);
 
 function getEngine(): WasmEngine | null {
   if (cachedEngine !== undefined) return cachedEngine;
@@ -120,11 +123,17 @@ function getEngine(): WasmEngine | null {
     const instance = new globalThis.WebAssembly.Instance(mod);
     const exports = instance.exports as unknown as WasmExports;
     const buf = exports.memory.buffer;
+    const offsets = new Uint32Array(buf, OFFSETS_OFFSET, CHUNK_ITEMS + 1);
+    offsets[0] = 1;
+    if (new DataView(buf, OFFSETS_OFFSET, 4).getUint32(0, true) !== 1) {
+      cachedEngine = null;
+      return null;
+    }
     cachedEngine = {
       parseOne: exports.parseOne,
       parseBatch: exports.parseBatch,
       memU8: new Uint8Array(buf),
-      offsets: new Uint32Array(buf, OFFSETS_OFFSET, CHUNK_ITEMS + 1),
+      offsets,
       outValues: new Float64Array(buf, OUT_VALUES_OFFSET, CHUNK_ITEMS),
       outV1: new Float64Array(buf, OUT_V1_OFFSET, CHUNK_ITEMS),
       outV2: new Float64Array(buf, OUT_V2_OFFSET, CHUNK_ITEMS),
@@ -194,18 +203,19 @@ function resolveOptions(options: ParseOptions | null | undefined): ResolvedOptio
   if (defaultUnit && onlyType && UNIT_TYPES[defaultUnit] !== onlyType) {
     throw new Error('defaultUnit must match the requested measurement type');
   }
+  const fallback = Object.assign(Object.create(null) as ParseOptions, {
+    maxLength,
+    type: requestedType,
+    normalizedUnit,
+    defaultUnit,
+    fuzzy,
+  });
   return {
     maxLength,
     onlyType: onlyType === 'height' ? 1 : onlyType === 'weight' ? 2 : 0,
     defaultUnit: defaultUnit ? UNIT_CODE_BY_NAME[defaultUnit] : 0,
     normalizedUnit: normalizedUnit ? UNIT_CODE_BY_NAME[normalizedUnit] : 0,
-    fallback: {
-      maxLength,
-      type: requestedType,
-      normalizedUnit,
-      defaultUnit,
-      fuzzy,
-    },
+    fallback,
   };
 }
 
@@ -249,72 +259,87 @@ function assertInputsArray(inputs: readonly string[]): void {
 function runWasmChunks(
   engine: WasmEngine,
   inputs: readonly string[],
+  total: number,
   resolved: ResolvedOptions,
-  onChunk: (chunkStart: number, count: number, fallbackCount: number) => void
+  onChunk: (
+    chunkStart: number,
+    count: number,
+    fallbackCount: number,
+    raws: readonly string[]
+  ) => void
 ): void {
   const { memU8, offsets, parseBatch } = engine;
   const { maxLength, onlyType, defaultUnit, normalizedUnit } = resolved;
-  const total = inputs.length;
   let chunkStart = 0;
   let slot = 0;
   let writePos = DATA_OFFSET;
   offsets[0] = DATA_OFFSET;
 
-  for (let i = 0; i < total; i++) {
-    const raw = inputs[i];
-    const len = typeof raw === 'string' && raw.length <= maxLength ? raw.length : 0;
-    const candidate = len > 0 && len <= DATA_CAPACITY && isAsciiFastLead(raw.charCodeAt(0));
-    const needed = candidate ? len : 1;
+  engineBusy = true;
+  try {
+    for (let i = 0; i < total; i++) {
+      const raw = inputs[i];
+      const len = typeof raw === 'string' && raw.length <= maxLength ? raw.length : 0;
+      const candidate = len > 0 && len <= DATA_CAPACITY && isAsciiFastLead(raw.charCodeAt(0));
+      const needed = candidate ? len : 1;
 
-    // Stryker disable next-line ConditionalExpression,EqualityOperator: flushing a non-full chunk produces identical results and only adds JS-to-WASM crossings.
-    if (slot === CHUNK_ITEMS || writePos + needed > MEMORY_BYTES) {
-      const fbCount = parseBatch(slot, onlyType, defaultUnit, normalizedUnit);
-      onChunk(chunkStart, slot, fbCount);
-      chunkStart = i;
-      slot = 0;
-      writePos = DATA_OFFSET;
-      offsets[0] = DATA_OFFSET;
-    }
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: early-flush mutations (true/!==/>=) are behaviorally equivalent; false overflow mutations are covered by CHUNK_ITEMS and DATA_CAPACITY boundary tests.
+      if (slot === CHUNK_ITEMS || writePos + needed > MEMORY_BYTES) {
+        const fbCount = parseBatch(slot, onlyType, defaultUnit, normalizedUnit);
+        onChunk(chunkStart, slot, fbCount, chunkInputs);
+        chunkStart = i;
+        slot = 0;
+        writePos = DATA_OFFSET;
+        offsets[0] = DATA_OFFSET;
+      }
 
-    if (candidate) {
-      const base = writePos;
-      let ascii = true;
-      for (let j = 0; j < len; j++) {
-        const code = raw.charCodeAt(j);
-        // Stryker disable next-line EqualityOperator: 0x80 is the fallback sentinel byte, so < 128 and <= 128 both route 0x80 to JS fallback.
-        if (!(code < 128)) {
-          ascii = false;
-          break;
+      chunkInputs[slot] = raw;
+      if (candidate) {
+        const base = writePos;
+        let ascii = true;
+        for (let j = 0; j < len; j++) {
+          const code = raw.charCodeAt(j);
+          // Stryker disable next-line EqualityOperator: 0x80 is the fallback sentinel byte, so < 128 and <= 128 both route 0x80 to JS fallback.
+          if (!(code < 128)) {
+            ascii = false;
+            break;
+          }
+          memU8[base + j] = code;
         }
-        memU8[base + j] = code;
+        if (ascii) {
+          writePos = base + len;
+        } else {
+          memU8[base] = 0x80;
+          writePos = base + 1;
+        }
+      } else if (len > 0) {
+        memU8[writePos++] = 0x80;
       }
-      if (ascii) {
-        writePos = base + len;
-      } else {
-        memU8[base] = 0x80;
-        writePos = base + 1;
-      }
-    } else if (len > 0) {
-      memU8[writePos++] = 0x80;
+      offsets[++slot] = writePos;
     }
-    offsets[++slot] = writePos;
-  }
 
-  const fbCount = parseBatch(slot, onlyType, defaultUnit, normalizedUnit);
-  onChunk(chunkStart, slot, fbCount);
+    const fbCount = parseBatch(slot, onlyType, defaultUnit, normalizedUnit);
+    onChunk(chunkStart, slot, fbCount, chunkInputs);
+  } finally {
+    // Stryker disable next-line StringLiteral,CallExpression: overwriting slots with an interned string only releases caller references for GC without shrinking the pre-allocated buffer.
+    chunkInputs.fill('', 0, total);
+    engineBusy = false;
+  }
 }
 
 /**
- * Returns a copy of the compiled WebAssembly MVP module bytes (`< 4 kB`).
+ * Returns a fresh copy of the deterministic WebAssembly MVP module bytes (`< 4,096` bytes)
+ * for inspection or standalone `WebAssembly.Module` / `WebAssembly.compile` verification.
  */
-export function getWasmBinary(): Uint8Array {
+export function getWasmBinary(): Uint8Array<ArrayBuffer> {
   return emitParserWasm();
 }
 
 /**
- * Reports whether synchronous WebAssembly compilation and instantiation succeeded in this runtime.
- * Returns `false` when `WebAssembly` is unavailable or blocked by Content Security Policy
- * (for example, when `'wasm-unsafe-eval'` is not permitted). Never throws.
+ * Reports whether synchronous WebAssembly compilation and instantiation succeeded in this runtime
+ * on a little-endian host. Returns `false` when `WebAssembly` is unavailable, blocked by Content
+ * Security Policy (for example, when `'wasm-unsafe-eval'` is not permitted), or on big-endian
+ * hosts. Never throws.
  */
 export function isWasmSupported(): boolean {
   return getEngine() !== null;
@@ -322,7 +347,9 @@ export function isWasmSupported(): boolean {
 
 /**
  * Reads one height or weight from a string using the compiled WebAssembly fast path,
- * falling back to `parseMeasurement` for complex or non-ASCII entries and strict-CSP runtimes.
+ * falling back to `parseMeasurement` for complex/non-ASCII entries, re-entrant calls,
+ * or strict-CSP runtimes. For single calls on short ASCII scalars, prefer `parseMeasurement`
+ * to avoid JS-to-WASM copy and call overhead.
  *
  * @returns The measurement, or `null` when the text has no valid measurement.
  * @throws When an option is invalid.
@@ -332,7 +359,7 @@ export function parseMeasurementWasm(input: string, options?: ParseOptions): Par
   const resolved = resolveOptions(options);
   const len = input.length;
   if (len === 0 || len > resolved.maxLength) return null;
-  const engine = getEngine();
+  const engine = engineBusy ? null : getEngine();
   if (!engine || len > DATA_CAPACITY || !isAsciiFastLead(input.charCodeAt(0))) {
     return parseMeasurement(input, resolved.fallback);
   }
@@ -368,6 +395,8 @@ export function parseMeasurementWasm(input: string, options?: ParseOptions): Par
 /**
  * Reads an array of measurement strings in bounded WebAssembly linear-memory batches,
  * returning one `ParsedValue | null` per input with exact parity to `parseMeasurement`.
+ * Most beneficial when sharing `options` across a plain-ASCII batch; for maximum batch
+ * throughput and minimal allocation, prefer `parseMeasurementsColumnarWasm`.
  *
  * @throws When `inputs` is not an array or an option is invalid.
  */
@@ -380,7 +409,7 @@ export function parseMeasurementsWasm(
   const total = inputs.length;
   // Stryker disable next-line ArrayDeclaration: pre-allocating array capacity is equivalent to starting empty.
   const results = new Array<ParsedValue | null>(total);
-  const engine = getEngine();
+  const engine = engineBusy ? null : getEngine();
   if (!engine) {
     for (let i = 0; i < total; i++) {
       results[i] = parseMeasurement(inputs[i], resolved.fallback);
@@ -388,14 +417,14 @@ export function parseMeasurementsWasm(
     return results;
   }
   const { outStatus, outValues, outV1, outV2, outUnit, outType, outU1, outU2 } = engine;
-  runWasmChunks(engine, inputs, resolved, (chunkStart, count) => {
+  runWasmChunks(engine, inputs, total, resolved, (chunkStart, count, _fbCount, raws) => {
     for (let slot = 0; slot < count; slot++) {
       const idx = chunkStart + slot;
       const status = outStatus[slot];
       if (status === STATUS_NULL) {
         results[idx] = null;
       } else if (status === STATUS_FALLBACK) {
-        results[idx] = parseMeasurement(inputs[idx], resolved.fallback);
+        results[idx] = parseMeasurement(raws[slot], resolved.fallback);
       } else {
         results[idx] = buildObjectResult(
           outValues,
@@ -407,7 +436,7 @@ export function parseMeasurementsWasm(
           outU2,
           slot,
           status,
-          inputs[idx]
+          raws[slot]
         );
       }
     }
@@ -432,7 +461,7 @@ export function parseMeasurementsColumnarWasm(
   const units = new Uint8Array(total);
   const types = new Uint8Array(total);
   const valid = new Uint8Array(total);
-  const engine = getEngine();
+  const engine = engineBusy ? null : getEngine();
   if (!engine) {
     for (let i = 0; i < total; i++) {
       const parsed = parseMeasurement(inputs[i], resolved.fallback);
@@ -447,15 +476,16 @@ export function parseMeasurementsColumnarWasm(
     }
     return { length: total, values, units, types, valid };
   }
-  runWasmChunks(engine, inputs, resolved, (chunkStart, count, fbCount) => {
+  runWasmChunks(engine, inputs, total, resolved, (chunkStart, count, fbCount, raws) => {
     values.set(engine.outValues.subarray(0, count), chunkStart);
     units.set(engine.outUnit.subarray(0, count), chunkStart);
     types.set(engine.outType.subarray(0, count), chunkStart);
     valid.set(engine.outValid.subarray(0, count), chunkStart);
     const { fallbackSlots } = engine;
     for (let f = 0; f < fbCount; f++) {
-      const idx = chunkStart + fallbackSlots[f];
-      const parsed = parseMeasurement(inputs[idx], resolved.fallback);
+      const slot = fallbackSlots[f];
+      const idx = chunkStart + slot;
+      const parsed = parseMeasurement(raws[slot], resolved.fallback);
       if (parsed) {
         values[idx] = parsed.value;
         units[idx] = UNIT_CODE_BY_NAME[parsed.unit as Unit];

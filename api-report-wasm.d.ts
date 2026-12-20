@@ -29,7 +29,7 @@ interface ColumnarMeasurements {
 }
 declare const CODE_TO_UNIT: readonly [null, 'ft', 'in', 'cm', 'm', 'lb', 'kg'];
 declare const CODE_TO_TYPE: readonly [null, 'height', 'weight'];
-declare function getWasmBinary(): Uint8Array;
+declare function getWasmBinary(): Uint8Array<ArrayBuffer>;
 declare function isWasmSupported(): boolean;
 declare function parseMeasurementWasm(input: string, options?: ParseOptions): ParsedValue | null;
 declare function parseMeasurementsWasm(

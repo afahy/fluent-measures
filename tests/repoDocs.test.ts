@@ -238,12 +238,20 @@ describe('CONTRIBUTING.md budgets', () => {
     }[];
     const esm = limits.find(entry => entry.path === 'dist/index.js')?.limit;
     const cjs = limits.find(entry => entry.path === 'dist/index.cjs')?.limit;
+    const wasmEsm = limits.find(entry => entry.path === 'dist/wasm.js')?.limit;
+    const wasmCjs = limits.find(entry => entry.path === 'dist/wasm.cjs')?.limit;
     const match =
       /budgets\s+are\s+(\d+(?:\.\d+)? kB)\s+for\s+`dist\/index\.js`\s+and\s+(\d+(?:\.\d+)? kB)\s+for\s+`dist\/index\.cjs`/.exec(
         contributing
       );
+    const wasmMatch =
+      /subpath\s+budgets\s+are\s+(\d+(?:\.\d+)? kB)\s+for\s+`dist\/wasm\.js`\s+and\s+(\d+(?:\.\d+)? kB)\s+for\s+`dist\/wasm\.cjs`/.exec(
+        contributing
+      );
     expect(match?.[1]).toBe(esm);
     expect(match?.[2]).toBe(cjs);
+    expect(wasmMatch?.[1]).toBe(wasmEsm);
+    expect(wasmMatch?.[2]).toBe(wasmCjs);
   });
 });
 

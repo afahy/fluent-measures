@@ -11,6 +11,7 @@ const CORPUS = 'tests/corpus/measurements.jsonl';
 const CORPUS_REPORT = 'tests/__snapshots__/corpus.test.ts.snap';
 const EXAMPLES = ['README.md', 'PARSING.md'];
 const API_REPORT = 'api-report.d.ts';
+const API_REPORTS = [API_REPORT, 'api-report-wasm.d.ts'];
 const CONSUMER_FIELDS = [
   'name',
   'version',
@@ -18,6 +19,7 @@ const CONSUMER_FIELDS = [
   'main',
   'module',
   'types',
+  'typesVersions',
   'exports',
   'imports',
   'files',
@@ -695,7 +697,7 @@ function collect() {
       examples.flatMap(([, head]) => head)
     ),
     snapshotTestChanged: paths.includes('tests/resultSnapshot.test.ts'),
-    apiChanged: status.some(({ kind, path }) => path === API_REPORT && kind !== 'A'),
+    apiChanged: status.some(({ kind, path }) => API_REPORTS.includes(path) && kind !== 'A'),
     packageChanged: paths.some(path => /^(?:src\/|package\.json$|tsup\.config\.ts$)/.test(path)),
     consumerFields: consumerFieldChanges(...both('package.json')),
     deletedTests: deletedTests(status),

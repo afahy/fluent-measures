@@ -30,11 +30,14 @@ function makePlain(size: number): string[] {
 }
 
 function makeMixed(size: number): string[] {
+  let plainIndex = 0;
+  let complexIndex = 0;
+  let invalidIndex = 0;
   return Array.from({ length: size }, (_, i) => {
     const mod = i % 20;
-    if (mod < 16) return PLAIN_ASCII[i % PLAIN_ASCII.length];
-    if (mod < 19) return COMPLEX_POOL[i % COMPLEX_POOL.length];
-    return INVALID_POOL[i % INVALID_POOL.length];
+    if (mod < 16) return PLAIN_ASCII[plainIndex++ % PLAIN_ASCII.length];
+    if (mod < 19) return COMPLEX_POOL[complexIndex++ % COMPLEX_POOL.length];
+    return INVALID_POOL[invalidIndex++ % INVALID_POOL.length];
   });
 }
 
@@ -92,21 +95,21 @@ describe('WASM batch and columnar workloads', () => {
   );
 
   bench(
-    'JS loop: 3,565 corpus (single-call with per-entry options)',
+    `JS loop: ${corpusEntries.length} corpus (single-call with per-entry options)`,
     () => {
       for (const { input, options } of corpusEntries) parseMeasurement(input, options);
     },
     OPTIONS
   );
   bench(
-    'WASM single: 3,565 corpus (single-call with per-entry options)',
+    `WASM single: ${corpusEntries.length} corpus (single-call with per-entry options)`,
     () => {
       for (const { input, options } of corpusEntries) parseMeasurementWasm(input, options);
     },
     OPTIONS
   );
   bench(
-    'JS loop: 3,565 corpus strings (no options)',
+    `JS loop: ${corpusEntries.length} corpus strings (no options)`,
     () => {
       const out = new Array(corpusInputs.length);
       for (let i = 0; i < corpusInputs.length; i++) out[i] = parseMeasurement(corpusInputs[i]);
@@ -114,14 +117,14 @@ describe('WASM batch and columnar workloads', () => {
     OPTIONS
   );
   bench(
-    'WASM batch: 3,565 corpus strings (no options)',
+    `WASM batch: ${corpusEntries.length} corpus strings (no options)`,
     () => {
       parseMeasurementsWasm(corpusInputs);
     },
     OPTIONS
   );
   bench(
-    'WASM columnar: 3,565 corpus strings (no options)',
+    `WASM columnar: ${corpusEntries.length} corpus strings (no options)`,
     () => {
       parseMeasurementsColumnarWasm(corpusInputs);
     },

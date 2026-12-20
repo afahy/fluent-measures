@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -14,12 +14,28 @@ afterEach(() => {
 
 describe('package test configuration', () => {
   it.each([
-    { label: '0.1.1', entry: './dist/index.mjs', exports: { '.': { import: './dist/index.mjs' } } },
     {
-      label: 'current build',
+      label: '0.1.1',
+      entry: './dist/index.mjs',
+      wasmEntry: undefined,
+      exports: { '.': { import: './dist/index.mjs' } },
+    },
+    {
+      label: 'root-only build',
       entry: './dist/index.js',
+      wasmEntry: undefined,
       exports: {
         '.': { import: { types: './dist/index.d.ts', default: './dist/index.js' } },
+        './package.json': './package.json',
+      },
+    },
+    {
+      label: 'current build with wasm subpath',
+      entry: './dist/index.js',
+      wasmEntry: './dist/wasm.js',
+      exports: {
+        '.': { import: { types: './dist/index.d.ts', default: './dist/index.js' } },
+        './wasm': { import: { types: './dist/wasm.d.ts', default: './dist/wasm.js' } },
         './package.json': './package.json',
       },
     },
@@ -52,9 +68,25 @@ describe('package test configuration', () => {
     expect(result.status, result.stderr).toBe(0);
     const projects = JSON.parse(result.stdout) as {
       resolve: { alias: { replacement: string }[] };
-      test: { env: Record<string, string> };
+      test: { env: Record<string, string>; include: string[] };
     }[];
     expect(projects[0].resolve.alias[0].replacement).toBe(join(packageRoot, fixture.entry));
     expect(projects[1].test.env.FLUENT_MEASURES_FROM).toBe(join(project, 'package.json'));
+    expect(projects[0].resolve.alias[1]?.replacement).toBe(
+      fixture.wasmEntry ? join(packageRoot, fixture.wasmEntry) : undefined
+    );
+    expect(projects[0].test.include.includes('tests/wasmParity.test.ts')).toBe(
+      Boolean(fixture.wasmEntry)
+    );
+  });
+
+  it('declares both ESM and CJS exports for the ./wasm subpath in package.json', () => {
+    const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
+      exports: Record<string, unknown>;
+    };
+    expect(pkg.exports['./wasm']).toEqual({
+      import: { types: './dist/wasm.d.ts', default: './dist/wasm.js' },
+      require: { types: './dist/wasm.d.cts', default: './dist/wasm.cjs' },
+    });
   });
 });

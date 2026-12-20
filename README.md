@@ -221,8 +221,9 @@ interface ParsedValue {
 ### WebAssembly subpath (`@afahy/fluent-measures/wasm`)
 
 The default `@afahy/fluent-measures` entry point stays pure TypeScript with no WebAssembly usage
-and works under strict Content Security Policies. For high-throughput batch parsing of plain
-ASCII measurements, import the opt-in `@afahy/fluent-measures/wasm` subpath:
+and works under strict Content Security Policies. For high-throughput columnar batch parsing of
+plain ASCII measurements (or batches sharing `options`), import the opt-in
+`@afahy/fluent-measures/wasm` subpath:
 
 ```typescript
 import {
@@ -248,23 +249,31 @@ const columnar = parseMeasurementsColumnarWasm(['175 cm', '180 lbs', 'invalid'])
 // columnar.valid:  Uint8Array   [1, 1, 0]
 ```
 
+- **When to use it**: `parseMeasurementsColumnarWasm` provides the main speedup and memory
+  savings on plain ASCII columns. `parseMeasurementsWasm` speeds up batches that pass shared
+  `options` (validating options once), while object batches without options are roughly parity with
+  a plain loop. Single-call `parseMeasurementWasm` can be slower than `parseMeasurement` on short
+  scalars because copying characters across the JS/WASM boundary adds overhead; keep
+  `parseMeasurement` for single form inputs.
 - **Exact parity**: `parseMeasurementWasm`, `parseMeasurementsWasm`, and
   `parseMeasurementsColumnarWasm` return the exact same values, units, types, and option validation
   errors as `parseMeasurement`. Plain ASCII scalars and compounds execute in compiled WebAssembly;
   non-ASCII, word, fuzzy, fraction, comma, and pair entries delegate to the JavaScript parser.
 - **Synchronous initialization and CSP behavior**: the emitted MVP module is under 4,096 bytes,
   allowing lazy synchronous `new WebAssembly.Module(...)` compilation on first use in Node.js and
-  browsers. In runtimes without `WebAssembly` or under a strict Content Security Policy that omits
-  `'wasm-unsafe-eval'`, `isWasmSupported()` returns `false` without throwing and all subpath
-  functions fall back cleanly to the JavaScript parser.
+  browsers. In runtimes without `WebAssembly`, on big-endian hosts, or under a strict Content
+  Security Policy that omits `'wasm-unsafe-eval'`, `isWasmSupported()` returns `false` without
+  throwing and all subpath functions fall back to the JavaScript parser (browsers may still log a
+  CSP violation report when the first blocked compile attempt is caught).
 - **Bounded linear memory**: batches process inputs in fixed chunks using 5 WebAssembly pages
-  (327,680 bytes) whose maximum equals the initial size, preventing unbounded memory growth on
+  (327,680 bytes) whose maximum equals the initial size, preventing positive memory growth on
   large arrays.
-- **Bundle budget**: the opt-in subpath is at most 12.0 kB for ESM and 12.0 kB for CommonJS,
-  minified and compressed with Brotli, while keeping the main `@afahy/fluent-measures` bundle
-  untouched at 8.0 kB.
-- **`getWasmBinary(): Uint8Array`**: returns a fresh copy of the deterministic WebAssembly module
-  bytes for inspection or custom asynchronous compilation.
+- **Bundle budget**: the opt-in subpath is self-contained (it bundles the JavaScript fallback) and
+  stays at most 12.0 kB for ESM and 12.0 kB for CommonJS, minified and compressed with Brotli,
+  while keeping the main `@afahy/fluent-measures` bundle untouched at 8.0 kB.
+- **`getWasmBinary(): Uint8Array<ArrayBuffer>`**: returns a fresh copy of the deterministic
+  WebAssembly module bytes for inspection or standalone `WebAssembly.Module` /
+  `WebAssembly.compile` verification.
 
 ## Supported units
 

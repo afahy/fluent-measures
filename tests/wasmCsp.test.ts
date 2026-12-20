@@ -91,4 +91,27 @@ describe('WASM CSP and runtime unavailability fallback', () => {
       matches: [{ value: 72.5, unit: 'kg' }],
     });
   });
+
+  it('degrades cleanly to JavaScript on big-endian hosts', async () => {
+    const viewSpy = vi.spyOn(DataView.prototype, 'getUint32').mockReturnValueOnce(0x01000000);
+    try {
+      const wasm = await loadFreshWasm();
+      expect(wasm.isWasmSupported()).toBe(false);
+      expect(wasm.parseMeasurementWasm('175 cm')).toEqual({
+        value: 175,
+        unit: 'cm',
+        type: 'height',
+        raw: '175 cm',
+        matches: [{ value: 175, unit: 'cm' }],
+      });
+      const batch = wasm.parseMeasurementsWasm(['175 cm', '180 lbs']);
+      expect(batch.map(item => item?.value)).toEqual([175, 180]);
+      const col = wasm.parseMeasurementsColumnarWasm(['175 cm', 'invalid']);
+      expect(col.values[0]).toBe(175);
+      expect(Number.isNaN(col.values[1])).toBe(true);
+      expect(Array.from(col.valid)).toEqual([1, 0]);
+    } finally {
+      viewSpy.mockRestore();
+    }
+  });
 });

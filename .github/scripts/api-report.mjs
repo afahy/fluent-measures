@@ -30,16 +30,30 @@ function read(path, fix) {
 
 async function main() {
   const update = process.argv.includes('--update');
-  let changed = false;
-  for (const { report, builds } of ENTRIES) {
-    const reports = await Promise.all(
-      builds.map(async build => apiReport(read(build, 'Run `pnpm build` first.'), report))
-    );
-    if (update) {
+  const builtEntries = await Promise.all(
+    ENTRIES.map(async entry => ({
+      ...entry,
+      reports: await Promise.all(
+        entry.builds.map(async build =>
+          apiReport(read(build, 'Run `pnpm build` first.'), entry.report)
+        )
+      ),
+    }))
+  );
+  if (update) {
+    for (const { builds, reports } of builtEntries) {
+      if (reports.some(generated => generated !== reports[0])) {
+        throw new Error(`The types in ${builds.join(' and ')} do not match.`);
+      }
+    }
+    for (const { report, builds, reports } of builtEntries) {
       writeFileSync(report, reports[0]);
       console.log(`Wrote ${report} from ${builds[0]}.`);
-      continue;
     }
+    return;
+  }
+  let changed = false;
+  for (const { report, builds, reports } of builtEntries) {
     const committed = read(report, 'Run `pnpm check:api --update` to write it from the build.');
     for (const [index, generated] of reports.entries()) {
       if (generated === committed) continue;
@@ -55,7 +69,6 @@ async function main() {
       }
     }
   }
-  if (update) return;
   if (!changed) {
     console.log(`The exported types match ${ENTRIES.map(entry => entry.report).join(' and ')}.`);
     return;

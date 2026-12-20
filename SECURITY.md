@@ -69,11 +69,13 @@ Mitigations:
   with `recheck`, on each PR and each push to `main`. It fails when one can backtrack in super-linear
   time, or when it cannot check a `RegExp` call, such as one in a function.
 - The opt-in `@afahy/fluent-measures/wasm` subpath (`src/wasm.ts`, `src/wasmEmitter.ts`) uses a
-  deterministic `< 4 kB` WebAssembly MVP module with fixed 5-page (320 kB) linear memory whose
-  maximum equals its initial size (`memory.grow` always fails). Large batches process in bounded
-  chunks, and individual inputs exceeding the scratch buffer capacity fall back to JavaScript
-  without growing linear memory. See `tests/wasm.test.ts`, `tests/wasmEmitter.test.ts`,
-  `tests/wasmCsp.test.ts`, and `tests/wasmParity.test.ts`.
+  deterministic `< 4,096`-byte WebAssembly MVP module with fixed 5-page (320 KiB / 327,680 bytes)
+  linear memory whose maximum equals its initial size (`memory.grow(n)` throws `RangeError` for
+  any `n >= 1`, preventing positive memory growth). Large batches process in bounded chunks,
+  re-entrant calls route through JavaScript without corrupting the shared scratch buffer, and
+  individual inputs exceeding the scratch buffer capacity fall back to JavaScript without growing
+  linear memory. See `tests/wasm.test.ts`, `tests/wasmEmitter.test.ts`, `tests/wasmCsp.test.ts`,
+  and `tests/wasmParity.test.ts`.
 
 Gaps:
 

@@ -93,7 +93,7 @@ const FN_PARSE_ONE = 6;
 const FN_PARSE_BATCH = 7;
 
 const F64_BUF = new ArrayBuffer(8);
-const F64_VIEW = new Float64Array(F64_BUF);
+const F64_VIEW = new DataView(F64_BUF);
 const F64_BYTES = new Uint8Array(F64_BUF);
 
 function uleb(out: number[], value: number): void {
@@ -106,7 +106,7 @@ function uleb(out: number[], value: number): void {
   } while (v !== 0);
 }
 
-function sleb(out: number[], value: number): void {
+function slebNonNegative(out: number[], value: number): void {
   let v = value;
   for (;;) {
     const byte = v & 0x7f;
@@ -141,12 +141,12 @@ function asciiBytes(text: string): number[] {
 
 function i32Const(value: number): number[] {
   const out = [OP_I32_CONST];
-  sleb(out, value);
+  slebNonNegative(out, value);
   return out;
 }
 
 function f64Const(value: number): number[] {
-  F64_VIEW[0] = value;
+  F64_VIEW.setFloat64(0, value, true);
   return [OP_F64_CONST, ...F64_BYTES];
 }
 
@@ -1641,7 +1641,7 @@ function exportEntry(name: string, kind: number, index: number): number[] {
   return out;
 }
 
-export function emitParserWasm(): Uint8Array {
+export function emitParserWasm(): Uint8Array<ArrayBuffer> {
   const types = [
     funcType([I32, I32], [I32]),
     funcType([I32, I32], [F64]),
