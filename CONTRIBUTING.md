@@ -130,6 +130,32 @@ If the job stops with no path, a parse possibly never ended. To find its input:
 Each night uses a new seed, so a later pass doesn't show that a failure is fixed. A failure is
 fixed only when its input passes.
 
+### Security checks
+
+- **Regexes:** `tests/regexBacktracking.test.ts` checks each regex literal and `RegExp` call in
+  `src/` with [recheck](https://makenowjust-labs.github.io/recheck/). It fails when a regex can
+  backtrack in super-linear time, or when it cannot check a `RegExp` call, such as one in a
+  function. CodeQL also has ReDoS rules, but it did not report `/\.+$/` and `/;+$/` while `src/`
+  had them. The test finds both, and it runs in `pnpm test`.
+- **Dependencies:** `dependency-audit.yml` runs this command on `main` each night. It fails for each
+  advisory that `.github/accepted-advisories.json` does not list:
+
+  ```bash
+  pnpm audit:deps
+  ```
+
+  Only the maintainer accepts an advisory. An entry names one installed version and the reason:
+  `{ "advisory": "<advisory ID>", "package": "name@1.2.3", "reason": "<reason>" }`.
+
+- **CodeQL:** the repository's default setup scans pull requests (not from forks), pushes to
+  `main` and, each week, `main`. Do not add a CodeQL workflow: GitHub rejects its results while
+  default setup is on. To read the setup and the open alerts:
+
+  ```bash
+  gh api repos/afahy/fluent-measures/code-scanning/default-setup
+  gh api 'repos/afahy/fluent-measures/code-scanning/alerts?state=open'
+  ```
+
 ## Commit messages
 
 Commits and PR titles follow [Conventional Commits](https://www.conventionalcommits.org/), as
