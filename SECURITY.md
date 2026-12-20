@@ -152,6 +152,8 @@ Mitigations:
 - Each workflow and `.github/actions/setup/action.yml` use each action by commit SHA, with its
   version in a comment. `tests/workflowActionPins.test.ts` tests this. A repository setting also
   makes a job fail if it uses an action by tag or branch.
+- Each month, Dependabot opens one PR that updates the commit SHA and the version comment of each
+  action that has a newer version. `.github/dependabot.yml` configures this.
 - Each workflow in `.github/workflows/` declares `contents: read` as its default token permission.
   Only `release-candidate.yml` (`actions: read`) and `release-docs.yml` (`actions: write`) add to
   that default. A job that needs more access declares it.
@@ -176,11 +178,11 @@ Gaps:
 - The dependency audit is a nightly run, not a check on a PR. A PR can thus add a dependency with a
   known vulnerability, and a failed audit blocks no merge and no release. The audit does not cover
   GitHub Actions, the pinned pnpm, or the tools that a workflow runs with `npx`.
-- `.github/dependabot.yml` sets `open-pull-requests-limit: 0`, so Dependabot opens no PR for a
-  routine version update. The file covers npm packages, not GitHub Actions.
-- No tool updates the commit SHA of an action. Dependabot gives no alert for an action that a
-  workflow uses by commit SHA. An action with a known vulnerability thus stays until a person
-  updates it.
+- For npm packages, `.github/dependabot.yml` sets `open-pull-requests-limit: 0`, so Dependabot opens
+  no PR for a routine version update of a package.
+- Dependabot gives no alert for an action that a workflow uses by commit SHA. Its PR for newer
+  versions comes one time each month, and a person must merge it. An action with a known
+  vulnerability can thus stay for a month or more.
 - The `package` job in `.github/workflows/ci.yml` runs `publint` and `@arethetypeswrong/cli` with
   `npx` at exact versions. `dependency-audit.yml` runs a newer pnpm in the same way. The lock file does
   not cover these tools or their dependencies, and npm can run their install scripts.
