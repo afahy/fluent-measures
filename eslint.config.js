@@ -18,6 +18,7 @@ const compilerChecks = Object.fromEntries(
 const TS_TESTS = 'tests/**/*.{ts,mts,cts,tsx}';
 const JS_TESTS = 'tests/**/*.{js,mjs,cjs,jsx}';
 const ROOT_TS_CONFIGS = '*.ts';
+const BENCHMARKS = 'bench/**/*.ts';
 const NODE_SCRIPTS = [
   'eslint.config.js',
   'commitlint*.js',
@@ -88,7 +89,7 @@ export default [
   },
   eslint.configs.recommended,
   {
-    files: ['src/**/*.ts', TS_TESTS, ROOT_TS_CONFIGS],
+    files: ['src/**/*.ts', TS_TESTS, ROOT_TS_CONFIGS, BENCHMARKS],
     languageOptions: {
       parser: tsParser,
       parserOptions: {
@@ -112,7 +113,7 @@ export default [
     },
   },
   {
-    files: [TS_TESTS, ROOT_TS_CONFIGS],
+    files: [TS_TESTS, ROOT_TS_CONFIGS, BENCHMARKS],
     rules: { 'no-undef': 'off' },
   },
   {
