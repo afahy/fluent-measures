@@ -8,6 +8,7 @@ import {
   type ParseOptions,
   type Unit,
 } from '../src';
+import * as fastRegexModule from '../src/parseFastRegex';
 import { parseAsciiFast } from '../src/parseMeasurement';
 import * as tokenizer from '../src/tokenize';
 import * as numbers from '../src/wordsToNumber';
@@ -509,13 +510,29 @@ describe('parseMeasurement ASCII fast path integration', () => {
       { fuzzy: true }
     );
 
-    fc.assert(
-      fc.property(candidate, options, (raw, opts) => {
-        expect(stripRaw(parseMeasurement(raw, opts))).toEqual(
-          stripRaw(parseMeasurement(`\u00a0${raw}`, opts))
-        );
-      }),
-      PARITY_RUNS
-    );
+    const original = fastRegexModule.parseFastRegex;
+    const regexSpy = vi.spyOn(fastRegexModule, 'parseFastRegex');
+    const openSpy = vi.spyOn(tokenizer, 'openTokens');
+    try {
+      regexSpy.mockImplementation(() => undefined);
+      expect(stripRaw(parseMeasurement('\u00a0175 cm'))).toEqual(
+        stripRaw(parseMeasurement('175 cm'))
+      );
+      expect(openSpy).toHaveBeenCalled();
+
+      fc.assert(
+        fc.property(candidate, options, (raw, opts) => {
+          regexSpy.mockImplementation(original);
+          const fastResult = stripRaw(parseMeasurement(raw, opts));
+          regexSpy.mockImplementation(() => undefined);
+          const generalResult = stripRaw(parseMeasurement(`\u00a0${raw}`, opts));
+          expect(fastResult).toEqual(generalResult);
+        }),
+        PARITY_RUNS
+      );
+    } finally {
+      openSpy.mockRestore();
+      regexSpy.mockRestore();
+    }
   });
 });

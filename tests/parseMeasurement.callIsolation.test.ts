@@ -124,6 +124,7 @@ describe('call isolation across hoisted parser state', () => {
   it.each([
     ['5 ft 11 in', '180 lbs'],
     ['about 5 ft 11 in', 'about 180 lbs'],
+    ['about five ft eleven in', 'about one hundred eighty lbs'],
   ] as const)(
     'restores outer parser state on re-entrant calls during token processing (%s)',
     (outerRaw, innerRaw) => {
@@ -155,28 +156,31 @@ describe('call isolation across hoisted parser state', () => {
     }
   );
 
-  it('restores lazy tokenizer state when outer input has unscanned tokens after a re-entrant call', () => {
-    const original = Number.isInteger;
-    const nestedResults: ReturnType<typeof parseMeasurement>[] = [];
-    const spy = vi.spyOn(Number, 'isInteger').mockImplementationOnce(value => {
-      nestedResults.push(parseMeasurement('about 180 lbs', { normalizedUnit: 'kg' }));
-      return original(value);
-    });
-    try {
-      expect(parseMeasurement('about 5 ft 11 in, 70 kg', { type: 'weight' })).toEqual({
-        value: 70,
-        unit: 'kg',
-        type: 'weight',
-        raw: 'about 5 ft 11 in, 70 kg',
-        matches: [{ value: 70, unit: 'kg' }],
+  it.each(['about 180 lbs', 'about one hundred eighty lbs'])(
+    'restores lazy tokenizer state when outer input has unscanned tokens after a re-entrant call (%s)',
+    innerRaw => {
+      const original = Number.isInteger;
+      const nestedResults: ReturnType<typeof parseMeasurement>[] = [];
+      const spy = vi.spyOn(Number, 'isInteger').mockImplementationOnce(value => {
+        nestedResults.push(parseMeasurement(innerRaw, { normalizedUnit: 'kg' }));
+        return original(value);
       });
-      expect(nestedResults).toHaveLength(1);
-      expect(nestedResults[0]).toMatchObject({ unit: 'kg', type: 'weight', raw: 'about 180 lbs' });
-      expect(nestedResults[0]?.value).toBeCloseTo(81.6466266, 6);
-    } finally {
-      spy.mockRestore();
+      try {
+        expect(parseMeasurement('about 5 ft 11 in, 70 kg', { type: 'weight' })).toEqual({
+          value: 70,
+          unit: 'kg',
+          type: 'weight',
+          raw: 'about 5 ft 11 in, 70 kg',
+          matches: [{ value: 70, unit: 'kg' }],
+        });
+        expect(nestedResults).toHaveLength(1);
+        expect(nestedResults[0]).toMatchObject({ unit: 'kg', type: 'weight', raw: innerRaw });
+        expect(nestedResults[0]?.value).toBeCloseTo(81.6466266, 6);
+      } finally {
+        spy.mockRestore();
+      }
     }
-  });
+  );
 
   it('restores number-reading state on re-entrant calls inside readNumber', () => {
     const original = Number.isInteger;

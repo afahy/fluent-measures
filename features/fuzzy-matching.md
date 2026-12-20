@@ -39,7 +39,7 @@ Without it, a unit name must be exact.
   `tests/matchUnit.test.ts`, `tests/parseMeasurement.britishUnits.test.ts`,
   `tests/parseMeasurement.completeEntry.test.ts`, `tests/parseMeasurement.completeEntryWork.test.ts`, `tests/numberReading.test.ts`, `tests/parseMeasurement.signedOtherTypeOwnership.test.ts`, `tests/parseMeasurement.signedWeightOwnership.test.ts`, `tests/parseMeasurement.rangeUnits.test.ts`, `tests/parseMeasurement.fuzzyUnits.test.ts`, `tests/matchUnit.closest.test.ts`, `tests/parseMeasurement.calculator.test.ts`, `tests/parseMeasurement.wordedRanges.test.ts`,
   `tests/parseMeasurement.numberWordCommas.test.ts`, `tests/parseMeasurement.commaBetweenWords.test.ts`,
-  `tests/parseAsciiFast.test.ts`, `tests/levenshtein.test.ts`
+  `tests/parseAsciiFast.test.ts`, `tests/parseFastRegex.test.ts`, `tests/levenshtein.test.ts`
 - Properties: "generated single measurements" in `tests/properties.test.ts`
 - Properties: "generated fuzzy boundaries" in `tests/properties.test.ts`
 - Corpus categories: `typos`

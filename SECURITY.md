@@ -71,8 +71,8 @@ Gaps:
 - The other timing tests cover only the patterns that they list, and the strings of
   `tests/unicodeFuzz.test.ts` are random. The regular expression test does not check slow code
   outside regular expressions, or a string that code passes to `match` or `search` as a pattern. For
-  some regular expressions with a lookaround, `recheck` searches for an attack string and gives no
-  proof that none exists.
+  some regular expressions, such as those with a lookaround or a large automaton, `recheck` searches
+  for an attack string with fuzzing and gives no proof that none exists.
 - No test measures memory.
 - The limit applies to one call. The caller must limit the number of calls.
 

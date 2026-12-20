@@ -96,10 +96,11 @@ describe('parseFastRegex direct behavior', () => {
     ['APPROX. 70 kg', [{ value: 70, unit: 'kg' }]],
     ['my weight is about 72,5 kg.', [{ value: 72.5, unit: 'kg' }]],
     ['weigh-in: approx. 180 lbs.', [{ value: 180, unit: 'lb' }]],
-    ['  \t 180 cm.  ', [{ value: 180, unit: 'cm' }]],
-    ['  180  cm', [{ value: 180, unit: 'cm' }]],
+    ['180 cm.  ', [{ value: 180, unit: 'cm' }]],
+    ['180  cm', [{ value: 180, unit: 'cm' }]],
     ["I'm  180 cm", [{ value: 180, unit: 'cm' }]],
     ['I  am 180 cm', [{ value: 180, unit: 'cm' }]],
+    ['I  weigh 180 lbs', [{ value: 180, unit: 'lb' }]],
     ['I weigh  180 lbs', [{ value: 180, unit: 'lb' }]],
     ['weigh  in: 180 lbs', [{ value: 180, unit: 'lb' }]],
     ['my  weight 70 kg', [{ value: 70, unit: 'kg' }]],
@@ -107,6 +108,7 @@ describe('parseFastRegex direct behavior', () => {
     ['height  :  180 cm', [{ value: 180, unit: 'cm' }]],
     ['height is  180 cm', [{ value: 180, unit: 'cm' }]],
     ['about  180 cm', [{ value: 180, unit: 'cm' }]],
+    ['weight 70 kg  ', [{ value: 70, unit: 'kg' }]],
     ['6 ft .  ', [{ value: 6, unit: 'ft' }]],
     ['180 cm  tall', [{ value: 180, unit: 'cm' }]],
     ['180 cm tall.  ', [{ value: 180, unit: 'cm' }]],
@@ -475,6 +477,7 @@ describe('parseFastRegex direct behavior', () => {
   );
 
   it.each([
+    ' 180 cm',
     'not a measurement',
     'five feet eleven inches',
     'kg 70',
@@ -575,6 +578,8 @@ describe('parseMeasurement Irregexp fast path integration', () => {
     ['1,82 m', undefined, 1.82, 'm', 'height'],
     ['180 cm tall', undefined, 180, 'cm', 'height'],
     ['6 ft.', undefined, 6, 'ft', 'height'],
+    ['  \t 180 cm.  ', undefined, 180, 'cm', 'height'],
+    ['  180  cm', undefined, 180, 'cm', 'height'],
     ['I weigh about 180 lbs.', undefined, 180, 'lb', 'weight'],
     ['5’11”', { normalizedUnit: 'cm' }, 180.34, 'cm', 'height'],
     ['weight 72,5 kg', { type: 'weight', normalizedUnit: 'kg' }, 72.5, 'kg', 'weight'],
@@ -609,6 +614,60 @@ describe('parseMeasurement Irregexp fast path integration', () => {
       expect(regexSpy).not.toHaveBeenCalled();
     } finally {
       regexSpy.mockRestore();
+    }
+  });
+
+  it('skips parseFastRegex for inputs without ASCII digits', () => {
+    const regexSpy = vi.spyOn(fastRegexModule, 'parseFastRegex');
+    try {
+      expect(parseMeasurement('five feet eleven inches')).toMatchObject({
+        value: 71,
+        unit: 'in',
+        type: 'height',
+      });
+      expect(regexSpy).not.toHaveBeenCalled();
+    } finally {
+      regexSpy.mockRestore();
+    }
+  });
+
+  it.each([
+    ['weigh in: one hundred eighty pounds', 180, 'lb', 'weight'],
+    ['weigh-in: one hundred eighty pounds', 180, 'lb', 'weight'],
+    ['height is five feet', 5, 'ft', 'height'],
+    ['height: five feet', 5, 'ft', 'height'],
+    ['my weight = roughly seventy kilos', 70, 'kg', 'weight'],
+    ['roughly five feet', 5, 'ft', 'height'],
+    ['one hundred eighty five#', 185, 'lb', 'weight'],
+    ['1,234.56 ㎏', 1234.56, 'kg', 'weight'],
+    ['1meter80㎝', 180, 'cm', 'height'],
+    ['1metre80㎝', 180, 'cm', 'height'],
+  ] as readonly (readonly [string, number, Unit, MeasurementType])[])(
+    'falls back to the general parser for %j',
+    (raw, value, unit, type) => {
+      const openSpy = vi.spyOn(tokenizer, 'openTokens');
+      try {
+        const parsed = parseMeasurement(raw);
+        expect(parsed).toMatchObject({ unit, type, raw });
+        expect(parsed?.value).toBeCloseTo(value, 10);
+        expect(openSpy).toHaveBeenCalled();
+      } finally {
+        openSpy.mockRestore();
+      }
+    }
+  );
+
+  it.each([
+    'weigh in one hundred eighty pounds',
+    'weigh in: five feet',
+    'one hundred fifty pounds tall',
+  ])('rejects %j on the general parser path', raw => {
+    const openSpy = vi.spyOn(tokenizer, 'openTokens');
+    try {
+      expect(parseMeasurement(raw)).toBeNull();
+      expect(openSpy).toHaveBeenCalled();
+    } finally {
+      openSpy.mockRestore();
     }
   });
 
@@ -725,17 +784,25 @@ describe('parseMeasurement Irregexp fast path integration', () => {
       { fuzzy: true }
     );
 
+    const original = fastRegexModule.parseFastRegex;
+    let hits = 0;
     const spy = vi.spyOn(fastRegexModule, 'parseFastRegex');
     try {
       fc.assert(
         fc.property(candidate, options, (raw, opts) => {
+          spy.mockClear();
+          spy.mockImplementation(original);
           const fastResult = parseMeasurement(raw, opts);
-          spy.mockReturnValueOnce(undefined);
+          hits += Number(
+            spy.mock.results.some(entry => entry.type === 'return' && entry.value !== undefined)
+          );
+          spy.mockImplementation(() => undefined);
           const generalResult = parseMeasurement(raw, opts);
           expect(fastResult).toEqual(generalResult);
         }),
         PARITY_RUNS
       );
+      expect(hits).toBeGreaterThan(PARITY_RUNS.numRuns / 10);
     } finally {
       spy.mockRestore();
     }
@@ -745,8 +812,11 @@ describe('parseMeasurement Irregexp fast path integration', () => {
 describe('parseFastRegex linear-time worst-case bounds', () => {
   it.skipIf(underStryker).each([
     ['long spaces after height introducer', `height${' '.repeat(100_000)}x`],
+    ['long spaces after height introducer with digit', `height${' '.repeat(100_000)}1x`],
     ['long spaces after i introducer', `i${' '.repeat(100_000)}x`],
+    ['long spaces after i introducer with digit', `i${' '.repeat(100_000)}1x`],
     ['long spaces after about qualifier', `about${' '.repeat(100_000)}x`],
+    ['long spaces after about qualifier with digit', `about${' '.repeat(100_000)}1x`],
     ['long digit run before unit', `weight 1${'0'.repeat(100_000)} lbs`],
     ['long comma-digit run before unit', `weight ${'1,'.repeat(50_000)}1 kg`],
     ['long spaces before invalid tail after unit', `180 cm${' '.repeat(100_000)}x`],

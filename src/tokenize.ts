@@ -85,6 +85,12 @@ function writeFraction(text: string, whole = '', numerator: string, denominator:
   return +numerator < +denominator && !text.includes('.') && !value.includes('e') ? value : 'x';
 }
 
+export function normalizeCommaNumber(number: string): string | undefined {
+  return /^(?:\d{1,3}(?:,\d{3})+(?:,\d{1,2}|\.\d*)?|\d*,\d{1,2})$/.test(number)
+    ? number.replace(/,(?=\d{1,2}$)/, '.').replace(/,/g, '')
+    : undefined;
+}
+
 function readNumber(run: string, label: boolean, quoted: boolean): string | undefined {
   const skip = (label && LABEL_NUMERALS.exec(run)?.[0].length) || 0;
   let valid = true as boolean;
@@ -92,12 +98,11 @@ function readNumber(run: string, label: boolean, quoted: boolean): string | unde
     run.slice(0, skip) +
     (skip ? run.slice(skip) : run).replace(COMMA_NUMBER, number => {
       if (!/,\d{1,3}(?!\d)/.test(number)) return number;
-      if (!/^(?:\d{1,3}(?:,\d{3})+|\d*)(?:,\d{1,2}|\.\d*)?$/.test(number)) {
-        valid = false;
-        // Stryker disable next-line StringLiteral: valid is false, so readNumber returns undefined and never uses this value (AFA-165).
-        return '';
-      }
-      return number.replace(/,(?=\d{1,2}$)/, '.').replace(/,/g, '');
+      const normalized = normalizeCommaNumber(number);
+      if (normalized) return normalized;
+      valid = false;
+      // Stryker disable next-line StringLiteral: valid is false, so readNumber returns undefined and never uses this value (AFA-165).
+      return '';
     });
   if (!valid) return undefined;
   const fractions = commas.replace(

@@ -1,5 +1,5 @@
 import { matchAnyUnit } from './matchUnit';
-import { parseFastRegex } from './parseFastRegex';
+import { parseFastRegex, type QualifiedMatch } from './parseFastRegex';
 import {
   asciiLetter,
   closeTokens,
@@ -20,10 +20,9 @@ import {
   UNIT_TYPES,
   unitConversions,
 } from './units';
-import { ParseOptions, ParsedValue, Match, MeasurementType, Unit } from './types';
+import { ParseOptions, ParsedValue, MeasurementType, Unit } from './types';
 
 type Tokens = Token[];
-type QualifiedMatch = Match & { unit: NonNullable<Match['unit']> };
 type Part = QualifiedMatch & { end: number; suffix?: boolean };
 type Expression = { parsed: ParsedValue; end: number };
 const closeOf = (word: string | undefined): string | undefined =>
@@ -482,9 +481,12 @@ export function parseMeasurement(
   const start = skipSpaces(input, 0);
   if (!canStart(input, start, fuzzy)) return null;
 
-  const regexParts = parseFastRegex(input, onlyType);
-  if (regexParts !== undefined) {
-    return regexParts && result(regexParts, input, normalizedUnit);
+  const trimmed = input.slice(start);
+  if (/\d/.test(trimmed)) {
+    const regexParts = parseFastRegex(trimmed, onlyType);
+    if (regexParts !== undefined) {
+      return regexParts && result(regexParts, input, normalizedUnit);
+    }
   }
 
   const prevTokens = tokens;
