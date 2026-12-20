@@ -201,6 +201,11 @@ export default [
     rules: { '@typescript-eslint/unbound-method': 'off' },
   },
   {
+    // The regex test needs a RegExp call that never runs, so a condition here is always true.
+    files: ['tests/fixtures/regexes/superLinear.ts'],
+    rules: { '@typescript-eslint/no-unnecessary-condition': 'off' },
+  },
+  {
     files: [TS_TESTS, ROOT_TS_CONFIGS, BENCHMARKS, SCRIPT_TYPES],
     rules: { 'no-undef': 'off' },
   },
