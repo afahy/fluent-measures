@@ -1,0 +1,662 @@
+import fc from 'fast-check';
+import { readFileSync } from 'node:fs';
+import { env } from 'node:process';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  parseMeasurement,
+  parseMeasurements,
+  parseMeasurementsColumnar,
+  TYPE_CODES,
+  UNIT_CODES,
+  type MeasurementColumns,
+  type MeasurementType,
+  type ParseOptions,
+  type ParsedValue,
+  type Unit,
+} from '../src';
+
+interface CorpusEntry {
+  id: string;
+  input: string;
+  options?: ParseOptions;
+}
+
+interface NormalizedColumnRow {
+  value: number;
+  unit: number;
+  type: number;
+}
+
+function toColumnRows(columns: MeasurementColumns): NormalizedColumnRow[] {
+  const rows: NormalizedColumnRow[] = [];
+  for (let i = 0; i < columns.values.length; i++) {
+    rows.push({
+      value: columns.values[i],
+      unit: columns.units[i],
+      type: columns.types[i],
+    });
+  }
+  return rows;
+}
+
+function expectedColumnRow(parsed: ParsedValue | null): NormalizedColumnRow {
+  if (parsed === null) {
+    return { value: NaN, unit: UNIT_CODES.none, type: TYPE_CODES.none };
+  }
+  return {
+    value: parsed.value,
+    unit: UNIT_CODES[parsed.unit!],
+    type: TYPE_CODES[parsed.type],
+  };
+}
+
+function assertExactColumnParity(
+  columns: MeasurementColumns,
+  expected: readonly (ParsedValue | null)[]
+): void {
+  expect(columns.values).toBeInstanceOf(Float64Array);
+  expect(columns.units).toBeInstanceOf(Uint8Array);
+  expect(columns.types).toBeInstanceOf(Uint8Array);
+  expect(columns.values.length).toBe(expected.length);
+  expect(columns.units.length).toBe(expected.length);
+  expect(columns.types.length).toBe(expected.length);
+  const actualRows = toColumnRows(columns);
+  const expectedRows = expected.map(expectedColumnRow);
+  expect(actualRows).toEqual(expectedRows);
+}
+
+function makeBoundedInputs(items: readonly string[]): readonly string[] {
+  const oobKey = String(items.length);
+  return new Proxy(items, {
+    get(target, prop, receiver): unknown {
+      if (prop === oobKey) throw new Error('out-of-bounds read');
+      return Reflect.get(target, prop, receiver);
+    },
+  });
+}
+
+const PROPERTY_RUNS = {
+  numRuns: env.STRYKER_MUTATOR_WORKER === undefined ? 150 : 20,
+  seed: 20261220,
+};
+
+describe('UNIT_CODES and TYPE_CODES', () => {
+  it('exposes frozen unit and type code tables with expected numeric codes', () => {
+    expect(UNIT_CODES).toEqual({
+      none: 0,
+      ft: 1,
+      in: 2,
+      cm: 3,
+      m: 4,
+      lb: 5,
+      kg: 6,
+    });
+    expect(TYPE_CODES).toEqual({
+      none: 0,
+      height: 1,
+      weight: 2,
+    });
+    expect(Object.isFrozen(UNIT_CODES)).toBe(true);
+    expect(Object.isFrozen(TYPE_CODES)).toBe(true);
+  });
+
+  it('preserves runtime arity of 1 for batch functions', () => {
+    expect(parseMeasurements.length).toBe(1);
+    expect(parseMeasurementsColumnar.length).toBe(1);
+  });
+});
+
+describe('input and option validation', () => {
+  it.each([null, undefined, '6 ft', 72, true, {}, { length: 1, 0: '6 ft' }, new Set(['6 ft'])])(
+    'throws TypeError for non-array inputs %o before reading options',
+    badInputs => {
+      const unreadOptions = {
+        get maxLength(): never {
+          throw new Error('options were read');
+        },
+      } as ParseOptions;
+      expect(() =>
+        parseMeasurements(badInputs as unknown as readonly string[], unreadOptions)
+      ).toThrow(new TypeError('inputs must be an array'));
+      expect(() =>
+        parseMeasurementsColumnar(badInputs as unknown as readonly string[], unreadOptions)
+      ).toThrow(new TypeError('inputs must be an array'));
+    }
+  );
+
+  it.each([
+    [null, TypeError, 'options must be an object'],
+    [[], TypeError, 'options must be an object'],
+    ['height', TypeError, 'options must be an object'],
+    [{ maxLength: 0 }, Error, 'maxLength must be a number of at least 1'],
+    [{ maxLength: NaN }, Error, 'maxLength must be a number of at least 1'],
+    [{ type: 'length' }, TypeError, 'type must be height or weight'],
+    [{ normalizedUnit: 'oz' }, TypeError, 'normalizedUnit must be ft, in, cm, m, lb or kg'],
+    [{ defaultUnit: null }, TypeError, 'defaultUnit must be ft, in, cm, m, lb or kg'],
+    [{ fuzzy: 'yes' }, TypeError, 'fuzzy must be true or false'],
+    [{ allowUnqualified: true }, Error, 'allowUnqualified was removed; use defaultUnit'],
+    [{ inferUnit: false }, Error, 'inferUnit was removed; use defaultUnit'],
+    [{ fuzziness: 0 }, Error, 'fuzziness was removed; use fuzzy: true or remove it'],
+    [{ type: 'height', normalizedUnit: 'kg' }, Error, 'normalizedUnit kg is not a height unit'],
+    [
+      { type: 'weight', defaultUnit: 'cm' },
+      Error,
+      'defaultUnit must match the requested measurement type',
+    ],
+  ] as const)(
+    'rejects invalid options %o even for empty and non-string batches',
+    (badOptions, errorType, message) => {
+      const opts = badOptions as unknown as ParseOptions;
+      expect(() => parseMeasurements([], opts)).toThrow(errorType);
+      expect(() => parseMeasurements([], opts)).toThrow(message);
+      expect(() => parseMeasurementsColumnar([], opts)).toThrow(errorType);
+      expect(() => parseMeasurementsColumnar([], opts)).toThrow(message);
+      expect(() => parseMeasurements([123 as unknown as string], opts)).toThrow(message);
+      expect(() => parseMeasurementsColumnar([123 as unknown as string], opts)).toThrow(message);
+    }
+  );
+
+  it('validates option getters exactly once per batch in the same order as parseMeasurement', () => {
+    const runBatch = (
+      fn: (inputs: readonly string[], options?: ParseOptions) => unknown
+    ): string[] => {
+      const accessed: string[] = [];
+      const tracked: ParseOptions = {
+        get maxLength(): number {
+          accessed.push('maxLength');
+          return 1000;
+        },
+        get type(): 'height' {
+          accessed.push('type');
+          return 'height';
+        },
+        get normalizedUnit(): 'cm' {
+          accessed.push('normalizedUnit');
+          return 'cm';
+        },
+        get defaultUnit(): 'in' {
+          accessed.push('defaultUnit');
+          return 'in';
+        },
+        get fuzzy(): boolean {
+          accessed.push('fuzzy');
+          return true;
+        },
+      };
+      Object.defineProperties(tracked, {
+        allowUnqualified: {
+          enumerable: true,
+          get(): undefined {
+            accessed.push('allowUnqualified');
+            return undefined;
+          },
+        },
+        inferUnit: {
+          enumerable: true,
+          get(): undefined {
+            accessed.push('inferUnit');
+            return undefined;
+          },
+        },
+        fuzziness: {
+          enumerable: true,
+          get(): undefined {
+            accessed.push('fuzziness');
+            return undefined;
+          },
+        },
+      });
+      fn(['175 cm', '5\'11"', '72', '5 foots 10 inc', 'bad'], tracked);
+      return accessed;
+    };
+
+    const expectedOrder = [
+      'maxLength',
+      'type',
+      'normalizedUnit',
+      'defaultUnit',
+      'fuzzy',
+      'allowUnqualified',
+      'inferUnit',
+      'fuzziness',
+    ];
+    expect(runBatch(parseMeasurements)).toEqual(expectedOrder);
+    expect(runBatch(parseMeasurementsColumnar)).toEqual(expectedOrder);
+  });
+
+  it('supports null-prototype options objects and null/empty sentinel values', () => {
+    const nullProto = Object.assign(Object.create(null) as Record<string, unknown>, {
+      type: '',
+      normalizedUnit: null,
+      defaultUnit: 'kg',
+    }) as unknown as ParseOptions;
+    expect(parseMeasurements(['80', '175 cm'], nullProto)).toEqual([
+      {
+        value: 80,
+        unit: 'kg',
+        type: 'weight',
+        raw: '80',
+        matches: [{ value: 80, unit: 'kg' }],
+      },
+      {
+        value: 175,
+        unit: 'cm',
+        type: 'height',
+        raw: '175 cm',
+        matches: [{ value: 175, unit: 'cm' }],
+      },
+    ]);
+    assertExactColumnParity(parseMeasurementsColumnar(['80', '175 cm'], nullProto), [
+      parseMeasurement('80', nullProto),
+      parseMeasurement('175 cm', nullProto),
+    ]);
+  });
+});
+
+describe('batch and columnar parsing behavior', () => {
+  it('handles empty arrays cleanly', () => {
+    expect(parseMeasurements([])).toEqual([]);
+    const cols = parseMeasurementsColumnar([]);
+    expect(cols.values).toBeInstanceOf(Float64Array);
+    expect(cols.units).toBeInstanceOf(Uint8Array);
+    expect(cols.types).toBeInstanceOf(Uint8Array);
+    expect(cols.values.length).toBe(0);
+    expect(cols.units.length).toBe(0);
+    expect(cols.types.length).toBe(0);
+  });
+
+  it('parses all six units, compounds, non-ASCII, words, and invalid rows identically', () => {
+    const inputs = [
+      '6 ft',
+      '72 in',
+      '175 cm',
+      '1.8 m',
+      '180 lbs',
+      '72.5 kg',
+      '5\'11"',
+      '5 ft 11 in',
+      '1 m 80 cm',
+      '0 ft 11 in',
+      '5 ft 0 in',
+      '0 m 80 cm',
+      '1 m 0 cm',
+      '5’11”',
+      '72,5 kg',
+      'five foot ten',
+      'about 180 cm',
+      'not a measurement',
+      '',
+      '0 kg',
+      '0 ft 0 in',
+    ];
+    const objectResults = parseMeasurements(inputs);
+    const expected = inputs.map(input => parseMeasurement(input));
+    expect(objectResults).toEqual(expected);
+
+    const cols = parseMeasurementsColumnar(inputs);
+    assertExactColumnParity(cols, expected);
+    expect(cols.values[0]).toBe(6);
+    expect(cols.units[0]).toBe(UNIT_CODES.ft);
+    expect(cols.types[0]).toBe(TYPE_CODES.height);
+    expect(cols.values[1]).toBe(72);
+    expect(cols.units[1]).toBe(UNIT_CODES.in);
+    expect(cols.types[1]).toBe(TYPE_CODES.height);
+    expect(cols.values[2]).toBe(175);
+    expect(cols.units[2]).toBe(UNIT_CODES.cm);
+    expect(cols.types[2]).toBe(TYPE_CODES.height);
+    expect(cols.values[3]).toBe(1.8);
+    expect(cols.units[3]).toBe(UNIT_CODES.m);
+    expect(cols.types[3]).toBe(TYPE_CODES.height);
+    expect(cols.values[4]).toBe(180);
+    expect(cols.units[4]).toBe(UNIT_CODES.lb);
+    expect(cols.types[4]).toBe(TYPE_CODES.weight);
+    expect(cols.values[5]).toBe(72.5);
+    expect(cols.units[5]).toBe(UNIT_CODES.kg);
+    expect(cols.types[5]).toBe(TYPE_CODES.weight);
+    expect(cols.values[6]).toBe(71);
+    expect(cols.units[6]).toBe(UNIT_CODES.in);
+    expect(cols.types[6]).toBe(TYPE_CODES.height);
+    expect(cols.values[8]).toBe(180);
+    expect(cols.units[8]).toBe(UNIT_CODES.cm);
+    expect(cols.types[8]).toBe(TYPE_CODES.height);
+    expect(Number.isNaN(cols.values[17])).toBe(true);
+    expect(cols.units[17]).toBe(UNIT_CODES.none);
+    expect(cols.types[17]).toBe(TYPE_CODES.none);
+  });
+
+  it('handles non-string elements and sparse array holes safely as dense outputs', () => {
+    const sparse = new Array<string>(11);
+    sparse[0] = '175 cm';
+    sparse[1] = null as unknown as string;
+    sparse[2] = undefined as unknown as string;
+    sparse[3] = 72 as unknown as string;
+    sparse[4] = {} as unknown as string;
+    sparse[5] = ['6 ft'] as unknown as string;
+    sparse[6] = true as unknown as string;
+    sparse[7] = Symbol('6 ft') as unknown as string;
+    sparse[8] = Object('6 ft') as unknown as string;
+    sparse[10] = '180 lbs';
+
+    const objs = parseMeasurements(sparse);
+    expect(objs).toHaveLength(11);
+    expect(9 in objs).toBe(true);
+    expect(objs[0]).toEqual({
+      value: 175,
+      unit: 'cm',
+      type: 'height',
+      raw: '175 cm',
+      matches: [{ value: 175, unit: 'cm' }],
+    });
+    expect(objs.slice(1, 10)).toEqual(new Array(9).fill(null));
+    expect(objs[10]).toEqual({
+      value: 180,
+      unit: 'lb',
+      type: 'weight',
+      raw: '180 lbs',
+      matches: [{ value: 180, unit: 'lb' }],
+    });
+
+    const cols = parseMeasurementsColumnar(sparse);
+    expect(toColumnRows(cols)).toEqual([
+      { value: 175, unit: UNIT_CODES.cm, type: TYPE_CODES.height },
+      { value: NaN, unit: 0, type: 0 },
+      { value: NaN, unit: 0, type: 0 },
+      { value: NaN, unit: 0, type: 0 },
+      { value: NaN, unit: 0, type: 0 },
+      { value: NaN, unit: 0, type: 0 },
+      { value: NaN, unit: 0, type: 0 },
+      { value: NaN, unit: 0, type: 0 },
+      { value: NaN, unit: 0, type: 0 },
+      { value: NaN, unit: 0, type: 0 },
+      { value: 180, unit: UNIT_CODES.lb, type: TYPE_CODES.weight },
+    ]);
+  });
+
+  it('enforces maxLength per element on both default and custom limits', () => {
+    const exactDefault = '5 ft' + ' '.repeat(996);
+    const overDefault = '5 ft' + ' '.repeat(997);
+    expect(parseMeasurements([exactDefault, overDefault])).toEqual([
+      {
+        value: 5,
+        unit: 'ft',
+        type: 'height',
+        raw: exactDefault,
+        matches: [{ value: 5, unit: 'ft' }],
+      },
+      null,
+    ]);
+    expect(toColumnRows(parseMeasurementsColumnar([exactDefault, overDefault]))).toEqual([
+      { value: 5, unit: UNIT_CODES.ft, type: TYPE_CODES.height },
+      { value: NaN, unit: 0, type: 0 },
+    ]);
+
+    expect(parseMeasurements(['5 ft', '5 ft '], { maxLength: 4 })).toEqual([
+      {
+        value: 5,
+        unit: 'ft',
+        type: 'height',
+        raw: '5 ft',
+        matches: [{ value: 5, unit: 'ft' }],
+      },
+      null,
+    ]);
+    expect(toColumnRows(parseMeasurementsColumnar(['5 ft', '5 ft '], { maxLength: 4 }))).toEqual([
+      { value: 5, unit: UNIT_CODES.ft, type: TYPE_CODES.height },
+      { value: NaN, unit: 0, type: 0 },
+    ]);
+    expect(toColumnRows(parseMeasurementsColumnar([overDefault], { maxLength: Infinity }))).toEqual(
+      [{ value: 5, unit: UNIT_CODES.ft, type: TYPE_CODES.height }]
+    );
+  });
+
+  it('matches every unit conversion bit-for-bit across all 14 scalar pairs and compounds', () => {
+    expect.hasAssertions();
+    const heightInputs = [
+      '7 ft',
+      '7 in',
+      '175 cm',
+      '1.8 m',
+      '5\'11"',
+      '5 ft 0 in',
+      '0 ft 11 in',
+      '1 m 80 cm',
+      '1 m 0 cm',
+      '0 m 80 cm',
+    ];
+    for (const target of ['ft', 'in', 'cm', 'm'] as const) {
+      const opts: ParseOptions = { normalizedUnit: target };
+      const expected = heightInputs.map(input => parseMeasurement(input, opts));
+      expect(parseMeasurements(heightInputs, opts)).toEqual(expected);
+      assertExactColumnParity(parseMeasurementsColumnar(heightInputs, opts), expected);
+    }
+
+    expect(parseMeasurements(['17 ft'], { normalizedUnit: 'in' })[0]?.value).toBe(204);
+    expect(parseMeasurementsColumnar(['17 ft'], { normalizedUnit: 'in' }).values[0]).toBe(204);
+    expect(parseMeasurements(['5 in'], { normalizedUnit: 'ft' })[0]?.value).toBe(5 / 12);
+    expect(parseMeasurementsColumnar(['5 in'], { normalizedUnit: 'ft' }).values[0]).toBe(5 / 12);
+    expect(parseMeasurementsColumnar(['5 ft 11 in'], { normalizedUnit: 'cm' }).values[0]).toBe(
+      5 * 12 * 2.54 + 11 * 2.54
+    );
+    expect(parseMeasurementsColumnar(['1 m 80 cm'], { normalizedUnit: 'm' }).values[0]).toBe(
+      1 + 80 / 100
+    );
+    expect(parseMeasurements(['123456789012345 kg', '1234567890123456kg'])).toEqual([
+      {
+        value: 123456789012345,
+        unit: 'kg',
+        type: 'weight',
+        raw: '123456789012345 kg',
+        matches: [{ value: 123456789012345, unit: 'kg' }],
+      },
+      {
+        value: 1234567890123456,
+        unit: 'kg',
+        type: 'weight',
+        raw: '1234567890123456kg',
+        matches: [{ value: 1234567890123456, unit: 'kg' }],
+      },
+    ]);
+
+    const weightInputs = ['180 lbs', '72.5 kg', '175 cm', '5\'11"'];
+    for (const target of ['lb', 'kg'] as const) {
+      const opts: ParseOptions = { normalizedUnit: target };
+      const expected = weightInputs.map(input => parseMeasurement(input, opts));
+      expect(parseMeasurements(weightInputs, opts)).toEqual(expected);
+      assertExactColumnParity(parseMeasurementsColumnar(weightInputs, opts), expected);
+    }
+    expect(parseMeasurementsColumnar(['180 lbs'], { normalizedUnit: 'kg' }).values[0]).toBe(
+      180 * 0.45359237
+    );
+    expect(parseMeasurementsColumnar(['72.5 kg'], { normalizedUnit: 'lb' }).values[0]).toBe(
+      72.5 / 0.45359237
+    );
+  });
+
+  it('supports type filtering, defaultUnit, fuzzy matching, and height/weight pairs', () => {
+    expect.hasAssertions();
+    const inputs = [
+      '175 cm',
+      '180 lbs',
+      '5\'11", 180 lbs',
+      '5-11',
+      '72',
+      '5 foots 10 inc',
+      'about 70 kg',
+    ];
+    const optionSets: ParseOptions[] = [
+      { type: 'height' },
+      { type: 'weight' },
+      { type: 'height', normalizedUnit: 'cm', defaultUnit: 'in' },
+      { type: 'weight', normalizedUnit: 'kg', defaultUnit: 'lb' },
+      { fuzzy: true },
+      { fuzzy: true, type: 'height', normalizedUnit: 'm' },
+    ];
+    for (const opts of optionSets) {
+      const expected = inputs.map(input => parseMeasurement(input, opts));
+      expect(parseMeasurements(inputs, opts)).toEqual(expected);
+      assertExactColumnParity(parseMeasurementsColumnar(inputs, opts), expected);
+    }
+  });
+
+  it('matches parseMeasurement across all 3,565 measurement corpus entries', () => {
+    expect.hasAssertions();
+    const rawLines = readFileSync(new URL('./corpus/measurements.jsonl', import.meta.url), 'utf8')
+      .trim()
+      .split('\n');
+    const groups = new Map<string, { options?: ParseOptions; inputs: string[] }>();
+    for (const line of rawLines) {
+      const entry = JSON.parse(line) as CorpusEntry;
+      const key = JSON.stringify(entry.options ?? null);
+      const bucket = groups.get(key) ?? { options: entry.options, inputs: [] };
+      bucket.inputs.push(entry.input);
+      groups.set(key, bucket);
+    }
+    expect(rawLines.length).toBeGreaterThanOrEqual(3565);
+    for (const { options, inputs } of groups.values()) {
+      const expected = inputs.map(input => parseMeasurement(input, options));
+      expect(parseMeasurements(inputs, options)).toEqual(expected);
+      assertExactColumnParity(parseMeasurementsColumnar(inputs, options), expected);
+    }
+  });
+
+  it('matches parseMeasurement across generated mixed batches and options', () => {
+    expect.hasAssertions();
+    const unitsByType: Record<MeasurementType, readonly Unit[]> = {
+      height: ['ft', 'in', 'cm', 'm'],
+      weight: ['lb', 'kg'],
+    };
+    const elementArb = fc.oneof(
+      fc.constantFrom(
+        '175 cm',
+        '180 lbs',
+        '5\'11"',
+        '72.5 kg',
+        '5 ft 11 in',
+        '1 m 80 cm',
+        '1.8 m',
+        '72',
+        '0',
+        '0 ft 11 in',
+        '5 ft 0 in',
+        '5’11”',
+        '72,5 kg',
+        'about 180 cm',
+        '5 foots 10 inc',
+        '5\'11", 180 lbs',
+        '5-11',
+        'not a measurement',
+        ''
+      ),
+      fc.constantFrom(null, undefined, 42, {}) as fc.Arbitrary<unknown> as fc.Arbitrary<string>
+    );
+    const optsArb = fc.oneof(
+      fc.constant(undefined),
+      fc
+        .record({
+          type: fc.option(fc.constantFrom<MeasurementType>('height', 'weight'), { nil: undefined }),
+          unitType: fc.constantFrom<MeasurementType>('height', 'weight'),
+          normIdx: fc.nat(3),
+          useNorm: fc.boolean(),
+          defIdx: fc.nat(3),
+          useDef: fc.boolean(),
+          fuzzy: fc.option(fc.boolean(), { nil: undefined }),
+        })
+        .map(({ type, unitType, normIdx, useNorm, defIdx, useDef, fuzzy }): ParseOptions => {
+          const pool = unitsByType[type ?? unitType];
+          return {
+            type,
+            normalizedUnit: useNorm ? pool[normIdx % pool.length] : undefined,
+            defaultUnit: useDef ? pool[defIdx % pool.length] : undefined,
+            fuzzy,
+          };
+        })
+    );
+
+    fc.assert(
+      fc.property(fc.array(elementArb, { maxLength: 16 }), optsArb, (batch, opts) => {
+        const expected = batch.map(item => parseMeasurement(item, opts));
+        expect(parseMeasurements(batch, opts)).toEqual(expected);
+        assertExactColumnParity(parseMeasurementsColumnar(batch, opts), expected);
+      }),
+      PROPERTY_RUNS
+    );
+  });
+});
+
+describe('batch call isolation and re-entrancy', () => {
+  it('does not leak batch options into subsequent calls', () => {
+    expect(parseMeasurements(['5 foots 10 inc'], { fuzzy: true })[0]).toMatchObject({
+      value: 70,
+      unit: 'in',
+    });
+    expect(parseMeasurementsColumnar(['5 foots 10 inc'], { fuzzy: true }).values[0]).toBe(70);
+    expect(parseMeasurement('5 foots 10 inc')).toBeNull();
+    expect(parseMeasurements(['5 foots 10 inc'])).toEqual([null]);
+    expect(Number.isNaN(parseMeasurementsColumnar(['5 foots 10 inc']).values[0])).toBe(true);
+  });
+
+  it('stays isolated when options getters, array getters, or Number.isInteger re-enter', () => {
+    expect.assertions(11);
+    const reentrantOpts = {
+      type: 'height' as const,
+      normalizedUnit: 'cm' as const,
+      get fuzzy(): boolean {
+        expect(parseMeasurementsColumnar(['180 lbs'], { normalizedUnit: 'kg' }).units[0]).toBe(
+          UNIT_CODES.kg
+        );
+        return false;
+      },
+    } as ParseOptions;
+    const colsFromOpts = parseMeasurementsColumnar(['5\'11"'], reentrantOpts);
+    expect(colsFromOpts.values[0]).toBeCloseTo(180.34, 10);
+    expect(colsFromOpts.units[0]).toBe(UNIT_CODES.cm);
+
+    const dynamicInputs: string[] = ['5 ft 11 in', '72.5 kg'];
+    Object.defineProperty(dynamicInputs, 0, {
+      configurable: true,
+      enumerable: true,
+      get(): string {
+        expect(parseMeasurements(['180 lbs'], { normalizedUnit: 'kg' })[0]?.unit).toBe('kg');
+        dynamicInputs.push('999 cm');
+        return '5 ft 11 in';
+      },
+    });
+    const dynamicCols = parseMeasurementsColumnar(dynamicInputs, { normalizedUnit: 'cm' });
+    expect(dynamicCols.values.length).toBe(2);
+    expect(dynamicCols.values[0]).toBeCloseTo(180.34, 10);
+    expect(Number.isNaN(dynamicCols.values[1])).toBe(true);
+
+    const bounded = makeBoundedInputs(['175 cm']);
+    expect(toColumnRows(parseMeasurementsColumnar(bounded))).toEqual([
+      { value: 175, unit: UNIT_CODES.cm, type: TYPE_CODES.height },
+    ]);
+
+    const originalIsInteger = Number.isInteger;
+    const nested: MeasurementColumns[] = [];
+    const spy = vi.spyOn(Number, 'isInteger').mockImplementationOnce(value => {
+      nested.push(parseMeasurementsColumnar(['1 m 80 cm']));
+      return originalIsInteger(value);
+    });
+    try {
+      const outer = parseMeasurements(['5 ft 11 in']);
+      expect(outer).toEqual([
+        {
+          value: 71,
+          unit: 'in',
+          type: 'height',
+          raw: '5 ft 11 in',
+          matches: [
+            { value: 5, unit: 'ft' },
+            { value: 11, unit: 'in' },
+          ],
+        },
+      ]);
+      expect(nested).toHaveLength(1);
+      expect(toColumnRows(nested[0])).toEqual([
+        { value: 180, unit: UNIT_CODES.cm, type: TYPE_CODES.height },
+      ]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
