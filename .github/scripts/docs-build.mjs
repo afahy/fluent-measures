@@ -42,8 +42,7 @@ export function buildDocs(repository = root) {
   writeFileSync(join(output, 'index.html'), publishedPage);
   for (const file of references) {
     const markdown = publishLinks(readFileSync(join(repository, file), 'utf8'), revision);
-    const links = file === 'README.md' ? ` [Agent index (llms.txt)](${site}llms.txt)` : '';
-    writeFileSync(join(output, file), markdown.replace(/^(# .+\n)/, `$1\n${metadata}${links}\n`));
+    writeFileSync(join(output, file), markdown.replace(/^(# .+\n)/, `$1\n${metadata}\n`));
   }
   writeFileSync(
     join(output, 'llms.txt'),

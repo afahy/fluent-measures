@@ -182,6 +182,10 @@ See the [documentation](https://afahy.github.io/fluent-measures/) for the full A
 [PARSING.md](https://github.com/afahy/fluent-measures/blob/main/PARSING.md) for the complete
 input rules and examples.
 
+[Versioned docs](https://afahy.github.io/fluent-measures/#versions) ·
+[Markdown reference](https://afahy.github.io/fluent-measures/README.md) ·
+[Agent index (llms.txt)](https://afahy.github.io/fluent-measures/llms.txt)
+
 ## License
 
 This project uses the MIT License. See the
