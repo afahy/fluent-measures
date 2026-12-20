@@ -748,7 +748,7 @@ function main() {
       `::error::${escapeData(
         `The PR changes ${results} results, and its body has no "Changed results" list. ` +
           'Add a "Changed results" line or heading under "Description", list each result that ' +
-          "the ticket doesn't ask for, and say that the others are what the ticket asks for."
+          "the request doesn't cover, and confirm that the remaining changes were requested."
       )}`
     );
     process.exitCode = 1;

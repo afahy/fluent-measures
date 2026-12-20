@@ -60,10 +60,10 @@ jobs:
           steps.node22.outputs.result == 'no-tests' ||
           (steps.node22.outputs.result == 'not-caught' && steps.node24.outputs.result != 'caught')
         run: |
-          echo "::error::No test fails without this fix. Add a regression test built from the ticket's failure inputs."
+          echo "::error::No test fails without this fix. Add a regression test built from a failing input."
           exit 1
 
-      - name: Require a corpus entry from the ticket
+      - name: Require a new corpus entry for a parser fix
         if: ${{ !cancelled() && steps.changes.outputs.changed && steps.node22.outputs.result != 'unchanged' }}
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
