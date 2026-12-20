@@ -90,6 +90,10 @@ gh run list --repo afahy/fluent-measures --workflow nightly.yml --branch main --
 If the latest such run failed, fix the failure through a PR before you release. If none has run
 since the release commit, start one with `gh workflow run nightly.yml --ref main` and wait for it.
 
+Also look for a failed `fuzz` job in each Nightly run since the last release. Each run uses a new
+seed, so a later pass doesn't clear that failure. Before you release, make sure that its input
+passes on the release commit ("Unicode fuzz test" in `CONTRIBUTING.md`).
+
 ## 3. Fetch the validated release candidate
 
 After CI passes on the merged version commit, **Prepare release candidate** checks out that exact

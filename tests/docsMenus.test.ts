@@ -57,7 +57,7 @@ function headerMenus(): {
 describe('header menu focus', () => {
   it('dismisses the phone overlay without returning focus when focus leaves it', () => {
     const { menus, scrim } = headerMenus();
-    menus[0].events.focusout?.({ relatedTarget: { closest: () => null } });
+    menus[0].events.focusout({ relatedTarget: { closest: () => null } });
     menus[0].events.toggle({});
     expect(menus[0].open).toBe(false);
     expect(scrim.hidden).toBe(true);
@@ -68,7 +68,7 @@ describe('header menu focus', () => {
     expect.hasAssertions();
     const { menus } = headerMenus();
     for (const menu of menus) {
-      menu.events.focusout?.({ relatedTarget: menu.child });
+      menu.events.focusout({ relatedTarget: menu.child });
       expect(menu.open).toBe(true);
     }
   });
@@ -77,7 +77,7 @@ describe('header menu focus', () => {
     expect.hasAssertions();
     const { menus } = headerMenus();
     for (const menu of menus) {
-      menu.events.focusout?.({ relatedTarget: null });
+      menu.events.focusout({ relatedTarget: null });
       expect(menu.open).toBe(false);
       expect(menu.summary.focus).not.toHaveBeenCalled();
     }
@@ -87,10 +87,10 @@ describe('header menu focus', () => {
     expect.hasAssertions();
     const { menus, events } = headerMenus();
     for (const menu of menus) {
-      events.pointerdown?.({ target: menu.child });
-      menu.events.focusout?.({ relatedTarget: null });
+      events.pointerdown({ target: menu.child });
+      menu.events.focusout({ relatedTarget: null });
       expect(menu.open).toBe(true);
-      events.pointerup?.({});
+      events.pointerup({});
       menu.child.closest = (): Target => menu.child;
       menu.events.click({ target: menu.child });
       expect(menu.open).toBe(false);
@@ -101,18 +101,18 @@ describe('header menu focus', () => {
     expect.hasAssertions();
     const { menus, events } = headerMenus();
     for (const menu of menus) {
-      events.pointerdown?.({ target: menu.child });
-      events[event]?.({});
-      menu.events.focusout?.({ relatedTarget: null });
+      events.pointerdown({ target: menu.child });
+      events[event]({});
+      menu.events.focusout({ relatedTarget: null });
       expect(menu.open).toBe(false);
     }
   });
 
   it('still dismisses menus when a pointer press outside clears focus', () => {
     const { menus, events } = headerMenus();
-    events.pointerdown?.({ target: menus[0].child });
-    events.pointerdown?.({ target: { closest: () => null } });
-    menus[0].events.focusout?.({ relatedTarget: null });
+    events.pointerdown({ target: menus[0].child });
+    events.pointerdown({ target: { closest: () => null } });
+    menus[0].events.focusout({ relatedTarget: null });
     expect(menus[0].open).toBe(false);
   });
 

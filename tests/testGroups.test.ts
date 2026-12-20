@@ -133,7 +133,7 @@ describe('the test group runner', () => {
     const recorded = join(root, 'vitest-arguments.json');
     let vitest: string[] | undefined;
     try {
-      vitest = JSON.parse(readFileSync(recorded, 'utf8'));
+      vitest = JSON.parse(readFileSync(recorded, 'utf8')) as string[];
     } catch {
       vitest = undefined;
     }

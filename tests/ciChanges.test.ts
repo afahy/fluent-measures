@@ -269,7 +269,7 @@ function runChanges(cwd: string, event: string): Record<string, string> {
     readFileSync(output, 'utf8')
       .trim()
       .split('\n')
-      .map(line => line.split('='))
+      .map(line => line.split('=') as [string, string])
   );
 }
 

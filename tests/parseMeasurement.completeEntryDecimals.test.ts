@@ -240,7 +240,7 @@ describe('complete-entry spoken decimal composition', () => {
     expect(actual).toMatchObject({
       ...expected,
       raw: input,
-      value: expect.closeTo(expected.value, 10),
+      value: expect.closeTo(expected.value, 10) as number,
     });
   });
   it.each(invalid)('rejects the entire entry %s with %j', (input, options, expected) => {

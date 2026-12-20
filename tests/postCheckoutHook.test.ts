@@ -44,7 +44,7 @@ function createPnpmStub(): { path: string; calls: () => string[] } {
   writeFileSync(resolve(bin, 'pnpm'), `#!/bin/sh\necho "$*" >> '${log}'\n`, { mode: 0o755 });
 
   return {
-    path: `${bin}${delimiter}${env.PATH}`,
+    path: `${bin}${delimiter}${env.PATH ?? ''}`,
     calls: () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean) : []),
   };
 }

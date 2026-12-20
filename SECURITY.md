@@ -55,15 +55,24 @@ Mitigations:
 - Tests parse strings far above that limit and fail when the CPU time is too high. They use
   `parseWithin` from `tests/timing.ts`. Examples are `tests/parseMeasurement.longRuns.test.ts`,
   `tests/parseMeasurement.unicodeMinusCost.test.ts` and `tests/tokenize.forms.test.ts`.
+- `tests/unicodeFuzz.test.ts` gives the parser random strings from all of Unicode, with runs of up
+  to 100,000 characters. It fails when a parse throws or its CPU time is too high. The `fuzz` job in
+  `.github/workflows/nightly.yml` runs it with more strings and a new seed each night.
 - CodeQL scans `main` with queries for slow regular expressions (`js/redos` and
   `js/polynomial-redos`). Threat 4 says how CodeQL runs.
+- `tests/regexBacktracking.test.ts` checks each regular expression literal and `RegExp` call in `src/`
+  with `recheck`, on each PR and each push to `main`. It fails when one can backtrack in super-linear
+  time, or when it cannot check a `RegExp` call, such as one in a function.
 
 Gaps:
 
 - A large `maxLength` weakens the limit, and `Infinity` removes it. The repository states no safe
   upper value.
-- The timing tests cover only the patterns that they list. No check generates attack strings for the
-  regular expressions of the parser. A dedicated ReDoS check is planned.
+- The other timing tests cover only the patterns that they list, and the strings of
+  `tests/unicodeFuzz.test.ts` are random. The regular expression test does not check slow code
+  outside regular expressions, or a string that code passes to `match` or `search` as a pattern. For
+  some regular expressions with a lookaround, `recheck` searches for an attack string and gives no
+  proof that none exists.
 - No test measures memory.
 - The limit applies to one call. The caller must limit the number of calls.
 
@@ -97,7 +106,9 @@ Gaps:
   reads `180 ponds` as 180 pounds. The caller must decide if that is safe.
 - `raw` is the input without changes, so it can contain quotation marks and line breaks. The caller
   must pass it to SQL as a bound parameter, encode it for HTML, and escape line breaks in a log.
-- The generated tests use fixed seeds, so each run tests the same entries.
+- The generated tests use fixed seeds, so each run tests the same entries. Only the nightly run of
+  `tests/unicodeFuzz.test.ts` uses a new seed. That test does not know the correct result of an
+  entry, so it cannot find a wrong result that has a valid form.
 
 ### 3. Hostile option values
 
@@ -145,6 +156,9 @@ Mitigations:
 - CodeQL scans the code and the workflows through the default setup of GitHub code scanning. No file
   in the repository configures it. To check it, see the `CodeQL` check on a PR from a branch of this
   repository. GitHub does not run it on a PR from a fork.
+- `.github/workflows/dependency-audit.yml` runs the `audit:deps` script on `main` each night. It
+  fails for each known vulnerability in `pnpm-lock.yaml` that `.github/accepted-advisories.json` does
+  not list. Only the maintainer accepts a vulnerability, for one installed version and with a reason.
 - After the release tag is pushed, `.github/workflows/deploy-docs.yml` builds the tagged commit
   again. `.github/scripts/docs-release.mjs` then compares each file with the npm package.
 
@@ -157,15 +171,16 @@ Gaps:
 - The pinned pnpm 10.10.0 has known vulnerabilities. GHSA-379q-355j-w6rj lets a Git dependency run
   install scripts, but the lock file has no Git dependency. GHSA-hwx4-2j3j-g496 lets a package
   replace project files during an install.
-- No CI check fails for a known vulnerability in a dependency. Dependabot alerts report them, but
-  only to people with access to the alerts. A dependency audit in CI is planned.
+- The dependency audit is a nightly run, not a check on a PR. A PR can thus add a dependency with a
+  known vulnerability, and a failed audit blocks no merge and no release. The audit does not cover
+  GitHub Actions, the pinned pnpm, or the tools that a workflow runs with `npx`.
 - `.github/dependabot.yml` sets `open-pull-requests-limit: 0`, so Dependabot opens no PR for a
   routine version update. The file covers npm packages, not GitHub Actions.
 - Most workflows use GitHub's own actions by version tag, such as `actions/checkout@v4`, not by
   commit SHA. This includes `release-candidate.yml` and `deploy-docs.yml`.
 - The `package` job in `.github/workflows/ci.yml` runs `publint` and `@arethetypeswrong/cli` with
-  `npx` at exact versions. The lock file does not cover them or their dependencies, and npm can run
-  their install scripts.
+  `npx` at exact versions. `dependency-audit.yml` runs a newer pnpm in the same way. The lock file does
+  not cover these tools or their dependencies, and npm can run their install scripts.
 
 ### 5. A compromised npm publication
 

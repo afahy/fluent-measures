@@ -163,7 +163,7 @@ describe('the mutation job in CI', () => {
     expect(field(startOver, 'if')).toBe(
       "steps.main.outputs.cache-matched-key && !endsWith(steps.main.outputs.cache-matched-key, '-stopped')"
     );
-    expect(steps.indexOf(startOver ?? '')).toBeGreaterThan(steps.indexOf(restoreMain ?? ''));
+    expect(steps.indexOf(startOver ?? '')).toBeGreaterThan(steps.indexOf(restoreMain));
     expect(steps.indexOf(startOver ?? '')).toBeLessThan(steps.indexOf(mutation ?? ''));
   });
 
@@ -222,7 +222,7 @@ describe('the mutation job in CI', () => {
       cwd: bin,
       env: {
         ...env,
-        PATH: `${bin}${delimiter}${env.PATH}`,
+        PATH: `${bin}${delimiter}${env.PATH ?? ''}`,
         GITHUB_OUTPUT: join(bin, 'output'),
         MUTATE: 'src/tokenize.ts',
         MUTATION_SHARD: '1',
@@ -313,7 +313,7 @@ describe('the mutation job in CI', () => {
       'node .github/scripts/mutation-check.mjs --report reports/mutation/mutation.json'
     );
     expect(steps.indexOf(filter ?? '')).toBeGreaterThan(steps.indexOf(mutation ?? ''));
-    expect(steps.indexOf(filter ?? '')).toBeLessThan(steps.indexOf(save ?? ''));
+    expect(steps.indexOf(filter ?? '')).toBeLessThan(steps.indexOf(save));
   });
 
   it('fetches the merge parents and refreshes changed files after restoring the cache', () => {
@@ -322,7 +322,7 @@ describe('the mutation job in CI', () => {
     expect(field(refresh, 'run')).toBe(
       'node .github/scripts/mutation-check.mjs --prepare reports/stryker-incremental.json'
     );
-    expect(steps.indexOf(refresh ?? '')).toBeGreaterThan(steps.indexOf(restore ?? ''));
+    expect(steps.indexOf(refresh ?? '')).toBeGreaterThan(steps.indexOf(restore));
     expect(steps.indexOf(refresh ?? '')).toBeLessThan(steps.indexOf(mutation ?? ''));
   });
 });
@@ -405,23 +405,18 @@ function cacheKeys(directory: string): { hash: string; tools: string } {
     readFileSync(output, 'utf8')
       .trim()
       .split('\n')
-      .map(line => line.split('='))
+      .map(line => line.split('=') as [string, string])
   );
   if (!/^[a-f0-9]{64}$/.test(values.hash) || !/^[a-f0-9]{64}$/.test(values.tools))
     throw new Error('Missing mutation cache keys');
   return { hash: values.hash, tools: values.tools };
 }
 
-function editManifest(
-  directory: string,
-  edit: (
-    manifest: Record<string, unknown> & {
-      scripts: Record<string, string>;
-    }
-  ) => void
-): void {
+type Manifest = Record<string, unknown> & { scripts: Record<string, string> };
+
+function editManifest(directory: string, edit: (manifest: Manifest) => void): void {
   const file = join(directory, 'package.json');
-  const manifest = JSON.parse(readFileSync(file, 'utf8'));
+  const manifest = JSON.parse(readFileSync(file, 'utf8')) as Manifest;
   edit(manifest);
   writeFileSync(file, JSON.stringify(manifest));
 }
@@ -730,9 +725,10 @@ describe('parallel mutation workflow', () => {
       { encoding: 'utf8' }
     );
     expect(loaded.status).toBe(0);
-    const config = JSON.parse(loaded.stdout);
+    const config = JSON.parse(loaded.stdout) as { thresholds: unknown };
     expect(config.thresholds).toEqual({ high: 99, low: 98, break: null });
-    expect(JSON.parse(readFileSync('stryker.config.json', 'utf8')).thresholds).toEqual({
+    const main = JSON.parse(readFileSync('stryker.config.json', 'utf8')) as { thresholds: unknown };
+    expect(main.thresholds).toEqual({
       high: 99,
       low: 98,
       break: 98,
@@ -1138,7 +1134,7 @@ describe('mutation shard selection', () => {
       readFileSync(join(directory, 'reports/stryker-incremental.json'), 'utf8')
     ) as Report;
     expect(Object.values(report.files).flatMap(file => file.mutants)).toHaveLength(count);
-    expect(report.testFiles).toEqual(JSON.parse(cached.toString()).testFiles);
+    expect(report.testFiles).toEqual((JSON.parse(cached.toString()) as Report).testFiles);
   });
 
   it('discards a leftover cache when the shared input has none', () => {

@@ -5,8 +5,12 @@ import { parseMeasurement, type ParseOptions } from '../src';
 
 const page = readFileSync(new URL('../docs/index.html', import.meta.url), 'utf8');
 
+function evaluate(source: string): unknown {
+  return (new Function(`return (${source});`) as () => unknown)();
+}
+
 function callArgs(args: string): [string, ParseOptions?] {
-  return new Function(`return [${args}];`)() as [string, ParseOptions?];
+  return evaluate(`[${args}]`) as [string, ParseOptions?];
 }
 
 function examples(html: string): { input: string; options?: ParseOptions; shown: unknown }[] {
@@ -14,7 +18,7 @@ function examples(html: string): { input: string; options?: ParseOptions; shown:
     /parseMeasurement\(([^)]*)\);\s*(?:\/\/ ✓ Returns:(.*)|\/\* ✓ Returns:([\s\S]*?)\*\/)/g;
   return [...html.matchAll(pattern)].map(([, args, line, block]) => {
     const [input, options] = callArgs(args);
-    return { input, options, shown: new Function(`return (${line ?? block});`)() };
+    return { input, options, shown: evaluate(line || block) };
   });
 }
 
@@ -84,7 +88,7 @@ function heroRows(html: string): ShownCase[] {
       .split(/<[^>]*>/)
       .join('')
       .replace(/\s+/g, ' ');
-    const options = none ? undefined : (new Function(`return ({${keys}});`)() as ParseOptions);
+    const options = none ? undefined : (evaluate(`{${keys}}`) as ParseOptions);
     return shownCase(input, options, shownResult(Boolean(isNull), result));
   });
 }
@@ -109,7 +113,7 @@ function returnsBlocks(html: string): {
     blocks.push({
       calls: code.flatMap(([, text]) => callsIn(text)),
       summaries: [...block.matchAll(summary)].map(([, key, isNull, result]) => ({
-        key: key ?? '',
+        key: (key as string | undefined) ?? '',
         shown: shownResult(Boolean(isNull), result),
       })),
     });
@@ -192,7 +196,7 @@ function compactRows(html: string): ShownCase[] {
     [...list.matchAll(row)].map(([, input, options, isNull, result]) =>
       shownCase(
         input,
-        options ? (new Function(`return (${options});`)() as ParseOptions) : undefined,
+        options ? (evaluate(options) as ParseOptions) : undefined,
         shownResult(Boolean(isNull), result)
       )
     )
