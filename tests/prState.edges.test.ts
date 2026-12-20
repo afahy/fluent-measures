@@ -22,7 +22,7 @@ import {
 } from '../.github/scripts/pr-state.mjs';
 
 function fixture(name: string): Snapshot {
-  return JSON.parse(readFileSync(`tests/fixtures/pr-status/${name}.json`, 'utf8'));
+  return JSON.parse(readFileSync(`tests/fixtures/pr-status/${name}.json`, 'utf8')) as Snapshot;
 }
 
 const at = (time: string): number => Date.parse(time);

@@ -89,7 +89,10 @@ function externalTags(html: string): { tag: string; url: string }[] {
     String.raw`<script\b[^>]*\ssrc=${external}[^>]*>|<link\b(?=[^>]*\srel="(?:[^"]*\s)?stylesheet[\s"])[^>]*\shref=${external}[^>]*>`,
     'gi'
   );
-  return [...html.matchAll(pattern)].map(([tag, src, href]) => ({ tag, url: src ?? href }));
+  return [...html.matchAll(pattern)].map(([tag, src, href]) => ({
+    tag,
+    url: (src as string | undefined) ?? href,
+  }));
 }
 
 const tags = externalTags(page);
@@ -446,7 +449,8 @@ it('reveals the Quick start result beside either module format', () => {
   };
   runInNewContext(script ?? '', { document: { querySelectorAll: (): (typeof code)[] => [code] } });
   expect(full.hidden).toBe(false);
-  expect(new Function(`return (${output.textContent});`)()).toEqual({
+  const evaluate = new Function(`return (${output.textContent});`) as () => unknown;
+  expect(evaluate()).toEqual({
     value: 6,
     unit: 'ft',
     type: 'height',
@@ -486,7 +490,7 @@ describe('static docs examples before initialization', () => {
     expect(panel).toContain('role="group"');
     expect(panel).not.toMatch(/\shidden(?:\s|>)/);
     const labelId = /aria-labelledby="([^"]+)"/.exec(panel)?.[1];
-    expect(page).toMatch(new RegExp(`<p[^>]*id="${labelId}"[^>]*>\\s*${label}\\s*</p>`));
+    expect(page).toMatch(new RegExp(`<p[^>]*id="${String(labelId)}"[^>]*>\\s*${label}\\s*</p>`));
   });
 });
 

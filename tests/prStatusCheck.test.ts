@@ -11,7 +11,7 @@ import { classify } from '../.github/scripts/pr-state.mjs';
 import { describeStatus, prsForEvent, setStatus } from '../.github/scripts/pr-status-check.mjs';
 
 function fixture(name: string): Snapshot {
-  return JSON.parse(readFileSync(`tests/fixtures/pr-status/${name}.json`, 'utf8'));
+  return JSON.parse(readFileSync(`tests/fixtures/pr-status/${name}.json`, 'utf8')) as Snapshot;
 }
 
 const at = (time: string): number => Date.parse(time);
@@ -375,7 +375,7 @@ describe('pr-status-check.mjs', () => {
     const routes: Record<string, unknown> = {
       [`${base}/pulls`]: [{ number: 66 }, { number: 67 }],
       [`${base}/pulls/67`]: snapshot.pull,
-      [`/repos/${snapshot.pull.head.repo?.full_name}/activity`]: snapshot.pushes,
+      [`/repos/${snapshot.pull.head.repo?.full_name ?? ''}/activity`]: snapshot.pushes,
       [`${base}/issues/67/events`]: snapshot.events,
       [`${base}/git/commits/${sha}`]: snapshot.headCommit,
       [`${base}/commits/${sha}/check-runs`]: {
@@ -391,7 +391,7 @@ describe('pr-status-check.mjs', () => {
     const server = createServer((request, response) => {
       const path = new URL(request.url ?? '', 'http://localhost').pathname;
       let text = '';
-      request.on('data', chunk => (text += chunk));
+      request.on('data', (chunk: Buffer) => (text += chunk.toString()));
       request.on('end', () => {
         if (request.method === 'POST') {
           posts.push({ path, headers: request.headers, body: JSON.parse(text) });
