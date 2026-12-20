@@ -351,7 +351,7 @@ function skipBufSpaces(at: number): number {
 
 function emit(kind: number, val: number, meta: number): void {
   const slot = tokBase + tokCount;
-  if (slot >= tokKind.length) initLanes(tokKind.length * 2, true);
+  if (slot === tokKind.length) initLanes(slot * 2, true);
   tokKind[slot] = kind;
   tokVal[slot] = val;
   tokMeta[slot] = meta | (lf & LexFlag.GAP ? 0 : TF.ADJ);
@@ -929,16 +929,14 @@ export function tokenize(input: string, fuzzy = false): IntToken[] {
     while (pos < buf.length) pos = scanPiece(pos);
     closePending();
     if (lf & LexFlag.INVALID) return [];
-    const out: IntToken[] = [];
-    for (let i = 0; i < tokCount; i++) {
+    return Array.from({ length: tokCount }, (_, i) => {
       const slot = tokBase + i;
-      out.push({
+      return {
         kind: tokKind[slot],
         value: tokVal[slot],
         meta: tokMeta[slot],
-      });
-    }
-    return out;
+      };
+    });
   } finally {
     closeTokens();
   }
