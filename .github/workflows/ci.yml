@@ -104,6 +104,11 @@ jobs:
     # file in exactly one group, and the `test` job runs the `unit` group.
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # `ci-ok` reads one output for each group. The result of a matrix job can be `success` when
+    # one of its jobs never started.
+    outputs:
+      subprocess: ${{ steps.passed.outputs.subprocess }}
+      git-isolation: ${{ steps.passed.outputs.git-isolation }}
     strategy:
       fail-fast: false
       matrix:
@@ -120,6 +125,12 @@ jobs:
 
       - name: Tests that start child processes
         run: pnpm test:group ${{ matrix.group }}
+
+      - name: Record that the group passed
+        id: passed
+        env:
+          GROUP: ${{ matrix.group }}
+        run: echo "$GROUP=passed" >> "$GITHUB_OUTPUT"
 
   package:
     runs-on: ubuntu-latest
@@ -423,6 +434,10 @@ jobs:
             const gate = job.startsWith('mutation') ? ran.mutation : job === 'docs' ? ran.docs : '';
             return result !== (gate === 'false' ? 'skipped' : 'success');
           });
+          for (const group of ['subprocess', 'git-isolation']) {
+            if (needs.tooling?.outputs?.[group] === 'passed') continue;
+            failed.push([`tooling (${group})`, { result: 'did not pass' }]);
+          }
           for (const [job, { result }] of failed) console.log(`${job}: ${result}`);
           process.exitCode = failed.length ? 1 : 0;
           EOF

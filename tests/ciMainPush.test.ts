@@ -17,11 +17,17 @@ const jobIf = (name: string): string | undefined => /^ {4}if: (.*)$/m.exec(job(n
 const okStep = job('ci-ok');
 const script = (/^ {8}run: \|\n((?: {10}.*\n?)+)/m.exec(okStep)?.[1] ?? '').replace(/^ {10}/gm, '');
 
-const ciOkOnPush = (test: string, pkg: string, tooling = 'success'): number | null => {
+const passed = { subprocess: 'passed', 'git-isolation': 'passed' };
+const ciOkOnPush = (
+  test: string,
+  pkg: string,
+  tooling = 'success',
+  groups: Record<string, string> = passed
+): number | null => {
   const needs = {
     changes: { result: 'success', outputs: { mutation: 'false', docs: 'false' } },
     test: { result: test, outputs: {} },
-    tooling: { result: tooling, outputs: {} },
+    tooling: { result: tooling, outputs: groups },
     package: { result: pkg, outputs: {} },
     'mutation-inventory': { result: 'skipped', outputs: {} },
     mutation: { result: 'skipped', outputs: {} },
@@ -90,6 +96,18 @@ describe('CI on a push to main', () => {
     'on a push where the tests that start child processes end as %s, ci-ok exits with 1',
     result => {
       expect(ciOkOnPush('success', 'success', result)).toBe(1);
+    }
+  );
+
+  it.each([
+    ['the Git isolation group', { subprocess: 'passed' }],
+    ['the subprocess group', { 'git-isolation': 'passed' }],
+    ['the subprocess group, with an empty output', { subprocess: '', 'git-isolation': 'passed' }],
+    ['both groups', {}],
+  ])(
+    'on a push where the matrix result is success with no record of %s, ci-ok exits with 1',
+    (_name, groups) => {
+      expect(ciOkOnPush('success', 'success', 'success', groups)).toBe(1);
     }
   );
 });

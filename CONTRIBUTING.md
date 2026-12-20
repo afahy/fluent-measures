@@ -63,11 +63,15 @@ Vitest runs the test files one at a time, and the files that start child process
 the time. `pnpm test:unit` runs each file. CI runs three groups of them in parallel jobs, and
 `.github/scripts/test-groups.mjs` puts each test file in exactly one group:
 
-- `unit`: the files that start no child process. The `test` job runs them with coverage, so they
-  must reach 100% coverage of `src/` without the other groups.
 - `subprocess`: the files that import `child_process` or `tests/gitEnvironment.ts`.
 - `git-isolation`: `tests/gitEnvironment.test.ts`, which runs the `subprocess` files again in a
   repository that the tests must not change.
+- `unit`: each other file. The `test` job runs them with coverage, so they must reach 100% coverage
+  of `src/` without the other groups.
+
+Vitest takes a file name as a filter, and runs each file whose path contains it. `pnpm test:group`
+thus fails when a file name of one group is part of the path of a file in another group. Rename one
+of the two files.
 
 ### Mutation shards
 
@@ -76,6 +80,8 @@ CI runs the mutation tests in ten parallel shards, and then checks one score for
 range of `src/tokenize.ts`, or both. Shard 6 also has each other file. A range starts at a
 top-level function that the script names. If you rename or move one of these functions, change its
 name or order in the script. `tests/mutationShards.test.mjs` fails until the ranges cover both files.
+The recorded shard reports in `tests/fixtures/mutation/shards/` have the same names. If you change a
+name in the script, record them again, as `tests/fixtures/mutation/README.md` says.
 
 The ranges give each shard about the same run time, not the same number of mutants. A mutant that
 makes a loop endless takes about ten times as long as another mutant, because Stryker waits for its

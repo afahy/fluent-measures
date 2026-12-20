@@ -50,7 +50,7 @@ Run from the repository root:
 - `pnpm lint`: ESLint, Prettier and cspell. `pnpm lint:eslint:fix` and `pnpm lint:format:fix` fix.
 - `pnpm test`: Vitest unit tests and `tsc`.
 - `pnpm test:unit:coverage`: unit tests; fails below 100% coverage of `src/`.
-- `pnpm test:group unit`: only the test files that start no child process. CI runs the `unit`,
+- `pnpm test:group unit`: only the test files that don't import `child_process`. CI runs the `unit`,
   `subprocess` and `git-isolation` groups in parallel jobs.
 - `pnpm test:mutation`: Stryker; fails below the `break` threshold in `stryker.config.json`.
 - `pnpm build`, then `pnpm check:size`, `pnpm check:api` and `pnpm test:package`.

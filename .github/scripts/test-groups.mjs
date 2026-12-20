@@ -51,6 +51,26 @@ export function testGroups(testsDir = 'tests') {
   };
 }
 
+/**
+ * Vitest takes each file name on its command line as a filter. It runs each test file whose path
+ * contains the name, and it ignores case (`filterFiles` in Vitest). Returns `[group, name, other]`
+ * for each `name` of a `group` that would also run the file `other` of another group.
+ */
+export function filterOverlaps(groups) {
+  const entries = Object.entries(groups);
+  return entries.flatMap(([group, names]) =>
+    entries.flatMap(([otherGroup, others]) =>
+      otherGroup === group
+        ? []
+        : names.flatMap(name =>
+            others
+              .filter(other => other.toLocaleLowerCase().includes(name.toLocaleLowerCase()))
+              .map(other => [group, name, other])
+          )
+    )
+  );
+}
+
 function main() {
   const [group, ...options] = process.argv.slice(2);
   const groups = testGroups();
@@ -60,6 +80,14 @@ function main() {
     );
     return 2;
   }
+  const overlaps = filterOverlaps(groups);
+  for (const [name, filter, other] of overlaps) {
+    console.error(
+      `Vitest would also run ${other} with the ${name} group, because its path contains ` +
+        `${filter}. Rename one of the two files.`
+    );
+  }
+  if (overlaps.length) return 1;
   const files = groups[group];
   if (!files.length) {
     console.error(`The ${group} group has no test files.`);

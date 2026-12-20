@@ -12,7 +12,11 @@ import { tmpdir } from 'node:os';
 import { join, matchesGlob } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import config from '../vitest.config';
-import { findChildProcessTests, testGroups } from '../.github/scripts/test-groups.mjs';
+import {
+  filterOverlaps,
+  findChildProcessTests,
+  testGroups,
+} from '../.github/scripts/test-groups.mjs';
 import { withoutGitRepository } from './gitEnvironment';
 
 const ci = readFileSync('.github/workflows/ci.yml', 'utf8');
@@ -107,6 +111,41 @@ describe('the test groups', () => {
   });
 });
 
+describe('the file names that Vitest takes as filters', () => {
+  it('finds a name whose filter also runs a file of another group', () => {
+    expect(
+      filterOverlaps({
+        unit: ['tests/height.test.ts', 'tests/weight.test.ts'],
+        subprocess: [
+          'tests/height.test.tsx',
+          'tests/Weight.Test.ts',
+          'tests/nested/tests/height.test.ts',
+          'tests/other.test.ts',
+        ],
+        'git-isolation': ['tests/gitEnvironment.test.ts'],
+      })
+    ).toEqual([
+      ['unit', 'tests/height.test.ts', 'tests/height.test.tsx'],
+      ['unit', 'tests/height.test.ts', 'tests/nested/tests/height.test.ts'],
+      ['unit', 'tests/weight.test.ts', 'tests/Weight.Test.ts'],
+      ['subprocess', 'tests/Weight.Test.ts', 'tests/weight.test.ts'],
+    ]);
+  });
+
+  it('allows a name whose filter runs another file of the same group', () => {
+    expect(
+      filterOverlaps({
+        unit: ['tests/height.test.ts', 'tests/height.test.tsx'],
+        subprocess: ['tests/other.test.ts'],
+      })
+    ).toEqual([]);
+  });
+
+  it('finds no such name in this repository', () => {
+    expect(filterOverlaps(testGroups())).toEqual([]);
+  });
+});
+
 describe('the test group runner', () => {
   function run(
     args: string[],
@@ -176,6 +215,22 @@ describe('the test group runner', () => {
     );
   });
 
+  it.each(['unit', 'subprocess', 'git-isolation'])(
+    'starts no test of the %s group when a file name would also run a file of another group',
+    group => {
+      const result = run([group], {
+        ...scratchTests,
+        'tests/plain.test.tsx': "import { spawn } from 'node:child_process';\n",
+      });
+      expect(result.status).toBe(1);
+      expect(result.vitest).toBeUndefined();
+      expect(result.stderr).toBe(
+        'Vitest would also run tests/plain.test.tsx with the unit group, because its path ' +
+          'contains tests/plain.test.ts. Rename one of the two files.\n'
+      );
+    }
+  );
+
   it('fails when a group has no test file', () => {
     const result = run(['subprocess'], { 'tests/plain.test.ts': '' });
     expect(result.status).toBe(1);
@@ -198,6 +253,36 @@ describe('the test groups in CI', () => {
       'unit --coverage',
       '${{ matrix.group }}',
     ]);
+  });
+
+  it('records each group that passed, for ci-ok to read', () => {
+    const tooling = job('tooling');
+    const groups = Object.keys(testGroups()).filter(group => group !== 'unit');
+    expect(groups).toEqual(['subprocess', 'git-isolation']);
+    expect(tooling).toContain(`\n        group: [${groups.join(', ')}]\n`);
+    expect(tooling).toContain(
+      [
+        '    outputs:',
+        ...groups.map(group => `      ${group}: \${{ steps.passed.outputs.${group} }}`),
+        '    strategy:',
+        '',
+      ].join('\n')
+    );
+    expect(tooling.slice(tooling.indexOf('pnpm test:group'))).toBe(
+      [
+        'pnpm test:group ${{ matrix.group }}',
+        '',
+        '      - name: Record that the group passed',
+        '        id: passed',
+        '        env:',
+        '          GROUP: ${{ matrix.group }}',
+        '        run: echo "$GROUP=passed" >> "$GITHUB_OUTPUT"',
+        '',
+      ].join('\n')
+    );
+    expect(job('ci-ok')).toContain(
+      `for (const group of [${groups.map(group => `'${group}'`).join(', ')}]) {`
+    );
   });
 
   it('keeps the other group running when one group fails', () => {
