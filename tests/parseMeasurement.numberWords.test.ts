@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { parseMeasurement } from '../src';
 import * as numberSpan from '../src/numberSpan';
-import { closeTokens, openTokens, tokenAt } from '../src/tokenize';
+import { closeTokens, openTokens, tokenAt, tokenize } from '../src/tokenize';
 
 describe('measurement number phrases', () => {
   it.each([
@@ -101,7 +101,7 @@ describe('measurement number phrases', () => {
         (total, [start, end]) => total + (end - start),
         0
       );
-      expect(parsedTokens).toBeLessThan(raw.length * 4);
+      expect(parsedTokens).toBeLessThan(tokenize(raw).length * 4);
     } finally {
       parser.mockRestore();
     }

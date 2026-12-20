@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { parseMeasurement } from '../src';
 import {
   closeTokens,
   getBigDigits,
@@ -219,5 +220,67 @@ describe('lazy tokenizer parity across chunk boundaries', () => {
     const longTokens = tokenize('1 '.repeat(4100));
     expect(longTokens).toHaveLength(4100);
     expect(tokKind.length).toBe(256);
+
+    openTokens('5 ft', false, 0);
+    try {
+      expect(tokenAt(0)).toBeGreaterThan(0);
+      expect(tokenize('1 '.repeat(4100))).toHaveLength(4100);
+      expect(tokKind.length).toBeGreaterThan(4096);
+    } finally {
+      closeTokens();
+    }
+    expect(tokKind.length).toBe(256);
+  });
+
+  it('keeps formChanged isolated on re-entry and flat-slices unchanged chunks', () => {
+    const raw = `５${' '.repeat(70)}kg`;
+    let nested: unknown;
+    const sliceSpy = vi.spyOn(String.prototype, 'slice').mockImplementation(function (
+      this: string,
+      start?: number,
+      end?: number
+    ) {
+      if (this === raw && start === 1 && end === 64 && nested === undefined) {
+        nested = parseMeasurement('5’11”');
+      }
+      return this.substring(start ?? 0, end);
+    });
+    try {
+      expect(parseMeasurement(raw)).toMatchObject({ value: 5, unit: 'kg' });
+      expect(nested).toMatchObject({ value: 71, unit: 'in' });
+    } finally {
+      sliceSpy.mockRestore();
+    }
+
+    const plain = `${'5 '.repeat(35)}kg`;
+    const plainSlice = vi.spyOn(String.prototype, 'slice');
+    try {
+      expect(drainTags(plain).at(-1)).toBe('unit:kg');
+      expect(plainSlice).toHaveBeenCalledWith(0, plain.length);
+    } finally {
+      plainSlice.mockRestore();
+    }
+
+    openTokens('5 ft', false, 0);
+    try {
+      expect(tokenAt(0)).toBeGreaterThan(0);
+      const desc = Object.getOwnPropertyDescriptor(Array.prototype, 'push')!;
+      Object.defineProperty(Array.prototype, 'push', {
+        configurable: true,
+        writable: true,
+        value() {
+          Object.defineProperty(Array.prototype, 'push', desc);
+          throw new Error('frame-push-fail');
+        },
+      });
+      try {
+        expect(() => parseMeasurement('about 70 kg')).toThrow('frame-push-fail');
+      } finally {
+        Object.defineProperty(Array.prototype, 'push', desc);
+      }
+      expect(tokenAt(1)).toBeGreaterThan(0);
+    } finally {
+      closeTokens();
+    }
   });
 });

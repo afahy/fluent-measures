@@ -1,10 +1,21 @@
 import { describe, expect, it, vi } from 'vitest';
-import { closeTokens, FUZZY_BUCKETS, openTokens, tokenAt, tokenize } from '../src/tokenize';
+import {
+  closeTokens,
+  ensureTrie,
+  FUZZY_BUCKETS,
+  matchFuzzySpan,
+  openTokens,
+  tokenAt,
+  tokenize,
+  UNITS,
+} from '../src/tokenize';
+import { FUZZY_TYPOS, UNIT_ALIASES } from '../src/units';
 import { tokenTags } from './tokenView';
 
 const tags = (input: string, fuzzy?: boolean): string[] => tokenTags(input, fuzzy, true);
 
 function countRegexExecs(input: string, fuzzy?: boolean): number {
+  ensureTrie();
   const originalExec = RegExp.prototype.exec;
   let calls = 0;
   const execSpy = vi.spyOn(RegExp.prototype, 'exec').mockImplementation(function (
@@ -45,11 +56,14 @@ describe('tokenize: the single scan', () => {
       'unit:in!',
       'unit:m!',
     ]);
-    expect(tags('lbss ibs fourty ninty', true)).toEqual([
+    expect(tags('lbss ibs fourty ninty lbss. fourty.', true)).toEqual([
       'unit:lb',
       'unit:lb',
       'word:40',
       'word:90',
+      'unit.lb',
+      'word:40',
+      '^.',
     ]);
     expect(FUZZY_BUCKETS[23]).toEqual([]);
   });
@@ -128,7 +142,9 @@ describe('tokenize: the single scan', () => {
 
   it.each([
     ['kg −−5', ['unit:kg', '−', '^-', '^int:5:1']],
-    ['éone −5', ['other', '-', '^int:5:1']],
+    ['éone −5', ['other', '−', '^int:5:1']],
+    ['é −5', ['other', '-', '^int:5:1']],
+    ['2/1 −5', ['other', '−', '^int:5:1']],
     ['Kone −5', ['other', '-', '^int:5:1']],
     ['−a five', ['-', '^a', 'word:5']],
     ['−anfive', ['−', '^other']],
@@ -143,14 +159,21 @@ describe('tokenize: the single scan', () => {
     ['five’', ['word:5', '^mark:ft']],
     ['five’s', ['word:5', '^other', '^other']],
     ['Kfive’', ['other', '^other']],
+    ['_five’', ['other', '^other']],
+    ['17seventeen’', ['int:17:2', '^word:17', '^other']],
+    ['5hundred’', ['int:5:1', '^mult:100', '^other']],
     ['5 and a half’', ['int:5:1', 'and', 'a', 'half', '^mark:ft']],
+    ['x5 and a half’', ['other', 'and', 'a', 'half', '^mark:ft']],
+    ['5↉ and a half’', ['int:5:1', 'and', 'a', 'half', '^other']],
     ['xfive and a half’', ['other', 'and', 'a', 'half', '^other']],
     ['six-and-a-half”', ['word:6', '^-', '^and', '^-', '^a', '^-', '^half', '^mark:in']],
     ['5 xand a half’', ['int:5:1', 'other', 'a', 'half', '^other']],
     ['and a half’', ['and', 'a', 'half', '^other']],
     ['5 ’ ’', ['int:5:1', 'mark:ft', 'other']],
     ['5’ ’', ['int:5:1', '^mark:ft', 'mark:ft']],
+    ['½’ ’', ['dec:0.5', '^mark:ft', 'mark:ft']],
     ['5½’', ['dec:5.5', '^mark:ft']],
+    ['5 1↉/2', ['dec:5.5']],
     ['5 and ahalf’', ['int:5:1', 'and', 'other', '^other']],
     ['5 and a halx’', ['int:5:1', 'and', 'a', 'other', '^other']],
     ['xyz and a half’', ['other', 'and', 'a', 'half', '^other']],
@@ -292,10 +315,97 @@ describe('tokenize: the single scan', () => {
 
   it('normalizes form characters before fuzzy number-typo matching', () => {
     expect(tags('ｆｏｕｒｔｙ kg', true)).toEqual(['word:40', 'unit:kg']);
+    expect(tags('fourty’', false)).toEqual(['other', '^other']);
+    expect(tags('fourty’', true)).toEqual(['word:40', '^mark:ft']);
+    expect(tags('1fourty’', true)).toEqual(['int:1:1', '^other', '^other']);
+    expect(tags('1fourty', true)).toEqual(['int:1:1', '^other']);
+    expect(tags('1fourty\u00a0cm', true)).toEqual(['int:1:1', '^other', 'unit:cm']);
     expect(tags('−fourty', false)).toEqual(['−', '^other']);
     expect(tags('−fourty', true)).toEqual(['-', '^word:40']);
     expect(tags('5 pou', true)).toEqual(['int:5:1', 'other']);
     expect(tags('5 _foo', true)).toEqual(['int:5:1', 'other']);
+  });
+
+  it('keeps trie node count exact and safely below the dead-state sentinel', async () => {
+    vi.resetModules();
+    const fresh = await import('../src/tokenize');
+    fresh.ensureTrie();
+    const words = [
+      ...'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred thousand'.split(
+        ' '
+      ),
+      ...[...UNIT_ALIASES.height, ...UNIT_ALIASES.weight]
+        .flat()
+        .filter(alias => alias.charCodeAt(0) >= 97),
+      ...FUZZY_TYPOS.keys(),
+      ...'and a an half point i am weigh my height weight is about around roughly approximately approx tall'.split(
+        ' '
+      ),
+    ];
+    const prefixes = new Set<string>();
+    for (const word of words) {
+      for (let i = 1; i <= word.length; i++) prefixes.add(word.slice(0, i));
+    }
+    expect(fresh.trieNodes).toBe(prefixes.size + 1);
+    expect(fresh.trieNodes).toBeLessThan(511);
+  });
+
+  it('matches 1-edit unit spans directly via matchFuzzySpan', () => {
+    ensureTrie();
+    expect(matchFuzzySpan('5 foots', 2, 7)).toBe(UNITS.indexOf('ft'));
+    expect(matchFuzzySpan('5 inc', 2, 5)).toBe(UNITS.indexOf('in'));
+    expect(matchFuzzySpan('5 kilogam', 2, 9)).toBe(UNITS.indexOf('kg'));
+    expect(matchFuzzySpan('5 pouds', 2, 7)).toBe(UNITS.indexOf('lb'));
+    expect(matchFuzzySpan('5 cmetres', 2, 9)).toBe(-1);
+    expect(matchFuzzySpan('5 pou', 2, 5)).toBe(-1);
+    expect(matchFuzzySpan('5 _foo', 2, 6)).toBe(-1);
+    expect(matchFuzzySpan('5 zzzz', 2, 6)).toBe(-1);
+  });
+
+  it('recovers cleanly when cold-start trie compilation throws or re-enters', async () => {
+    vi.resetModules();
+    const mod = await import('../src/parseMeasurement');
+    const originalExec = RegExp.prototype.exec;
+    let tripped = false;
+    const execSpy = vi.spyOn(RegExp.prototype, 'exec').mockImplementation(function (
+      this: RegExp,
+      value: string
+    ) {
+      if (!tripped && this.source === '(?:re|me)s?$') {
+        tripped = true;
+        throw new Error('cold-init-fail');
+      }
+      return originalExec.call(this, value);
+    });
+    try {
+      expect(() => mod.parseMeasurement('180 lbs')).toThrow('cold-init-fail');
+      expect(tripped).toBe(true);
+    } finally {
+      execSpy.mockRestore();
+    }
+    expect(mod.parseMeasurement('180 lbs')).toMatchObject({ value: 180, unit: 'lb' });
+    expect(mod.parseMeasurement('about 6 feet tall')).toMatchObject({ value: 6, unit: 'ft' });
+
+    vi.resetModules();
+    const mod2 = await import('../src/parseMeasurement');
+    let reentered = false;
+    let nestedResult: unknown;
+    const reenterSpy = vi.spyOn(RegExp.prototype, 'exec').mockImplementation(function (
+      this: RegExp,
+      value: string
+    ) {
+      if (!reentered && this.source === '(?:re|me)s?$') {
+        reentered = true;
+        nestedResult = mod2.parseMeasurement('180 lbs');
+      }
+      return originalExec.call(this, value);
+    });
+    try {
+      expect(mod2.parseMeasurement('about 6 feet tall')).toMatchObject({ value: 6, unit: 'ft' });
+      expect(nestedResult).toMatchObject({ value: 180, unit: 'lb' });
+    } finally {
+      reenterSpy.mockRestore();
+    }
   });
 
   it('avoids String.prototype.slice on dotted ASCII words and 15-digit decimals', () => {

@@ -5,6 +5,7 @@ import * as tokenizer from '../src/tokenize';
 
 const spanWork = (calls: readonly (readonly [number, number])[]): number =>
   calls.reduce((sum, [start, end]) => sum + (end - start), 0);
+const tokenWorkLimit = (raw: string): number => tokenizer.tokenize(raw).length * 4;
 
 describe('complete-entry number work', () => {
   it.each([8, 16, 32])('bounds prefix-compound work for %i repeated values', count => {
@@ -13,7 +14,7 @@ describe('complete-entry number work', () => {
     try {
       expect(parseMeasurement(raw)).toBeNull();
       expect(parser.mock.calls.length).toBeGreaterThan(0);
-      expect(spanWork(parser.mock.calls)).toBeLessThan(raw.length * 4);
+      expect(spanWork(parser.mock.calls)).toBeLessThan(tokenWorkLimit(raw));
     } finally {
       parser.mockRestore();
     }
@@ -24,7 +25,7 @@ describe('complete-entry number work', () => {
     try {
       expect(parseMeasurement(raw, { type: 'height' })).toBeNull();
       expect(parser.mock.calls.length).toBeGreaterThan(0);
-      expect(spanWork(parser.mock.calls)).toBeLessThan(raw.length * 4);
+      expect(spanWork(parser.mock.calls)).toBeLessThan(tokenWorkLimit(raw));
     } finally {
       parser.mockRestore();
     }
@@ -40,7 +41,7 @@ describe('complete-entry number work', () => {
         parser.mockClear();
         expect(parseMeasurement(raw, { type: 'height' })).toBeNull();
         expect(parser.mock.calls.length).toBeGreaterThan(0);
-        expect(spanWork(parser.mock.calls)).toBeLessThan(raw.length * 4);
+        expect(spanWork(parser.mock.calls)).toBeLessThan(tokenWorkLimit(raw));
       }
     } finally {
       parser.mockRestore();
@@ -58,7 +59,7 @@ describe('complete prefix-pair reader work', () => {
         const raw = prefix + '1 and '.repeat(count) + '1 pounds';
         expect(parseMeasurement(raw, { type: 'weight' })).toBeNull();
         expect(reader.mock.calls.length).toBeGreaterThan(0);
-        expect(spanWork(reader.mock.calls)).toBeLessThan(raw.length * 4);
+        expect(spanWork(reader.mock.calls)).toBeLessThan(tokenWorkLimit(raw));
       }
     } finally {
       reader.mockRestore();
@@ -196,7 +197,7 @@ describe('earlier prefix numeric failure reader work', () => {
         expect(reader.mock.results[0].value).toBeNull();
         expect(reader.mock.calls[1][1]).toBe(splitAt);
         expect(reader.mock.calls.length).toBeLessThanOrEqual(6);
-        expect(spanWork(reader.mock.calls)).toBeLessThan(raw.length * 4);
+        expect(spanWork(reader.mock.calls)).toBeLessThan(tokenWorkLimit(raw));
       } finally {
         reader.mockRestore();
       }
@@ -214,7 +215,7 @@ describe('earlier prefix numeric failure reader work', () => {
         reader.mockClear();
         expect(parseMeasurement(raw, { type: 'weight' })).toBeNull();
         expect(reader.mock.calls.length).toBeGreaterThan(0);
-        expect(spanWork(reader.mock.calls)).toBeLessThan(raw.length * 4);
+        expect(spanWork(reader.mock.calls)).toBeLessThan(tokenWorkLimit(raw));
       }
     } finally {
       reader.mockRestore();
@@ -241,7 +242,7 @@ describe('explicit prefix-compound reader work', () => {
         ],
       });
       expect(reader).toHaveBeenCalledTimes(3);
-      expect(spanWork(reader.mock.calls)).toBeLessThan(raw.length * 4);
+      expect(spanWork(reader.mock.calls)).toBeLessThan(tokenWorkLimit(raw));
     } finally {
       reader.mockRestore();
     }
@@ -253,7 +254,7 @@ describe('explicit prefix-compound reader work', () => {
     try {
       expect(parseMeasurement(raw)).toBeNull();
       expect(reader.mock.calls.length).toBeGreaterThan(0);
-      expect(spanWork(reader.mock.calls)).toBeLessThan(raw.length * 4);
+      expect(spanWork(reader.mock.calls)).toBeLessThan(tokenWorkLimit(raw));
     } finally {
       reader.mockRestore();
     }
@@ -488,7 +489,7 @@ describe('wrapped entry reader work', () => {
     const reader = vi.spyOn(numberSpan, 'readNumberSpan');
     try {
       expect(parseMeasurement(raw, options)).toBeNull();
-      expect(spanWork(reader.mock.calls)).toBeLessThan(raw.length * 4);
+      expect(spanWork(reader.mock.calls)).toBeLessThan(tokenWorkLimit(raw));
     } finally {
       reader.mockRestore();
     }
@@ -577,14 +578,14 @@ describe('end-of-input scalar compound guard', () => {
   );
 
   it.each([
-    ['180 lbs (5 ft)', { type: 'height' }, 5, 'ft', 'height'],
-    ['70 kg [1.80 m]', { type: 'height' }, 1.8, 'm', 'height'],
-    ['70 kg, 6 ft', { type: 'height' }, 6, 'ft', 'height'],
+    ['180 lbs (5 ft)', { type: 'height' }, 5, 'ft', 'height', 6],
+    ['70 kg [1.80 m]', { type: 'height' }, 1.8, 'm', 'height', 6],
+    ['70 kg, 6 ft', { type: 'height' }, 6, 'ft', 'height', 5],
   ] as const)(
     'avoids empty compound retries at inner and pair limits for digits in %s',
-    (raw, options, value, unit, type) => {
+    (raw, options, value, unit, type, eofIndex) => {
       const reader = vi.spyOn(numberSpan, 'readNumberSpan');
-      const fuzzySpy = vi.spyOn(tokenizer, 'matchFuzzySpan');
+      const tokenSpy = vi.spyOn(tokenizer, 'tokenAt');
       try {
         expect(parseMeasurement(raw, options)).toEqual({
           value,
@@ -594,13 +595,32 @@ describe('end-of-input scalar compound guard', () => {
           matches: [{ value, unit }],
         });
         expect(reader).not.toHaveBeenCalled();
-        expect(fuzzySpy).not.toHaveBeenCalled();
+        const nonEofReads = tokenSpy.mock.calls.map(([idx]) => idx).filter(idx => idx < eofIndex);
+        expect(nonEofReads).toEqual(Array.from({ length: eofIndex }, (_, i) => i));
       } finally {
         reader.mockRestore();
-        fuzzySpy.mockRestore();
+        tokenSpy.mockRestore();
       }
     }
   );
+
+  it.each([
+    ['5 ft -11', 3],
+    ['ft: 5-11', 4],
+  ] as const)('skips compound readPart on rejected dash in %s', (raw, maxReadIndex) => {
+    const reader = vi.spyOn(numberSpan, 'readNumberSpan');
+    const tokenSpy = vi.spyOn(tokenizer, 'tokenAt');
+    try {
+      expect(parseMeasurement(raw)).toBeNull();
+      expect(reader).not.toHaveBeenCalled();
+      expect(Math.max(...tokenSpy.mock.calls.map(([idx]) => idx))).toBeLessThanOrEqual(
+        maxReadIndex
+      );
+    } finally {
+      reader.mockRestore();
+      tokenSpy.mockRestore();
+    }
+  });
 
   it.each([
     ['eighty kg (five ft)', { type: 'height' }, 5, 'ft', 'height'],

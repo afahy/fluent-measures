@@ -385,19 +385,17 @@ export function parseMeasurement(
   const start = skipSpaces(input, 0);
   if (!canStart(input, start, fuzzy)) return null;
 
+  openTokens(input, fuzzy, start);
   const prevRawInput = rawInput;
   const prevNormalizedUnit = targetNormalizedUnit;
   const prevUnitType = targetUnitType;
   const prevBareNumber = bareNumber;
-  const prevNumberEnd = numberEnd;
   const prevNumberInvalidAt = numberInvalidAt;
-  const prevUnitEndPos = unitEndPos;
   rawInput = input;
   targetNormalizedUnit = normalizedUnit;
   targetUnitType = unitType;
   bareNumber = 0;
   try {
-    openTokens(input, fuzzy, start);
     return parseTokens(requestedType, onlyType, defaultUnit);
   } finally {
     closeTokens();
@@ -405,9 +403,7 @@ export function parseMeasurement(
     targetNormalizedUnit = prevNormalizedUnit;
     targetUnitType = prevUnitType;
     bareNumber = prevBareNumber;
-    numberEnd = prevNumberEnd;
     numberInvalidAt = prevNumberInvalidAt;
-    unitEndPos = prevUnitEndPos;
   }
 }
 
@@ -492,6 +488,7 @@ function readNumber(start: number, limit: number): number | null {
 
   let end = start + 1;
   let lastNonDashKind = k0;
+  let nk: number;
   while (end < limit) {
     const k = kindAt(end);
     if (isNumericKind(k)) {
@@ -501,8 +498,9 @@ function readNumber(start: number, limit: number): number | null {
       k === 45 &&
       adj(end) &&
       adj(end + 1) &&
-      isNumericKind(tokKind[tokBase + end + 1]) &&
-      (!isDigitKind(lastNonDashKind) || !isDigitKind(tokKind[tokBase + end + 1]))
+      ((isNumericKind((nk = tokKind[tokBase + end + 1])) &&
+        (!isDigitKind(lastNonDashKind) || !isDigitKind(nk))) ||
+        (nk === 46 && !isDigitKind(lastNonDashKind)))
     ) {
       end++;
     } else break;
@@ -666,7 +664,12 @@ function expression(start: number, limit: number, close: number): Expression | n
   const parts: QualifiedMatch[] = [{ value: first.value, unit: first.unit }];
   let end = first.end;
   const nextUnit = NEXT_PART[first.unit];
-  if (nextUnit && kindAt(end)) {
+  if (
+    nextUnit &&
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: readPart(limit, limit) returns null immediately on closing brackets; avoids entering the compound branch.
+    end < limit &&
+    kindAt(end)
+  ) {
     let jStart = end;
     let jClose = 0;
     let jBare = true;
@@ -679,11 +682,8 @@ function expression(start: number, limit: number, close: number): Expression | n
     } else if ((jClose = closeOf(jk))) {
       jStart = end + 1;
       jBare = false;
-    } else if (
-      (jk === 45 || jk === T_UMINUS || jk === T_UDASH) &&
-      first.suffix &&
-      (jk !== 45 || adj(end))
-    ) {
+    } else if (jk === 45 || jk === T_UMINUS || jk === T_UDASH) {
+      if (!first.suffix || (jk === 45 && !adj(end))) return null;
       jStart = end + 1;
     }
     const bare = jBare ? nextUnit : undefined;

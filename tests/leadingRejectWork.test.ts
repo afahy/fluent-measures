@@ -154,8 +154,7 @@ describe('lazy chunking bounds characters scanned on valid-prefix invalid inputs
     });
     try {
       expect(parseMeasurement(raw, { ...options, maxLength: Infinity })).toBeNull();
-      expect(maxEnd).toBeGreaterThanOrEqual(64);
-      expect(maxEnd).toBeLessThanOrEqual(70);
+      expect(maxEnd).toBe(64);
     } finally {
       sliceSpy.mockRestore();
     }

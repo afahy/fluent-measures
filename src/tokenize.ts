@@ -1,4 +1,4 @@
-import { FUZZY_TYPOS, LABEL_ALIASES, UNIT_ALIASES } from './units';
+import { FUZZY_TYPOS, LABEL_ALIASES, UNIT_ALIASES, UNIT_TYPES } from './units';
 import { Unit } from './types';
 
 export const T_EOF = 0;
@@ -27,10 +27,20 @@ export const T_UMINUS = 22;
 export const T_UDASH = 23;
 export const T_OTHER = 24;
 
-const enum WordFlag {
+const enum TF {
+  DOT = 1,
+  NEEDS_LABEL = 2,
+  MARK = 4,
+  ADJ = 8,
+}
+
+const enum WF {
+  OPENING = 1,
+  FUZZY_OPEN = 2,
   COMPOUND_UNIT = 4,
   NEEDS_LABEL = 8,
   SPLIT_DOT = 16,
+  FUZZY_ONLY = 32,
   ALLOW_DOT = 64,
 }
 
@@ -41,21 +51,22 @@ const enum LexFlag {
   INVALID = 8,
   GAP = 16,
   REPLACED = 32,
+  AFTER_DIGIT = 64,
 }
 
 export const U_FT = 0;
 export const U_IN = 1;
 export const U_LB = 4;
-export const UNITS: readonly Unit[] = ['ft', 'in', 'cm', 'm', 'lb', 'kg'];
+export const UNITS: readonly Unit[] = Object.keys(UNIT_TYPES) as Unit[];
 
-export const TF_DOT = 1;
-export const TF_NEEDS_LABEL = 2;
-export const TF_MARK = 4;
-export const TF_ADJ = 8;
+export const TF_DOT: number = TF.DOT;
+export const TF_NEEDS_LABEL: number = TF.NEEDS_LABEL;
+export const TF_MARK: number = TF.MARK;
+export const TF_ADJ: number = TF.ADJ;
 
-export const WF_OPENING = 1;
-export const WF_FUZZY_OPEN = 2;
-export const WF_FUZZY_ONLY = 32;
+export const WF_OPENING: number = WF.OPENING;
+export const WF_FUZZY_OPEN: number = WF.FUZZY_OPEN;
+export const WF_FUZZY_ONLY: number = WF.FUZZY_ONLY;
 
 export interface IntToken {
   kind: number;
@@ -63,26 +74,32 @@ export interface IntToken {
   meta: number;
 }
 
-export const trieNext = new Uint16Array(256 * 26);
-export const trieKind = new Uint8Array(256);
-export const trieVal = new Int16Array(256);
-export const trieFlags = new Uint8Array(256);
+export let trieNext: Uint16Array;
+export let trieKind: Uint8Array;
+export let trieVal: Int16Array;
+export let trieFlags: Uint8Array;
 export let FUZZY_BUCKETS: (readonly [string, number])[][];
-let trieNodes = 1;
-
-function addWord(word: string, kind: number, val: number, flags: number): void {
-  let node = 0;
-  for (let i = 0; i < word.length; i++) {
-    const idx = node * 26 + (word.charCodeAt(i) - 97);
-    node = trieNext[idx] || (trieNext[idx] = trieNodes++);
-  }
-  trieKind[node] = kind;
-  trieVal[node] = val;
-  trieFlags[node] = flags;
-}
+export let trieNodes = 1;
 
 export function ensureTrie(): void {
   if (trieNodes > 1) return;
+  const next = new Uint16Array(512 * 26);
+  const kind = new Uint8Array(512);
+  const val = new Int16Array(512);
+  const flags = new Uint8Array(512);
+  const buckets: (readonly [string, number])[][] = Array.from({ length: 26 }, () => []);
+  let nodes = 1;
+  const addWord = (word: string, k: number, v: number, f: number): void => {
+    let node = 0;
+    for (let i = 0; i < word.length; i++) {
+      const idx = node * 26 + (word.charCodeAt(i) - 97);
+      node = next[idx] || (next[idx] = nodes++);
+    }
+    kind[node] = k;
+    val[node] = v;
+    flags[node] = f;
+  };
+
   'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred thousand'
     .split(' ')
     .forEach((w, i) =>
@@ -90,40 +107,37 @@ export function ensureTrie(): void {
         w,
         i < 28 ? T_NUM_WORD : T_MULT,
         i <= 19 ? i : i <= 28 ? (i - 18) * 10 : 1000,
-        WF_OPENING | WordFlag.SPLIT_DOT
+        WF.OPENING | WF.SPLIT_DOT
       )
     );
 
-  FUZZY_BUCKETS = Array.from({ length: 26 }, () => []);
   [...UNIT_ALIASES.height, ...UNIT_ALIASES.weight].forEach((aliases, unitId) => {
-    const compound = unitId === U_FT || unitId === 3 ? WordFlag.COMPOUND_UNIT : 0;
+    const compound = unitId === U_FT || unitId === 3 ? WF.COMPOUND_UNIT : 0;
     for (const alias of aliases) {
       const code = alias.charCodeAt(0);
-      // Stryker disable next-line ConditionalExpression: "'" and '"' have negative indices on Uint16Array so addWord would only burn two unreachable node slots.
-      if (code < 99) continue;
+      if (code === 39 || code === 34) continue;
       addWord(
         alias,
         T_UNIT,
         unitId,
-        WF_OPENING |
-          WordFlag.ALLOW_DOT |
-          compound |
-          (LABEL_ALIASES.has(alias) ? WordFlag.NEEDS_LABEL : 0)
+        WF.OPENING | WF.ALLOW_DOT | compound | (LABEL_ALIASES.has(alias) ? WF.NEEDS_LABEL : 0)
       );
       if (alias.length > 3 && !/(?:re|me)s?$/.test(alias)) {
-        FUZZY_BUCKETS[code - 97].push([alias, unitId]);
+        buckets[code - 97].push([alias, unitId]);
       }
     }
   });
 
   for (const [typo, target] of FUZZY_TYPOS) {
-    const unitId = UNITS.indexOf(target as Unit);
-    const isUnit = unitId !== -1;
+    let targetNode = 0;
+    for (let i = 0; i < target.length; i++) {
+      targetNode = next[targetNode * 26 + (target.charCodeAt(i) - 97)];
+    }
     addWord(
       typo,
-      isUnit ? T_UNIT : T_NUM_WORD,
-      isUnit ? unitId : trieVal[walkTrie(target, 0, target.length)],
-      WF_FUZZY_ONLY | WF_FUZZY_OPEN | (isUnit ? WordFlag.ALLOW_DOT : WordFlag.SPLIT_DOT)
+      kind[targetNode],
+      val[targetNode],
+      WF.FUZZY_ONLY | WF.FUZZY_OPEN | (flags[targetNode] & (WF.ALLOW_DOT | WF.SPLIT_DOT))
     );
   }
 
@@ -134,11 +148,16 @@ export function ensureTrie(): void {
         w,
         i < 13 ? T_AND + i : i < 16 ? T_QUAL : i === 16 ? 25 : T_TALL,
         0,
-        ((0x1f7b6 >> i) & 1) |
-          (i === 3 ? WordFlag.SPLIT_DOT : 0) |
-          (i > 15 ? WordFlag.ALLOW_DOT : 0)
+        ((0x1f7b6 >> i) & 1) | (i === 3 ? WF.SPLIT_DOT : 0) | (i > 15 ? WF.ALLOW_DOT : 0)
       );
     });
+
+  FUZZY_BUCKETS = buckets;
+  trieKind = kind;
+  trieVal = val;
+  trieFlags = flags;
+  trieNext = next;
+  trieNodes = nodes;
 }
 
 export function walkTrie(src: string, start: number, end: number): number {
@@ -168,17 +187,19 @@ export const digit = (code: number): boolean => code > 47 && code < 58;
 const isAlpha = (code: number): boolean => (code | 32) > 96 && (code | 32) < 123;
 export const asciiLetter = (code: number): boolean => code === 95 || isAlpha(code);
 export const asciiSpace = (code: number): boolean => code === 32 || (code > 8 && code < 14);
-const HOT_MARKS = new Set([0x2019, 0x201d, 0x2032, 0x2033, 0x2212, 0xfe63]);
+const isHotMark = (c: number): boolean =>
+  c === 0x2019 || c === 0x2212 || c === 0x201d || c === 0x2032 || c === 0x2033 || c === 0xfe63;
 const isSpaceAt = (src: string, idx: number): boolean => {
   const code = src.charCodeAt(idx);
   // Stryker disable next-line EqualityOperator: DEL (127) is not a Unicode space, so both branches return false.
-  return asciiSpace(code) || (code > 127 && !HOT_MARKS.has(code) && UNI_SPACE.test(src[idx]));
+  return asciiSpace(code) || (code > 127 && !isHotMark(code) && UNI_SPACE.test(src[idx]));
 };
 export const normAscii = (code: number): number =>
   code >= 0xff01 && code <= 0xff5e ? code - 0xfee0 : code;
 const isMark = (code: number): boolean => code === 39 || code === 0x2019 || code === 0x2032;
 export const isUnicodeFraction = (code: number): boolean =>
   (code >= 0x00bc && code <= 0x00be) || (code >= 0x2150 && code <= 0x215e) || code === 0x2189;
+const isDigitOrFrac = (code: number): boolean => digit(code) || isUnicodeFraction(code);
 const unicodeFracVal = (code: number): number => {
   if (code <= 0x00be) return (code - 0x00bb) / 4;
   if (code === 0x2189) return 0;
@@ -271,35 +292,44 @@ const saved: LexerFrame[] = [];
 
 const cpLen = (at: number): number => (buf.codePointAt(at)! > 0xffff ? 2 : 1);
 const chAt = (i: number): number => (i < buf.length ? buf.charCodeAt(i) : 0);
-
-const FORMS: Record<number, string> = Object.assign(Object.create(null) as Record<number, string>, {
-  0x339d: 'cm',
-  0x338f: 'kg',
-  0x00b4: '′',
-  0x02b9: '′',
-  0x02ba: '″',
-});
+const prevChar = (end: number): string => {
+  const code = buf.charCodeAt(end - 1);
+  return code >= 0xdc00 && code <= 0xdfff ? buf.slice(end - 2, end) : buf[end - 1];
+};
 
 export function normalizeFormChunk(src: string, start: number, end: number): string {
   let out = '';
   let last = start;
   for (let i = start; i < end; i++) {
     const c = src.charCodeAt(i);
-    // Stryker disable next-line ConditionalExpression: fast skip for characters < U+00B4; normAscii and FORMS leave them unchanged.
+    // Stryker disable next-line ConditionalExpression: fast skip for characters < U+00B4; normAscii and forms leave them unchanged.
     if (c < 0x00b4) continue;
     const na = normAscii(c);
-    const rep = na !== c ? String.fromCharCode(na) : FORMS[c];
+    const rep =
+      na !== c
+        ? String.fromCharCode(na)
+        : c === 0x339d
+          ? 'cm'
+          : c === 0x338f
+            ? 'kg'
+            : c === 0x02ba
+              ? '″'
+              : c === 0x00b4 || c === 0x02b9
+                ? '′'
+                : '';
     if (rep) {
       out += src.slice(last, i) + rep;
       last = i + 1;
     }
   }
+  const res =
+    last === start
+      ? !start && end === src.length
+        ? src
+        : src.slice(start, end)
+      : out + src.slice(last, end);
   formChanged = last !== start;
-  return !formChanged
-    ? !start && end === src.length
-      ? src
-      : src.slice(start, end)
-    : out + src.slice(last, end);
+  return res;
 }
 
 function ensureBuf(at: number): void {
@@ -307,12 +337,7 @@ function ensureBuf(at: number): void {
     const end = Math.min(raw.length, rawAt + chunkSize);
     const chunk = normalizeFormChunk(raw, rawAt, end);
     if (formChanged) lf |= LexFlag.REPLACED;
-    buf = !buf
-      ? chunk
-      : // Stryker disable next-line ConditionalExpression: keeps unchanged multi-chunk buffers flat instead of V8 ConsStrings; buf + chunk has identical characters.
-        lf & LexFlag.REPLACED
-        ? buf + chunk
-        : raw.slice(rawStart, end);
+    buf = !buf ? chunk : lf & LexFlag.REPLACED ? buf + chunk : raw.slice(rawStart, end);
     rawAt = end;
     chunkSize *= 2;
   }
@@ -329,28 +354,30 @@ function emit(kind: number, val: number, meta: number): void {
   if (slot >= tokKind.length) initLanes(tokKind.length * 2, true);
   tokKind[slot] = kind;
   tokVal[slot] = val;
-  tokMeta[slot] = meta | (lf & LexFlag.GAP ? 0 : TF_ADJ);
+  tokMeta[slot] = meta | (lf & LexFlag.GAP ? 0 : TF.ADJ);
   lf &= ~LexFlag.GAP;
   tokCount++;
 }
 
 function emitWord(node: number, src: string, start: number, end: number, hasDot: boolean): void {
+  const afterDigit = lf & LexFlag.AFTER_DIGIT;
+  lf &= ~LexFlag.AFTER_DIGIT;
   const k = trieKind[node];
   if (k) {
     const flags = trieFlags[node];
-    if (!(flags & WF_FUZZY_ONLY) || useFuzzy) {
+    if (!(flags & WF.FUZZY_ONLY) || (useFuzzy && (k !== T_NUM_WORD || !afterDigit))) {
       const v = trieVal[node];
       if (k === T_NUM_WORD || k === T_MULT) lf |= LexFlag.SEEN_NUM;
       if (hasDot) {
-        if (flags & WordFlag.SPLIT_DOT) {
+        if (flags & WF.SPLIT_DOT) {
           emit(k, v, 0);
-          emit(46, 0, TF_DOT);
+          emit(46, 0, TF.DOT);
         } else {
-          emit(flags & WordFlag.ALLOW_DOT ? (k === 25 ? T_QUAL : k) : T_OTHER, v, TF_DOT);
+          emit(flags & WF.ALLOW_DOT ? (k === 25 ? T_QUAL : k) : T_OTHER, v, TF.DOT);
         }
         return;
       }
-      emit(k === 25 ? T_OTHER : k, v, flags & WordFlag.NEEDS_LABEL ? TF_NEEDS_LABEL : 0);
+      emit(k === 25 ? T_OTHER : k, v, flags & WF.NEEDS_LABEL ? TF.NEEDS_LABEL : 0);
       return;
     }
   }
@@ -359,7 +386,7 @@ function emitWord(node: number, src: string, start: number, end: number, hasDot:
     unitId >= 0 ? T_UNIT : T_OTHER,
     // Stryker disable next-line EqualityOperator: both branches yield 0 when unitId === 0.
     unitId >= 0 ? unitId : 0,
-    hasDot ? TF_DOT : 0
+    hasDot ? TF.DOT : 0
   );
 }
 
@@ -381,13 +408,13 @@ function emitDigits(src: string, start: number, end: number, dots: number, dot1:
       emit(T_INT, +slice, 0);
     }
   } else if (end - start === 1) {
-    emit(46, 0, TF_DOT);
+    emit(46, 0, TF.DOT);
   } else if (dots === 1 || (dots === 2 && tdot && end - 1 > dot1 + 1)) {
     if (dots === 1 && tdot) {
       emit(
         T_TDOT_NUM,
         digits <= 15 ? parseUInt(src, start, dot1) : +src.slice(start, dot1),
-        TF_DOT
+        TF.DOT
       );
     } else {
       const valEnd = tdot ? end - 1 : end;
@@ -399,10 +426,10 @@ function emitDigits(src: string, start: number, end: number, dots: number, dot1:
         val = +src.slice(start, valEnd);
       }
       emit(T_DEC, val, 0);
-      if (dots === 2) emit(46, 0, TF_DOT);
+      if (dots === 2) emit(46, 0, TF.DOT);
     }
   } else {
-    emit(T_OTHER, 0, tdot ? TF_DOT : 0);
+    emit(T_OTHER, 0, tdot ? TF.DOT : 0);
   }
 }
 
@@ -412,7 +439,9 @@ function closePending(): void {
   pending = '';
   const hasDot = s.charCodeAt(s.length - 1) === 46;
   const low = s.slice(0, s.length - +hasDot).toLowerCase();
-  emitWord(walkTrie(low, 0, low.length), low, 0, low.length, hasDot);
+  const node = walkTrie(low, 0, low.length);
+  if (!node && wordEnd(low, low.length)) lf |= LexFlag.SEEN_NUM;
+  emitWord(node, low, 0, low.length, hasDot);
 }
 
 function pushNumText(digits: string): void {
@@ -452,37 +481,39 @@ function checkUnitPreceding(start: number): boolean {
   const prev = buf.charCodeAt(number - 1);
   // Stryker disable next-line EqualityOperator: U+0080 is neither an ASCII letter nor a Unicode word character, so both branches return true.
   if (prev < 128) return !asciiLetter(prev);
-  const ch = prev >= 0xdc00 && prev <= 0xdfff ? buf.slice(number - 2, number) : buf[number - 1];
-  return !UNI_WORD_CONT.test(ch);
+  return !UNI_WORD_CONT.test(prevChar(number));
+}
+
+function wordEnd(src: string, end: number): boolean {
+  let start = end;
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: isAlpha(NaN) is false at index -1.
+  while (start > 0 && isAlpha(src.charCodeAt(start - 1))) start--;
+  const prev = src.charCodeAt(start - 1);
+  if (digit(prev) || prev === 95) return false;
+  const node = walkTrie(src, start, end);
+  const k = trieKind[node];
+  return (k === T_NUM_WORD || k === T_MULT) && (!(trieFlags[node] & WF.FUZZY_ONLY) || useFuzzy);
 }
 
 function afterNumber(at: number): boolean {
-  if (!tokCount) return false;
-  let i = tokBase + tokCount - 1;
-  const k = tokKind[i];
-  if (k <= T_DEC) return true;
-  if (
-    tokVal[i] === U_FT &&
-    (tokMeta[i] & (TF_MARK | TF_ADJ)) === (TF_MARK | TF_ADJ) &&
-    tokKind[i - 1] <= T_DEC
-  )
-    return true;
-  if (isAlpha(chAt(at + 1))) return false;
-  if (k === T_NUM_WORD || k === T_MULT) return true;
-  if (k !== T_HALF) return false;
-  for (const want of [T_A, T_AND]) {
-    // Stryker disable next-line EqualityOperator: i <= tokBase on the next line returns false either way.
-    while (--i > tokBase && tokKind[i] === 45);
-    if (i <= tokBase || tokKind[i] !== want) return false;
+  let end = at;
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: isSpaceAt returns false for NaN at index -1.
+  while (end > 0 && isSpaceAt(buf, end - 1)) end--;
+  const last = buf.charCodeAt(end - 1);
+  if (isDigitOrFrac(last) || (isMark(last) && isDigitOrFrac(buf.charCodeAt(end - 2)))) return true;
+  if (!isAlpha(last) || isAlpha(chAt(at + 1))) return false;
+  if (wordEnd(buf, end)) return true;
+  for (const want of [T_HALF, T_A, T_AND]) {
+    let s = end;
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: isAlpha(NaN) is false at index -1.
+    while (s > 0 && isAlpha(buf.charCodeAt(s - 1))) s--;
+    if (trieKind[walkTrie(buf, s, end)] !== want) return false;
+    end = s;
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: NaN fails both dash and space checks at index -1.
+    while (end > 0 && (buf.charCodeAt(end - 1) === 45 || isSpaceAt(buf, end - 1))) end--;
+    if (end === s) return false;
   }
-  const andIdx = i;
-  while (--i > tokBase && tokKind[i] === 45);
-  const bk = tokKind[i];
-  return (
-    bk === T_NUM_WORD ||
-    bk === T_MULT ||
-    (bk <= T_DEC && (i < andIdx - 1 || !(tokMeta[andIdx] & TF_ADJ)))
-  );
+  return digit(buf.charCodeAt(end - 1)) || wordEnd(buf, end);
 }
 
 function checkSignedAt(at: number): boolean {
@@ -494,28 +525,19 @@ function checkSignedAt(at: number): boolean {
   if (c === 46 || c === 44) return digit(chAt(p + 1));
   for (let second = false; ; second = true) {
     let e = p;
-    for (;;) {
-      // Stryker disable next-line ConditionalExpression,EqualityOperator: isAlpha(NaN) is false at buf.length, avoiding out-of-bounds deopts.
-      while (e < buf.length && isAlpha(buf.charCodeAt(e))) e++;
-      // Stryker disable next-line EqualityOperator: growing one byte earlier at e + 2 === buf.length produces identical buffer contents.
-      if (rawAt >= raw.length || e + 2 < buf.length) break;
-      ensureBuf(e + 2);
-    }
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: isAlpha(NaN) is false at buf.length.
+    while ((ensureBuf(e + 2), e < buf.length && isAlpha(buf.charCodeAt(e)))) e++;
     const after = chAt(e);
     if (after === 95 || digit(after)) return false;
     const node = walkTrie(buf, p, e);
     const k = trieKind[node];
-    if ((k === T_NUM_WORD || k === T_MULT) && (!(trieFlags[node] & WF_FUZZY_ONLY) || useFuzzy))
+    if ((k === T_NUM_WORD || k === T_MULT) && (!(trieFlags[node] & WF.FUZZY_ONLY) || useFuzzy))
       return true;
     if (second || (k !== T_A && k !== T_AN)) return false;
     p = e;
-    for (;;) {
-      // Stryker disable next-line ConditionalExpression,EqualityOperator: NaN fails both dash and space checks at buf.length, avoiding out-of-bounds deopts.
-      while (p < buf.length && (buf.charCodeAt(p) === 45 || isSpaceAt(buf, p))) p++;
-      // Stryker disable next-line ConditionalExpression,EqualityOperator: growing earlier when rawAt < raw.length produces identical buffer contents.
-      if (rawAt >= raw.length || p + 2 < buf.length) break;
-      ensureBuf(p + 2);
-    }
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: NaN fails both dash and space checks at buf.length.
+    while ((ensureBuf(p + 2), p < buf.length && (buf.charCodeAt(p) === 45 || isSpaceAt(buf, p))))
+      p++;
   }
 }
 
@@ -557,10 +579,6 @@ function readComplexNumber(
 }
 
 function fracAfterSpace(i: number): number {
-  // Stryker disable next-line ArithmeticOperator: reading buf[i - 1] (a number-run char <= 57) only skips the fast reject and falls through to skipBufSpaces.
-  const c1 = chAt(i + 1);
-  // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator: fast reject for ASCII non-fraction chars (> '9') and hot marks; falling through to skipBufSpaces returns 0 identically.
-  if ((c1 > 57 && c1 < 128) || HOT_MARKS.has(c1)) return 0;
   const p = skipBufSpaces(i + 1);
   if (isUnicodeFraction(chAt(p))) return p;
   let q = p;
@@ -568,7 +586,7 @@ function fracAfterSpace(i: number): number {
   // Stryker disable next-line ConditionalExpression,EqualityOperator: charCodeAt(buf.length) is NaN and hits else break.
   while ((ensureBuf(q + 2), q < buf.length)) {
     qc = buf.charCodeAt(q);
-    if (digit(qc) || qc === 46 || qc === 44) q++;
+    if (digit(qc) || qc === 46 || qc === 44 || isUnicodeFraction(qc)) q++;
     else break;
   }
   return q > p && (qc === 47 || qc === 0x2044) ? p : 0;
@@ -577,8 +595,7 @@ function fracAfterSpace(i: number): number {
 function scanNumberRun(at: number): number {
   if (at === unitEnd) {
     const isDot = buf.charCodeAt(at) === 46;
-    const cc = chAt(at + +isDot);
-    if (digit(cc) || isUnicodeFraction(cc)) {
+    if (isDigitOrFrac(chAt(at + +isDot))) {
       if (isDot) {
         pushNumText('.');
         at++;
@@ -595,47 +612,36 @@ function scanNumberRun(at: number): number {
   let commaPos!: number;
 
   for (;;) {
+    // Stryker disable next-line EqualityOperator: at i === buf.length, charCodeAt is NaN and hits else break.
     while (i < buf.length) {
       const c = buf.charCodeAt(i);
       if (digit(c)) {
         i++;
         continue;
       }
-      // Stryker disable next-line EqualityOperator: U+0080 hits else break in both branches.
-      if (c < 128) {
-        if (c === 46) {
-          flags |= 32;
-          if (!dots++) dot1 = i;
-          i++;
-        } else if (c === 44) {
-          flags |= flags & 1 ? 16 : 1;
-          commaPos = i++;
-        } else if (c === 47) {
-          flags |= 2;
-          i++;
-        } else if (asciiSpace(c)) {
-          const p = fracAfterSpace(i);
-          if (!p) break;
-          flags |= 8;
-          i = p;
-        } else break;
-      } else if (HOT_MARKS.has(c)) {
-        break;
-      } else if (c === 0x2044) {
+      if (c === 46) {
+        flags |= 32;
+        if (!dots++) dot1 = i;
+        i++;
+      } else if (c === 44) {
+        flags |= flags & 1 ? 16 : 1;
+        commaPos = i++;
+      } else if (c === 47 || c === 0x2044) {
         flags |= 2;
         i++;
       } else if (isUnicodeFraction(c)) {
         flags |= flags & 4 ? 16 : 4;
         i++;
-      } else if (UNI_SPACE.test(buf[i])) {
+      } else if (isSpaceAt(buf, i)) {
         const p = fracAfterSpace(i);
         if (!p) break;
         flags |= 8;
         i = p;
       } else break;
     }
-    // Stryker disable next-line EqualityOperator: growing one byte earlier at i + 4 === buf.length produces identical buffer contents.
-    if (rawAt >= raw.length || i + 4 < buf.length) break;
+    if (rawAt >= raw.length) break;
+    // Stryker disable next-line EqualityOperator: skipping growth when i + 4 === buf.length still leaves 3 bytes of lookahead for double-mark checks.
+    if (i + 4 < buf.length) break;
     ensureBuf(i + 4);
   }
 
@@ -689,8 +695,10 @@ function scanNumberRun(at: number): number {
         else if (isSpaceAt(piece, 0)) {
           closePending();
           lf = (lf | LexFlag.GAP) & ~LexFlag.LABEL;
-        } else if (c === 120) pending += 'x';
-        else {
+        } else if (c === 120) {
+          pending += 'x';
+          lf |= LexFlag.SEEN_NUM;
+        } else {
           closePending();
           emit(c === 44 || c === 47 ? c : T_OTHER, 0, 0);
         }
@@ -701,7 +709,7 @@ function scanNumberRun(at: number): number {
 
   if (endedWithDigit && isMark(chAt(i)) && isMark(chAt(i + 1)) && !isMark(chAt(i + 2))) {
     closePending();
-    emit(T_UNIT, U_IN, TF_MARK | TF_NEEDS_LABEL);
+    emit(T_UNIT, U_IN, TF.MARK | TF.NEEDS_LABEL);
     lf = (lf | LexFlag.QUOTED) & ~LexFlag.LABEL;
     return i + 2;
   }
@@ -719,13 +727,10 @@ function scanUniWord(at: number, from: number): number {
     if (!UNI_WORD_CONT.test(buf.slice(wEnd, wEnd + cl))) break;
     wEnd += cl;
   }
-  const lastCode = buf.charCodeAt(wEnd - 1);
-  const lastCh =
-    lastCode >= 0xdc00 && lastCode <= 0xdfff ? buf.slice(wEnd - 2, wEnd) : buf[wEnd - 1];
-  lf = UNI_LETTER.test(lastCh)
+  lf = UNI_LETTER.test(prevChar(wEnd))
     ? lf | LexFlag.QUOTED | LexFlag.LABEL
     : (lf | LexFlag.LABEL) & ~LexFlag.QUOTED;
-  if (wEnd - at === 6 && lastCode === 0x017f) {
+  if (wEnd - at === 6 && buf.charCodeAt(wEnd - 1) === 0x017f) {
     const mNode = walkTrie(buf, at, at + 5);
     if (trieKind[mNode] === T_UNIT && trieVal[mNode] === 3 && checkUnitPreceding(at))
       unitEnd = wEnd;
@@ -742,21 +747,15 @@ function scanOther(at: number, code: number): number {
     lf = (signed ? lf | LexFlag.SEEN_NUM : lf) & ~(LexFlag.QUOTED | LexFlag.LABEL);
     return at + 1;
   }
-  if (code === 0x2019 || code === 0x201d) {
+  if (code === 0x2019 || code === 0x201d || code === 0x2032 || code === 0x2033) {
     closePending();
-    const isAfter = afterNumber(at);
+    const isUnit = code >= 0x2032 || afterNumber(at);
     emit(
-      isAfter ? T_UNIT : T_OTHER,
-      isAfter ? (code === 0x2019 ? U_FT : U_IN) : 0,
-      isAfter ? TF_MARK | TF_NEEDS_LABEL : 0
+      isUnit ? T_UNIT : T_OTHER,
+      isUnit ? (code === 0x201d || code === 0x2033 ? U_IN : U_FT) : 0,
+      isUnit ? TF.MARK | TF.NEEDS_LABEL : 0
     );
-    lf = isAfter ? (lf | LexFlag.QUOTED) & ~LexFlag.LABEL : lf & ~(LexFlag.QUOTED | LexFlag.LABEL);
-    return at + 1;
-  }
-  if (code === 0x2032 || code === 0x2033) {
-    closePending();
-    emit(T_UNIT, code === 0x2032 ? U_FT : U_IN, TF_MARK | TF_NEEDS_LABEL);
-    lf = (lf | LexFlag.QUOTED) & ~LexFlag.LABEL;
+    lf = (isUnit ? lf | LexFlag.QUOTED : lf & ~LexFlag.QUOTED) & ~LexFlag.LABEL;
     return at + 1;
   }
   const end = at + cpLen(at);
@@ -785,6 +784,7 @@ function scanPiece(at: number): number {
       return scanNumberRun(at);
 
     if (asciiLetter(code)) {
+      lf = digit(buf.charCodeAt(at - 1)) ? lf | LexFlag.AFTER_DIGIT : lf & ~LexFlag.AFTER_DIGIT;
       let end = at;
       let node = 0;
       for (;;) {
@@ -793,23 +793,24 @@ function scanPiece(at: number): number {
           const c = buf.charCodeAt(end);
           const lo = (c | 32) - 97;
           if (lo >= 0 && lo < 26) {
-            node = trieNext[node * 26 + lo] || 255;
+            node = trieNext[node * 26 + lo] || 511;
             end++;
           } else if (c === 95) {
-            node = 255;
+            node = 511;
             end++;
           } else break;
         }
-        // Stryker disable next-line EqualityOperator: growing one byte earlier at end + 2 === buf.length produces identical buffer contents.
-        if (rawAt >= raw.length || end + 2 < buf.length) break;
+        if (rawAt >= raw.length) break;
+        // Stryker disable next-line EqualityOperator: skipping growth when end + 2 === buf.length still leaves 1 byte of lookahead for after/dot checks.
+        if (end + 2 < buf.length) break;
         ensureBuf(end + 2);
       }
-      const isUnit = (trieFlags[node] & WordFlag.COMPOUND_UNIT) !== 0 && checkUnitPreceding(at);
+      const isUnit = (trieFlags[node] & WF.COMPOUND_UNIT) !== 0 && checkUnitPreceding(at);
       const after = chAt(end);
       if (
         // Stryker disable next-line EqualityOperator: DEL (127) is not a hot mark, fraction, or Unicode word char.
         after > 127 &&
-        !HOT_MARKS.has(after) &&
+        !isHotMark(after) &&
         !isUnicodeFraction(after)
       ) {
         return scanUniWord(at, end);
@@ -845,7 +846,7 @@ function scanPiece(at: number): number {
 
     closePending();
     if (code === 39 || code === 34) {
-      emit(T_UNIT, code === 39 ? U_FT : U_IN, TF_MARK | TF_NEEDS_LABEL);
+      emit(T_UNIT, code === 39 ? U_FT : U_IN, TF.MARK | TF.NEEDS_LABEL);
       lf = (lf | LexFlag.QUOTED) & ~LexFlag.LABEL;
     } else {
       // Stryker disable next-line EqualityOperator: space (32) already returned via asciiSpace above.
@@ -855,7 +856,7 @@ function scanPiece(at: number): number {
     return at + 1;
   }
 
-  if (HOT_MARKS.has(code)) return scanOther(at, code);
+  if (isHotMark(code)) return scanOther(at, code);
   if (code === 0x2044 || isUnicodeFraction(code)) return scanNumberRun(at);
   if (UNI_SPACE.test(buf[at])) return eatSpace(at);
 

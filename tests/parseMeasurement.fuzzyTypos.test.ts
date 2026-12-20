@@ -7,10 +7,12 @@ const off: (ParseOptions | undefined)[] = [undefined, {}, { fuzzy: false }];
 describe('the unit typos on the fuzzy typo list', () => {
   it.each([
     ['180 lbss', 180, 'lb', 'weight'],
+    ['180lbss', 180, 'lb', 'weight'],
     ['180 Ibs', 180, 'lb', 'weight'],
     ['180 ibs', 180, 'lb', 'weight'],
     ['180 cenitmeters', 180, 'cm', 'height'],
     ['70 kilgrm', 70, 'kg', 'weight'],
+    ['70kilgrm', 70, 'kg', 'weight'],
   ] as const)('reads %s with fuzzy only', (raw, value, unit, type) => {
     expect.assertions(4);
     expect(parseMeasurement(raw, { fuzzy: true })).toEqual({
@@ -69,7 +71,14 @@ describe('the number-word typos on the fuzzy typo list', () => {
     expect(parseMeasurement(raw, { type: 'weight' })).toBeNull();
   });
 
-  it.each(['fourtyfive kg', 'fourty5 kg', 'xfourty kg'])('returns null for %s', raw => {
+  it.each([
+    'fourtyfive kg',
+    'fourty5 kg',
+    'xfourty kg',
+    'm: 1fourty',
+    'm: 1ninty cm',
+    'm: 1fourty\u00a0cm',
+  ])('returns null for %s', raw => {
     expect(parseMeasurement(raw, { fuzzy: true })).toBeNull();
   });
 
