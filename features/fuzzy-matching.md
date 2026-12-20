@@ -33,7 +33,7 @@ Without it, a unit name must be exact.
 ## How to verify it
 
 - Source: `src/matchUnit.ts`, `src/levenshtein.ts`, `src/units.ts` (the aliases and the fuzzy typo list),
-  `src/tokenize.ts` (compiled trie typos and one-edit fuzzy matcher)
+  `src/vocab.ts` (compiled trie typos and one-edit fuzzy matcher), `src/tokenize.ts`
 - Tests: `tests/matchUnit.oneEdit.test.ts`, `tests/parseMeasurement.fuzzyTypos.test.ts`,
   `tests/parseMeasurement.compoundBoundaries.test.ts`,
   `tests/matchUnit.test.ts`, `tests/parseMeasurement.britishUnits.test.ts`,
