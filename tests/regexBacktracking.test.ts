@@ -71,8 +71,9 @@ async function constructed(directory: string, load: () => Promise<unknown>): Pro
   vi.stubGlobal(
     'RegExp',
     new Proxy(RegExp, {
-      apply: (target, _self, args): RegExp => record(Reflect.apply(target, undefined, args)),
-      construct: (target, args): RegExp => record(Reflect.construct(target, args)),
+      apply: (target, _self, args): RegExp =>
+        record(Reflect.apply(target, undefined, args) as RegExp),
+      construct: (target, args): RegExp => record(Reflect.construct(target, args) as RegExp),
     })
   );
   await load();

@@ -571,7 +571,7 @@ describe('complete-entry selection symmetry', () => {
     expect.hasAssertions();
     for (const raw of ['5 ft 11 in; 180 lbs', '180 lbs; 5 ft 11 in']) {
       expect(parseMeasurement(raw, options)).toMatchObject({
-        value: expect.closeTo(value, 10),
+        value: expect.closeTo(value, 10) as number,
         unit,
       });
     }

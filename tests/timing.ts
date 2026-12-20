@@ -7,15 +7,20 @@ export const underStryker = '__stryker__' in globalThis || '__stryker2__' in glo
 export function parseWithin(
   raw: string,
   limit: number,
-  options?: ParseOptions
+  options?: ParseOptions,
+  note: (time: number, limit: number) => void = printNote
 ): ReturnType<typeof parseMeasurement> {
   const start = cpuUsage();
   const result = parseMeasurement(raw, options);
   const { user, system } = cpuUsage(start);
   const time = (user + system) / 1000;
-  console.warn(cpuTimeNote(time, limit));
+  note(time, limit);
   expect(time).toBeLessThan(limit);
   return result;
+}
+
+function printNote(time: number, limit: number): void {
+  console.warn(cpuTimeNote(time, limit));
 }
 
 export function cpuTimeNote(time: number, limit: number): string {

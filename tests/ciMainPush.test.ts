@@ -97,4 +97,12 @@ describe('the nightly workflow', () => {
     );
     expect(nightly).toMatch(/^permissions:\n {2}contents: read\n\n/m);
   });
+
+  it('runs the Unicode fuzz test on main only, with more runs and a new seed each night', () => {
+    const fuzz = nightly.slice(nightly.indexOf('\n  fuzz:\n'));
+    expect(fuzz).toMatch(/^ {4}if: github\.ref == 'refs\/heads\/main'$/m);
+    expect(Number(/^ {10}FUZZ_RUNS: (\d+)$/m.exec(fuzz)?.[1])).toBeGreaterThan(2000);
+    expect(fuzz).toMatch(/^ {10}FUZZ_SEED: \$\{\{ github\.run_number \}\}$/m);
+    expect(fuzz).toMatch(/^ {8}run: pnpm test:unit tests\/unicodeFuzz\.test\.ts$/m);
+  });
 });

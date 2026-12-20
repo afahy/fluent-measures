@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 function fixture(name: string): Snapshot {
-  return JSON.parse(readFileSync(`tests/fixtures/pr-status/${name}.json`, 'utf8'));
+  return JSON.parse(readFileSync(`tests/fixtures/pr-status/${name}.json`, 'utf8')) as Snapshot;
 }
 
 type Failure = { status: number; headers?: Record<string, string> };
@@ -44,8 +44,8 @@ async function serve(
       }
       polls++;
     }
-    const s = snapshots[Math.min(polls, snapshots.length) - 1];
-    const sha = s?.pull.head.sha;
+    const s = snapshots[Math.min(polls, snapshots.length) - 1] as Snapshot | undefined;
+    const sha = s?.pull.head.sha ?? '';
     const routes: Record<string, unknown> = {
       [`${base}/pulls/43`]: s?.pull,
       [`${base}/activity`]: s?.pushes,
@@ -178,7 +178,7 @@ describe('pr-status.mjs', () => {
     { timeout: 20_000 },
     async () => {
       const failure = { status: 503, headers: { 'retry-after': '1' } };
-      const api = await serve([fixture('pr-43-at-1810')], Array(10).fill(failure));
+      const api = await serve([fixture('pr-43-at-1810')], Array<Failure>(10).fill(failure));
       const result = await run(api.url, ['43', '--wait', '--interval', '1']);
       expect(result.code).toBe(1);
       expect(result.stderr).toContain('GitHub answered 503');
@@ -187,7 +187,7 @@ describe('pr-status.mjs', () => {
   );
 
   it('with --wait, gives the last error when no poll gets through in time', async () => {
-    const api = await serve([fixture('pr-43-at-1810')], Array(10).fill({ status: 503 }));
+    const api = await serve([fixture('pr-43-at-1810')], Array<Failure>(10).fill({ status: 503 }));
     const result = await run(api.url, ['43', '--wait', '--interval', '1', '--timeout', '0.02']);
     expect(result.code).toBe(1);
     expect(result.stderr).toContain('GitHub answered 503');
@@ -216,7 +216,7 @@ describe('pr-status.mjs', () => {
         status: 403,
         headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': reset },
       };
-      const api = await serve([fixture('pr-43-at-1810')], Array(10).fill(failure));
+      const api = await serve([fixture('pr-43-at-1810')], Array<Failure>(10).fill(failure));
       const result = await run(api.url, ['43', '--wait', '--interval', '1']);
       expect(result.code).toBe(1);
       expect(result.stderr).toContain("GitHub's rate limit is used up until");
@@ -269,7 +269,7 @@ describe('pr-status.mjs', () => {
 
   it('with --wait, waits at least --interval after a short rate limit', async () => {
     const limit = { status: 429, headers: { 'retry-after': '1' } };
-    const api = await serve([fixture('pr-43-at-1810')], Array(10).fill(limit));
+    const api = await serve([fixture('pr-43-at-1810')], Array<Failure>(10).fill(limit));
     const result = await run(api.url, ['43', '--wait', '--interval', '2', '--timeout', '0.05']);
     expect(result.code).toBe(1);
     expect(result.stderr).toContain('GitHub answered 429');
@@ -278,7 +278,7 @@ describe('pr-status.mjs', () => {
 
   it('with --wait, exits with 1 after five rate limits in a row', { timeout: 20_000 }, async () => {
     const limit = { status: 429, headers: { 'retry-after': '1' } };
-    const api = await serve([fixture('pr-43-at-1810')], Array(10).fill(limit));
+    const api = await serve([fixture('pr-43-at-1810')], Array<Failure>(10).fill(limit));
     const result = await run(api.url, ['43', '--wait', '--interval', '1', '--timeout', '1']);
     expect(result.code).toBe(1);
     expect(result.stderr).toContain('GitHub answered 429');

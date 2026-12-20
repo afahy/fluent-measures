@@ -87,7 +87,7 @@ function writeFraction(text: string, whole = '', numerator: string, denominator:
 
 function readNumber(run: string, label: boolean, quoted: boolean): string | undefined {
   const skip = (label && LABEL_NUMERALS.exec(run)?.[0].length) || 0;
-  let valid = true;
+  let valid = true as boolean;
   const commas =
     run.slice(0, skip) +
     (skip ? run.slice(skip) : run).replace(COMMA_NUMBER, number => {

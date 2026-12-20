@@ -75,7 +75,7 @@ function extractProseBlocks(html: string): ProseBlock[] {
       stack.push({
         tag,
         attrs,
-        contentStart: (match.index ?? 0) + match[0].length,
+        contentStart: match.index + match[0].length,
         hasNestedBlock: false,
       });
       continue;
@@ -94,7 +94,7 @@ function extractProseBlocks(html: string): ProseBlock[] {
     ) {
       continue;
     }
-    const inner = stripped.slice(entry.contentStart, match.index ?? entry.contentStart);
+    const inner = stripped.slice(entry.contentStart, match.index);
     const fullText = normalizeText(inner, false);
     const proseOnly = normalizeText(inner, true);
     if (fullText.length > 0) {
