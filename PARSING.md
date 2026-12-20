@@ -385,9 +385,10 @@ conversions and `ParseOptions` rules as `parseMeasurement` to every element of a
 - `inputs` must be an array. Non-array values throw `TypeError` before `options` is read.
 - `options` is validated once per call in the same order as `parseMeasurement`, including when
   `inputs` is empty or contains non-string elements.
-- Each string element is checked against `maxLength` independently. Non-string elements and sparse
-  array holes produce `null` in `parseMeasurements`, and `NaN` with unit code `0` (`UNIT_CODES.none`)
-  and type code `0` (`TYPE_CODES.none`) in `parseMeasurementsColumnar`.
+- Each element is read via standard index access (`inputs[i]`) and string elements are checked
+  against `maxLength` independently. Non-string values and unset elements (such as ordinary sparse
+  array holes) produce `null` in `parseMeasurements`, and `NaN` with unit code `0`
+  (`UNIT_CODES.none`) and type code `0` (`TYPE_CODES.none`) in `parseMeasurementsColumnar`.
 - Valid entries in `parseMeasurementsColumnar` write the exact same `value` into `values`,
   `UNIT_CODES[unit]` into `units` (`1` = `ft`, `2` = `in`, `3` = `cm`, `4` = `m`, `5` = `lb`,
   `6` = `kg`), and `TYPE_CODES[type]` into `types` (`1` = `height`, `2` = `weight`).

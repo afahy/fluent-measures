@@ -71,8 +71,9 @@ Brotli-compressed. `.size-limit.cjs` sets them; if this note disagrees, that fil
 
 `pnpm bench` builds `dist/` and measures it with the files in `bench/`. `typical.bench.ts` has
 README and `PARSING.md` examples and the measurement corpus. `worstCase.bench.ts` has the timing
-test inputs and inputs at the default `maxLength`. `pnpm check` doesn't run the benchmarks, and
-they don't count toward coverage or mutation testing.
+test inputs and inputs at the default `maxLength`. `batch.bench.ts` measures `parseMeasurements`
+and `parseMeasurementsColumnar` against scalar loops across batch sizes and workloads. `pnpm check`
+doesn't run the benchmarks, and they don't count toward coverage or mutation testing.
 
 On each PR, the Benchmark workflow builds `main` and the PR, and measures both builds in turns on
 one runner. The job summary shows the times side by side. A slower result doesn't fail the PR. To

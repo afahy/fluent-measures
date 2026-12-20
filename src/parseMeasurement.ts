@@ -180,8 +180,9 @@ function scanAsciiUnit(
     // Stryker disable next-line ConditionalExpression: longest unit alias is 11 chars, so longer words fail lookup either way; early exit avoids slicing long non-unit words.
     if (end - start > 11) return undefined;
   }
+  const unit = matchAsciiUnit(input, start, end - start);
   scanPos = end;
-  return matchAsciiUnit(input, start, end - start);
+  return unit;
 }
 
 function convertFast(v: number, from: ValidUnitCode, to: ValidUnitCode): number {
@@ -239,6 +240,7 @@ function scanAsciiFast(
   i = skipAsciiSpaces(input, i, len);
   if (i === len) {
     if (!defaultUnitCode || v1 === 0) return 0;
+    fastVals[0] = v1;
     fastU1 = defaultUnitCode;
     return 1;
   }
@@ -253,6 +255,7 @@ function scanAsciiFast(
   i = skipAsciiSpaces(input, i, len);
   if (i === len) {
     if (v1 === 0 || (onlyTypeCode !== 0 && (u1 <= 4 ? 1 : 2) !== onlyTypeCode)) return 0;
+    fastVals[0] = v1;
     fastU1 = u1;
     return 1;
   }

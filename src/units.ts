@@ -1,4 +1,4 @@
-import { MeasurementType, MeasurementTypeCode, Unit, UnitCode } from './types';
+import { MeasurementType, Unit, UnitCode } from './types';
 
 /** Numeric unit codes stored in `MeasurementColumns.units`. */
 export const UNIT_CODES = Object.freeze({
@@ -29,7 +29,6 @@ export const CODE_TO_UNIT: readonly [undefined, 'ft', 'in', 'cm', 'm', 'lb', 'kg
 ];
 
 export type ValidUnitCode = Exclude<UnitCode, 0>;
-export type ValidTypeCode = Exclude<MeasurementTypeCode, 0>;
 
 export const UNIT_ALIASES: Record<MeasurementType, [Unit, ...string[]][]> = {
   height: [

@@ -257,16 +257,20 @@ Reads heights or weights from an array of strings with one shared options valida
 - `options?: ParseOptions`: optional settings validated once for the entire batch, even when
   `inputs` is empty or contains non-string elements.
 - Returns a dense array of the same length where each entry matches `parseMeasurement(inputs[i], options)`.
-  Non-string elements and sparse array holes return `null`.
+  Elements are read via standard index access (`inputs[i]`), so non-string values and unset
+  elements (such as ordinary sparse array holes) return `null`.
 
 ### `parseMeasurementsColumnar(inputs, options?): MeasurementColumns`
 
 Reads heights or weights from an array of strings into compact typed arrays without allocating
-per-row result objects on the ASCII fast path.
+per-row result objects on the ASCII fast path (short ASCII unit forms allocate no per-row V8 heap;
+longer ASCII aliases such as `pounds` slice and lowercase the unit token during lookup).
 
 - `inputs: readonly string[]`: array of entries to read. Non-array `inputs` throws `TypeError`
   before reading `options`.
 - `options?: ParseOptions`: optional settings validated once for the entire batch.
+- Elements are read via standard index access (`inputs[i]`), so non-string values and unset
+  elements (such as ordinary sparse array holes) write `NaN` with code `0`.
 - Returns `MeasurementColumns`:
 
 ```typescript
@@ -284,7 +288,8 @@ interface MeasurementColumns {
 
 #### `UNIT_CODES` and `TYPE_CODES`
 
-Frozen lookup tables for decoding `MeasurementColumns.units` and `MeasurementColumns.types`:
+Frozen name-to-code lookup tables for comparing or encoding `MeasurementColumns.units` and
+`MeasurementColumns.types`:
 
 ```typescript
 const UNIT_CODES = { none: 0, ft: 1, in: 2, cm: 3, m: 4, lb: 5, kg: 6 } as const;

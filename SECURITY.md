@@ -139,8 +139,9 @@ Gaps:
   limit in threat 1. Do not pass options from an untrusted source.
 - The parser ignores an unknown option name, except three retired names that throw. A misspelled
   option thus has no effect and gives no error.
-- The parser reads inherited properties. If other code changes `Object.prototype`, a call with an
-  options object can use the changed value.
+- The parser reads inherited properties. If other code changes `Object.prototype` or
+  `Array.prototype`, a call with an options object or a sparse input array can use the changed
+  value.
 - An option getter is the caller's code. It runs before the length check, and the parser passes on
   each error that it throws.
 
