@@ -2,7 +2,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const files = [
-  '.github/actions/setup/action.yml',
+  ...readdirSync('.github/actions', { recursive: true, encoding: 'utf8' })
+    .map(name => name.replace(/\\/g, '/'))
+    .filter(name => /(?:^|\/)action\.ya?ml$/.test(name))
+    .map(name => `.github/actions/${name}`),
   ...readdirSync('.github/workflows')
     .filter(name => /\.ya?ml$/.test(name))
     .map(name => `.github/workflows/${name}`),
@@ -21,6 +24,7 @@ function unpinnedActions(text: string): string[] {
 
 describe('GitHub Actions in the workflows', () => {
   it('pins each action to a commit SHA and names its version', () => {
+    expect(files).toContain('.github/actions/setup/action.yml');
     expect(files).toContain('.github/workflows/ci.yml');
     expect(actionReferences(readFileSync('.github/workflows/ci.yml', 'utf8'))).toContain(
       './.github/actions/setup'

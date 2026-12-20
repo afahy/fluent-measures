@@ -11,12 +11,18 @@ updates:
   - package-ecosystem: github-actions
     directories:
       - /
-      - /.github/actions/setup
+      - /.github/actions/*
     schedule:
       interval: monthly
     groups:
-      actions:
-        patterns:
-          - '*'
+      minor:
+        update-types:
+          - minor
+          - patch
+      major:
+        update-types:
+          - major
+    ignore:
+      - dependency-name: anthropics/claude-code-action
     commit-message:
       prefix: ci

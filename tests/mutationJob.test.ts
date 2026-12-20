@@ -318,7 +318,7 @@ describe('the mutation job in CI', () => {
 
   it('fetches the merge parents and refreshes changed files after restoring the cache', () => {
     expect(job).toMatch(
-      /uses: actions\/checkout@[0-9a-f]{40} # v4\.[\d.]+\n +with:\n(?: +#.*\n)* +fetch-depth: 2/
+      /uses: actions\/checkout@[0-9a-f]{40} # v\d+\.\d+\.\d+\n +with:\n(?: +#.*\n)* +fetch-depth: 2/
     );
     expect(field(refresh, 'if')).toBe("github.event_name == 'pull_request'");
     expect(field(refresh, 'run')).toBe(
