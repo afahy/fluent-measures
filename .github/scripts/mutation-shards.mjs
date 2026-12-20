@@ -11,7 +11,7 @@ const tokenizer = 'src/tokenize.ts';
 // The shards that share each large file, in source order. A shard's range starts at the first
 // line that begins with the given text, and ends before the next shard's range. The first range
 // starts at line 1. Each start is a top-level declaration, so that no mutant spans two ranges.
-// The starts give each shard about the same run time ("Mutation shards" in CONTRIBUTING.md).
+// The starts give each shard about the same run time, not the same number of mutants.
 const splits = {
   [tokenizer]: [
     ['1'],
