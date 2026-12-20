@@ -7,12 +7,17 @@ import { format, resolveConfig } from 'prettier';
 import ts from 'typescript';
 
 export const REPORT = 'api-report.d.ts';
-const BUILDS = ['dist/index.d.ts', 'dist/index.d.cts'];
+export const WASM_REPORT = 'api-report-wasm.d.ts';
 
-export async function apiReport(declarations) {
+const ENTRIES = [
+  { report: REPORT, builds: ['dist/index.d.ts', 'dist/index.d.cts'] },
+  { report: WASM_REPORT, builds: ['dist/wasm.d.ts', 'dist/wasm.d.cts'] },
+];
+
+export async function apiReport(declarations, reportFile = REPORT) {
   const file = ts.createSourceFile('index.d.ts', declarations, ts.ScriptTarget.Latest);
   const printed = ts.createPrinter({ removeComments: true }).printFile(file);
-  return format(printed, { ...(await resolveConfig(REPORT)), filepath: REPORT });
+  return format(printed, { ...(await resolveConfig(reportFile)), filepath: reportFile });
 }
 
 function read(path, fix) {
@@ -24,37 +29,41 @@ function read(path, fix) {
 }
 
 async function main() {
-  const reports = await Promise.all(
-    BUILDS.map(async build => apiReport(read(build, 'Run `pnpm build` first.')))
-  );
-  if (process.argv.includes('--update')) {
-    writeFileSync(REPORT, reports[0]);
-    console.log(`Wrote ${REPORT} from ${BUILDS[0]}.`);
-    return;
-  }
-  const committed = read(REPORT, 'Run `pnpm check:api --update` to write it from the build.');
+  const update = process.argv.includes('--update');
   let changed = false;
-  for (const [index, report] of reports.entries()) {
-    if (report === committed) continue;
-    changed = true;
-    const scratch = mkdtempSync(join(tmpdir(), 'api-report-'));
-    const built = join(scratch, REPORT);
-    try {
-      writeFileSync(built, report);
-      console.log(`The types in ${BUILDS[index]} don't match ${REPORT}:`);
-      spawnSync('git', ['diff', '--no-index', '--no-color', REPORT, built], { stdio: 'inherit' });
-    } finally {
-      rmSync(scratch, { recursive: true, force: true });
+  for (const { report, builds } of ENTRIES) {
+    const reports = await Promise.all(
+      builds.map(async build => apiReport(read(build, 'Run `pnpm build` first.'), report))
+    );
+    if (update) {
+      writeFileSync(report, reports[0]);
+      console.log(`Wrote ${report} from ${builds[0]}.`);
+      continue;
+    }
+    const committed = read(report, 'Run `pnpm check:api --update` to write it from the build.');
+    for (const [index, generated] of reports.entries()) {
+      if (generated === committed) continue;
+      changed = true;
+      const scratch = mkdtempSync(join(tmpdir(), 'api-report-'));
+      const built = join(scratch, report);
+      try {
+        writeFileSync(built, generated);
+        console.log(`The types in ${builds[index]} don't match ${report}:`);
+        spawnSync('git', ['diff', '--no-index', '--no-color', report, built], { stdio: 'inherit' });
+      } finally {
+        rmSync(scratch, { recursive: true, force: true });
+      }
     }
   }
+  if (update) return;
   if (!changed) {
-    console.log(`The exported types match ${REPORT}.`);
+    console.log(`The exported types match ${ENTRIES.map(entry => entry.report).join(' and ')}.`);
     return;
   }
   console.error(
-    `::error::The exported types changed. A change to a type that src/index.ts exports needs ` +
+    `::error::The exported types changed. A change to exported types needs ` +
       `the maintainer's approval. When the ticket has it, run \`pnpm check:api --update\` and ` +
-      `commit ${REPORT}.`
+      `commit the updated report files.`
   );
   process.exitCode = 1;
 }

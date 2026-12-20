@@ -37,3 +37,4 @@ These tests check every feature, so no feature file lists them: `tests/corpus.te
 - [Numbers with no unit](unqualified.md)
 - [Unit names with spelling errors](fuzzy-matching.md)
 - [Input type and length limits](input-limits.md)
+- [WebAssembly subpath](wasm.md)

@@ -10,10 +10,17 @@ const from = join(project, 'package.json');
 const manifest = findPackageJSON(NAME, from);
 if (!manifest) throw new Error(`Cannot find ${NAME} from ${from}`);
 const { exports } = JSON.parse(readFileSync(manifest, 'utf8')) as {
-  exports: { '.': { import: string | { default: string } } };
+  exports: {
+    '.': { import: string | { default: string } };
+    './wasm'?: { import: string | { default: string } };
+  };
 };
 const entry = exports['.'].import;
 const esmEntry = join(dirname(manifest), typeof entry === 'string' ? entry : entry.default);
+const wasmExport = exports['./wasm']?.import;
+const wasmEsmEntry = wasmExport
+  ? join(dirname(manifest), typeof wasmExport === 'string' ? wasmExport : wasmExport.default)
+  : undefined;
 
 const include = [
   'tests/corpus.test.ts',
@@ -23,10 +30,12 @@ const include = [
   'tests/properties.test.ts',
   'tests/readme.test.ts',
   'tests/resultSnapshot.test.ts',
+  ...(wasmEsmEntry ? ['tests/wasmParity.test.ts'] : []),
 ];
 const exclude = ['tests/parseMeasurement.numberWords.test.ts'];
 
 const SOURCE = /^\.\.\/src$/;
+const WASM_SOURCE = /^\.\.\/src\/wasm$/;
 
 export default defineConfig({
   test: {
@@ -37,7 +46,12 @@ export default defineConfig({
     projects: [
       {
         extends: true,
-        resolve: { alias: [{ find: SOURCE, replacement: esmEntry }] },
+        resolve: {
+          alias: [
+            { find: SOURCE, replacement: esmEntry },
+            ...(wasmEsmEntry ? [{ find: WASM_SOURCE, replacement: wasmEsmEntry }] : []),
+          ],
+        },
         test: { name: 'esm', include, exclude },
       },
       {
@@ -45,6 +59,14 @@ export default defineConfig({
         resolve: {
           alias: [
             { find: SOURCE, replacement: resolve(import.meta.dirname, 'tests/package/cjs.ts') },
+            ...(wasmEsmEntry
+              ? [
+                  {
+                    find: WASM_SOURCE,
+                    replacement: resolve(import.meta.dirname, 'tests/package/cjsWasm.ts'),
+                  },
+                ]
+              : []),
           ],
         },
         test: { name: 'cjs', include, exclude, env: { FLUENT_MEASURES_FROM: from } },

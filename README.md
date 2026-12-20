@@ -218,6 +218,54 @@ interface ParsedValue {
 }
 ```
 
+### WebAssembly subpath (`@afahy/fluent-measures/wasm`)
+
+The default `@afahy/fluent-measures` entry point stays pure TypeScript with no WebAssembly usage
+and works under strict Content Security Policies. For high-throughput batch parsing of plain
+ASCII measurements, import the opt-in `@afahy/fluent-measures/wasm` subpath:
+
+```typescript
+import {
+  CODE_TO_TYPE,
+  CODE_TO_UNIT,
+  getWasmBinary,
+  isWasmSupported,
+  parseMeasurementWasm,
+  parseMeasurementsColumnarWasm,
+  parseMeasurementsWasm,
+} from '@afahy/fluent-measures/wasm';
+
+parseMeasurementWasm('5\' 11"', { normalizedUnit: 'cm' });
+// { value: 180.34, unit: 'cm', type: 'height', matches: [{ value: 5, unit: 'ft' }, { value: 11, unit: 'in' }], raw: '5\' 11"' }
+
+parseMeasurementsWasm(['175 cm', '180 lbs', 'five foot ten']);
+// [ParsedValue, ParsedValue, ParsedValue]
+
+const columnar = parseMeasurementsColumnarWasm(['175 cm', '180 lbs', 'invalid']);
+// columnar.values: Float64Array [175, 180, NaN]
+// columnar.units:  Uint8Array   [3, 5, 0]  (CODE_TO_UNIT[3] === 'cm')
+// columnar.types:  Uint8Array   [1, 2, 0]  (CODE_TO_TYPE[1] === 'height')
+// columnar.valid:  Uint8Array   [1, 1, 0]
+```
+
+- **Exact parity**: `parseMeasurementWasm`, `parseMeasurementsWasm`, and
+  `parseMeasurementsColumnarWasm` return the exact same values, units, types, and option validation
+  errors as `parseMeasurement`. Plain ASCII scalars and compounds execute in compiled WebAssembly;
+  non-ASCII, word, fuzzy, fraction, comma, and pair entries delegate to the JavaScript parser.
+- **Synchronous initialization and CSP behavior**: the emitted MVP module is under 4,096 bytes,
+  allowing lazy synchronous `new WebAssembly.Module(...)` compilation on first use in Node.js and
+  browsers. In runtimes without `WebAssembly` or under a strict Content Security Policy that omits
+  `'wasm-unsafe-eval'`, `isWasmSupported()` returns `false` without throwing and all subpath
+  functions fall back cleanly to the JavaScript parser.
+- **Bounded linear memory**: batches process inputs in fixed chunks using 5 WebAssembly pages
+  (327,680 bytes) whose maximum equals the initial size, preventing unbounded memory growth on
+  large arrays.
+- **Bundle budget**: the opt-in subpath is at most 12.0 kB for ESM and 12.0 kB for CommonJS,
+  minified and compressed with Brotli, while keeping the main `@afahy/fluent-measures` bundle
+  untouched at 8.0 kB.
+- **`getWasmBinary(): Uint8Array`**: returns a fresh copy of the deterministic WebAssembly module
+  bytes for inspection or custom asynchronous compilation.
+
 ## Supported units
 
 <!-- cspell:ignore centimetre centimetres kilogramme kilogrammes kilgrm fourty -->

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { apiReport, REPORT } from '../.github/scripts/api-report.mjs';
+import { apiReport, REPORT, WASM_REPORT } from '../.github/scripts/api-report.mjs';
 
 describe('apiReport', () => {
   it('removes comments and formats the declarations as Prettier does', async () => {
@@ -40,5 +40,7 @@ describe('apiReport', () => {
   it('gives the committed report for the committed report', async () => {
     const committed = readFileSync(REPORT, 'utf8');
     await expect(apiReport(committed)).resolves.toBe(committed);
+    const wasmCommitted = readFileSync(WASM_REPORT, 'utf8');
+    await expect(apiReport(wasmCommitted, WASM_REPORT)).resolves.toBe(wasmCommitted);
   });
 });

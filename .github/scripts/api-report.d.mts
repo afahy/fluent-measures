@@ -1,2 +1,3 @@
 export const REPORT: string;
-export function apiReport(declarations: string): Promise<string>;
+export const WASM_REPORT: string;
+export function apiReport(declarations: string, reportFile?: string): Promise<string>;

@@ -24,7 +24,12 @@ agents that work on this repository. Each threat lists the mitigations on `main`
 ### What the library protects
 
 `parseMeasurement` is a synchronous function. Its source imports no package and no Node.js module. It
-opens no file and no network connection. These are the things to protect:
+opens no file and no network connection. The default `@afahy/fluent-measures` entry point never
+compiles or executes WebAssembly and works under strict Content Security Policies without
+`'wasm-unsafe-eval'`. The opt-in `@afahy/fluent-measures/wasm` subpath (`src/wasm.ts`,
+`src/wasmEmitter.ts`) also imports no package or Node.js module and degrades cleanly to the
+JavaScript parser when `WebAssembly` is unavailable or blocked by Content Security Policy. These are
+the things to protect:
 
 - **Availability:** the CPU time and memory of the process that calls the parser.
 - **Correctness:** a result that agrees with the text, or `null`.
@@ -60,6 +65,12 @@ Mitigations:
 - `tests/regexBacktracking.test.ts` checks each regular expression literal and `RegExp` call in `src/`
   with `recheck`, on each PR and each push to `main`. It fails when one can backtrack in super-linear
   time, or when it cannot check a `RegExp` call, such as one in a function.
+- The opt-in `@afahy/fluent-measures/wasm` subpath (`src/wasm.ts`, `src/wasmEmitter.ts`) uses a
+  deterministic `< 4 kB` WebAssembly MVP module with fixed 5-page (320 kB) linear memory whose
+  maximum equals its initial size (`memory.grow` always fails). Large batches process in bounded
+  chunks, and individual inputs exceeding the scratch buffer capacity fall back to JavaScript
+  without growing linear memory. See `tests/wasm.test.ts`, `tests/wasmEmitter.test.ts`,
+  `tests/wasmCsp.test.ts`, and `tests/wasmParity.test.ts`.
 
 Gaps:
 

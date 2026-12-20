@@ -10,6 +10,13 @@
   "main": "dist/index.cjs",
   "module": "dist/index.js",
   "types": "dist/index.d.ts",
+  "typesVersions": {
+    "*": {
+      "wasm": [
+        "./dist/wasm.d.ts"
+      ]
+    }
+  },
   "exports": {
     ".": {
       "import": {
@@ -19,6 +26,16 @@
       "require": {
         "types": "./dist/index.d.cts",
         "default": "./dist/index.cjs"
+      }
+    },
+    "./wasm": {
+      "import": {
+        "types": "./dist/wasm.d.ts",
+        "default": "./dist/wasm.js"
+      },
+      "require": {
+        "types": "./dist/wasm.d.cts",
+        "default": "./dist/wasm.cjs"
       }
     },
     "./package.json": "./package.json"

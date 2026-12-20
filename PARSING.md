@@ -376,3 +376,15 @@ To add an entry, it must meet all of these rules:
 Add a test with and without `fuzzy`, and corpus entries for both.
 
 `fuzziness` is retired. Any defined value throws a migration error that names `fuzzy: true`.
+
+## WebAssembly Subpath
+
+The opt-in `@afahy/fluent-measures/wasm` subpath (`parseMeasurementWasm`, `parseMeasurementsWasm`,
+and `parseMeasurementsColumnarWasm`) follows every parsing rule, unit conversion, and option
+validation check documented in this file. Plain ASCII scalar and compound entries run in compiled
+WebAssembly linear memory, and all other valid or complex forms (such as number words, curly
+quotes, fractions, decimal or thousands commas, fuzzy unit typos, surrounding words, and
+height/weight pairs) delegate to `parseMeasurement` so every input produces the exact same result.
+Batch functions validate `options` once before scanning `inputs` and throw a `TypeError` when
+`inputs` is not an array. Non-string array elements produce `null` (or `valid[i] === 0` and
+`values[i] = NaN` in columnar output).

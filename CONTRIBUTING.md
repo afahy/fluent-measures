@@ -59,7 +59,8 @@ A `// Stryker disable next-line <mutator>: <reason>` comment must have a reason.
 ### Bundle size
 
 The budgets are 8.0 kB for `dist/index.js` and 8.0 kB for `dist/index.cjs`, minified and
-Brotli-compressed. `.size-limit.cjs` sets them; if this note disagrees, that file is right.
+Brotli-compressed. The opt-in WebAssembly subpath budgets are 12.0 kB for `dist/wasm.js` and
+12.0 kB for `dist/wasm.cjs`. `.size-limit.cjs` sets them; if this note disagrees, that file is right.
 
 ### Benchmarks
 
