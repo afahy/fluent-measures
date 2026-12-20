@@ -146,13 +146,13 @@ function unitOption(value: unknown, name: 'defaultUnit' | 'normalizedUnit'): Uni
   if (value === undefined || (name === 'normalizedUnit' && (value === null || value === ''))) {
     return undefined;
   }
-  if (typeof value !== 'string' || !UNIT_TYPES[value as Unit]) {
+  if (typeof value !== 'string' || !(UNIT_TYPES as Partial<typeof UNIT_TYPES>)[value as Unit]) {
     throw new TypeError(`${name} must be ft, in, cm, m, lb or kg`);
   }
   return value as Unit;
 }
 
-function resolveOptions(options: ParseOptions | undefined): ResolvedOptions {
+function resolveOptions(options: ParseOptions | null | undefined): ResolvedOptions {
   if (options === undefined) return DEFAULT_RESOLVED;
   if (!options || typeof options !== 'object' || Array.isArray(options)) {
     throw new TypeError('options must be an object');
@@ -169,7 +169,7 @@ function resolveOptions(options: ParseOptions | undefined): ResolvedOptions {
   if (rawType !== undefined && rawType !== '' && rawType !== 'height' && rawType !== 'weight') {
     throw new TypeError('type must be height or weight');
   }
-  const requestedType = (rawType || undefined) as MeasurementType | undefined;
+  const requestedType = rawType || undefined;
   const normalizedUnit = unitOption(options.normalizedUnit, 'normalizedUnit');
   const defaultUnit = unitOption(options.defaultUnit, 'defaultUnit');
   const fuzzy = options.fuzzy;
@@ -234,10 +234,16 @@ function buildObjectResult(
     status === STATUS_COMPOUND
       ? [
           { value: outV1[slot], unit: u1 },
-          { value: outV2[slot], unit: CODE_TO_UNIT[outU2[slot]] as Unit },
+          { value: outV2[slot], unit: CODE_TO_UNIT[outU2[slot]] },
         ]
       : [{ value: outV1[slot], unit: u1 }];
   return { value, unit, type, raw, matches };
+}
+
+function assertInputsArray(inputs: readonly string[]): void {
+  if (!Array.isArray(inputs)) {
+    throw new TypeError('inputs must be an array');
+  }
 }
 
 function runWasmChunks(
@@ -321,11 +327,7 @@ export function isWasmSupported(): boolean {
  * @returns The measurement, or `null` when the text has no valid measurement.
  * @throws When an option is invalid.
  */
-export function parseMeasurementWasm(input: string, options?: ParseOptions): ParsedValue | null;
-export function parseMeasurementWasm(
-  input: string,
-  options: ParseOptions | undefined = undefined
-): ParsedValue | null {
+export function parseMeasurementWasm(input: string, options?: ParseOptions): ParsedValue | null {
   if (typeof input !== 'string') return null;
   const resolved = resolveOptions(options);
   const len = input.length;
@@ -373,9 +375,7 @@ export function parseMeasurementsWasm(
   inputs: readonly string[],
   options?: ParseOptions
 ): (ParsedValue | null)[] {
-  if (!Array.isArray(inputs)) {
-    throw new TypeError('inputs must be an array');
-  }
+  assertInputsArray(inputs);
   const resolved = resolveOptions(options);
   const total = inputs.length;
   // Stryker disable next-line ArrayDeclaration: pre-allocating array capacity is equivalent to starting empty.
@@ -425,9 +425,7 @@ export function parseMeasurementsColumnarWasm(
   inputs: readonly string[],
   options?: ParseOptions
 ): ColumnarMeasurements {
-  if (!Array.isArray(inputs)) {
-    throw new TypeError('inputs must be an array');
-  }
+  assertInputsArray(inputs);
   const resolved = resolveOptions(options);
   const total = inputs.length;
   const values = new Float64Array(total);

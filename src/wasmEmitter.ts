@@ -25,8 +25,8 @@ export const STATUS_COMPOUND = 2;
 export const STATUS_FALLBACK = 3;
 
 export const UNIT_CODE_BY_NAME: Readonly<Record<Unit, 1 | 2 | 3 | 4 | 5 | 6>> = Object.assign(
-  Object.create(null),
-  { ft: 1, in: 2, cm: 3, m: 4, lb: 5, kg: 6 }
+  Object.create(null) as object,
+  { ft: 1, in: 2, cm: 3, m: 4, lb: 5, kg: 6 } as const
 );
 
 const I32 = 0x7f;

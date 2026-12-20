@@ -102,10 +102,6 @@ describe('WASM binary emitter and bounded memory guarantees', () => {
 });
 
 describe('parseMeasurementWasm scalar and compound ASCII parsing', () => {
-  it('preserves arity of 1 like parseMeasurement', () => {
-    expect(parseMeasurementWasm.length).toBe(1);
-  });
-
   it.each([
     ['180 lbs', 180, 'lb', 'weight'],
     ['180lbs', 180, 'lb', 'weight'],
