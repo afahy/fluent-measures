@@ -17,12 +17,12 @@ const parser = [
 ].join('\n');
 const tokenizer = [
   'helper',
-  'export function skipSpaces() {}',
-  'function normalizeForms() {}',
-  'function other() {}',
+  'function checkUnitPreceding() {}',
+  'function scanNumberRun() {}',
+  'function scanOther() {}',
   'helper',
-  'function piece() {}',
-  'function startTokens() {}',
+  'function scanPiece() {}',
+  'export function openTokens() {}',
   '',
 ].join('\n');
 

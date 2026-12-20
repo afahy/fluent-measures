@@ -179,7 +179,9 @@ Mitigations:
   version in a comment. `tests/workflowActionPins.test.ts` tests this. A repository setting also
   makes a job fail if it uses an action by tag or branch.
 - Each month, Dependabot opens a PR for the new minor and patch versions of the actions, and a PR
-  for the new major versions. Each PR updates the commit SHA and the version comment.
+  for the new major versions. Each PR updates the commit SHA and the version comment. Dependabot
+  waits until a version is 7 days old before it uses that version. The default wait is 3 days. The
+  longer wait gives more time for a person to find a bad release and for its publisher to remove it.
   `.github/dependabot.yml` configures this.
 - Each workflow in `.github/workflows/` declares `contents: read` as its default token permission.
   Only `release-candidate.yml` (`actions: read`) and `release-docs.yml` (`actions: write`) add to
@@ -215,6 +217,11 @@ Gaps:
   vulnerability can thus stay for a month or more. Dependabot does not update
   `anthropics/claude-code-action`, because `tests/claudeReviewWorkflow.test.ts` requires its commit
   SHA. A person must update that action and the test.
+- The 7-day wait also applies to a version that fixes a vulnerability. If such a version is less
+  than 7 days old, Dependabot can open a PR for the version before it. The fix then waits for the PR
+  of the next month. GitHub does not document where Dependabot reads the age of a version. Its source
+  code reads the date of the git tag, and the publisher of the action sets that date. A publisher can
+  thus give a new version an old date, and the wait does not stop that version.
 - The `package` job in `.github/workflows/ci.yml` runs `publint` and `@arethetypeswrong/cli` with
   `npx` at exact versions. `dependency-audit.yml` runs a newer pnpm in the same way. The lock file does
   not cover these tools or their dependencies, and npm can run their install scripts.

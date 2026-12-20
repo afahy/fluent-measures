@@ -65,7 +65,9 @@ export function hasTicketEntry(entries, ticket, issue = null) {
     if (ticket !== null) return text === ticket;
     if (issue !== null) return text === `${issues}${issue}`;
     return (
-      /^AFA-\d+$/.test(text) || (text.startsWith(issues) && /^\d+$/.test(text.slice(issues.length)))
+      text === 'handwritten' ||
+      /^AFA-\d+$/.test(text) ||
+      (text.startsWith(issues) && /^\d+$/.test(text.slice(issues.length)))
     );
   });
 }
@@ -103,19 +105,17 @@ function main() {
   const entries = addedEntries(diff);
   const named = ticket ?? (issue === null ? null : `issue #${issue}`);
   if (hasTicketEntry(entries, ticket, issue)) {
-    console.log(
-      `The PR adds ${entries.length} corpus entries, with one from ${named ?? 'a ticket'}.`
-    );
+    console.log(named ? `The PR adds a corpus entry for ${named}.` : 'The PR adds a corpus entry.');
     return;
   }
   const source = ticket
     ? `"${ticket}"`
     : issue === null
-      ? 'the ticket ID or the URL of the issue'
+      ? '"handwritten", a ticket ID or a repository issue URL'
       : `the URL of issue #${issue}`;
   console.log(
     `::error file=${CORPUS}::${escapeData(
-      `A fix adds at least one new corpus entry built from the ticket's failure inputs, with ${source} as its "source".`
+      `A fix adds at least one new corpus entry built from a failing input, with ${source} as its "source".`
     )}`
   );
   process.exitCode = 1;

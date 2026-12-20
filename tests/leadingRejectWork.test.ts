@@ -132,42 +132,39 @@ describe('early admission preserves legacy quirky prefixes', () => {
 
 describe('lazy chunking bounds characters scanned on valid-prefix invalid inputs', () => {
   it.each([
-    ['kg-1;'.repeat(120_000), {}, 64, 64],
-    [`kg-1;${'a'.repeat(10_000)}`, {}, 64, 64],
-    ['1’'.repeat(100_000), {}, 64, 64],
-    [`ｋg-1;${'a'.repeat(10_000)}`, {}, 64, 64],
-    ['kg-1;'.repeat(120_000), { fuzzy: true }, 64, 70],
-    [`kg-1;${'a'.repeat(10_000)}`, { fuzzy: true }, 65, 70],
-    [`70 kg ;${'1'.repeat(10_000)}`, { fuzzy: true }, 65, 70],
-  ] as [string, ParseOptions, number, number][])(
-    'scans bounded chunks for case %#',
-    (raw, options, minChunk, maxChunk) => {
-      let maxScanned = 0;
-      const originalExec = RegExp.prototype.exec;
-      const execSpy = vi.spyOn(RegExp.prototype, 'exec').mockImplementation(function (
-        this: RegExp,
-        value: string
-      ) {
-        if (!this.global && this.source.includes('㎝')) {
-          maxScanned = Math.max(maxScanned, value.length);
-        }
-        return originalExec.call(this, value);
-      });
-      try {
-        expect(parseMeasurement(raw, { ...options, maxLength: Infinity })).toBeNull();
-        expect(maxScanned).toBeGreaterThanOrEqual(minChunk);
-        expect(maxScanned).toBeLessThanOrEqual(maxChunk);
-      } finally {
-        execSpy.mockRestore();
+    ['kg-1;'.repeat(120_000), {}],
+    [`kg-1;${'a'.repeat(10_000)}`, {}],
+    ['1’'.repeat(100_000), {}],
+    [`ｋg-1;${'a'.repeat(10_000)}`, {}],
+    ['kg-1;'.repeat(120_000), { fuzzy: true }],
+    [`kg-1;${'a'.repeat(10_000)}`, { fuzzy: true }],
+    [`70 kg ;${'1'.repeat(10_000)}`, { fuzzy: true }],
+  ] as [string, ParseOptions][])('scans bounded chunks for case %#', (raw, options) => {
+    let maxEnd = 0;
+    const originalSlice = String.prototype.slice;
+    const sliceSpy = vi.spyOn(String.prototype, 'slice').mockImplementation(function (
+      this: string,
+      start?: number,
+      end?: number
+    ) {
+      if (this === raw) {
+        maxEnd = Math.max(maxEnd, end ?? this.length);
       }
+      return originalSlice.call(this, start, end);
+    });
+    try {
+      expect(parseMeasurement(raw, { ...options, maxLength: Infinity })).toBeNull();
+      expect(maxEnd).toBe(64);
+    } finally {
+      sliceSpy.mockRestore();
     }
-  );
+  });
 });
 
 describe('tokenizer cleanup on normalization error', () => {
   it('closes module state when chunk normalization throws in parseMeasurement', () => {
     const close = vi.spyOn(tokenizeModule, 'closeTokens');
-    const normalize = vi.spyOn(String.prototype, 'normalize').mockImplementationOnce(() => {
+    const fromCharCode = vi.spyOn(String, 'fromCharCode').mockImplementationOnce(() => {
       throw new Error('boom');
     });
     try {
@@ -175,25 +172,25 @@ describe('tokenizer cleanup on normalization error', () => {
       expect(close).toHaveBeenCalledTimes(1);
       expect(parseMeasurement('5 ft')).toMatchObject({ value: 5, unit: 'ft' });
     } finally {
-      normalize.mockRestore();
+      fromCharCode.mockRestore();
       close.mockRestore();
     }
   });
 
   it('releases module buffers after tokenize returns or throws', () => {
-    const normalize = vi.spyOn(String.prototype, 'normalize').mockImplementationOnce(() => {
+    const fromCharCode = vi.spyOn(String, 'fromCharCode').mockImplementationOnce(() => {
       throw new Error('boom');
     });
     try {
       expect(() => tokenizeModule.tokenize('５ kg')).toThrow('boom');
-      expect(tokenizeModule.tokenAt(0)).toBeUndefined();
+      expect(tokenizeModule.tokenAt(0)).toBe(tokenizeModule.T_EOF);
       expect(tokenizeModule.tokenize('5 ft')).toEqual([
-        { text: '5', start: 0, end: 1 },
-        { text: 'ft', start: 2, end: 4 },
+        { kind: tokenizeModule.T_INT, value: 5, meta: 1 << 4 },
+        { kind: tokenizeModule.T_UNIT, value: tokenizeModule.U_FT, meta: 0 },
       ]);
-      expect(tokenizeModule.tokenAt(0)).toBeUndefined();
+      expect(tokenizeModule.tokenAt(0)).toBe(tokenizeModule.T_EOF);
     } finally {
-      normalize.mockRestore();
+      fromCharCode.mockRestore();
     }
   });
 });

@@ -11,11 +11,11 @@ const tokenizer = 'src/tokenize.ts';
 const splits = {
   [tokenizer]: [
     ['1'],
-    ['2', 'export function skipSpaces('],
-    ['3', 'function normalizeForms('],
-    ['4', 'function other('],
-    ['5', 'function piece('],
-    ['6', 'function startTokens('],
+    ['2', 'function checkUnitPreceding('],
+    ['3', 'function scanNumberRun('],
+    ['4', 'function scanOther('],
+    ['5', 'function scanPiece('],
+    ['6', 'export function openTokens('],
   ],
   [parser]: [
     ['4'],
