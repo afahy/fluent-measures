@@ -6,15 +6,8 @@ import { readFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 import ts from 'typescript';
-import vitestChains from './eslint-rules/vitest-chains.js';
 import noCodeComments from './eslint-rules/no-code-comments.js';
-
-const local = {
-  rules: {
-    'vitest-chains': vitestChains,
-    'no-code-comments': noCodeComments,
-  },
-};
+import vitestChains from './eslint-rules/vitest-chains.js';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const readJson = file => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
@@ -135,11 +128,14 @@ export default [
     linterOptions: { noInlineConfig: true },
   },
   {
-    ignores: ['.claude/skills/**'],
-    plugins: { local },
-    rules: {
-      'local/no-code-comments': 'error',
+    plugins: {
+      local: { rules: { 'no-code-comments': noCodeComments, 'vitest-chains': vitestChains } },
     },
+  },
+  {
+    // Skill scripts include instructions for the agents that run them.
+    ignores: ['.claude/skills/**'],
+    rules: { 'local/no-code-comments': 'error' },
   },
   {
     files: ['src/**/*.ts', TS_TESTS, ROOT_TS_CONFIGS, BENCHMARKS, SCRIPT_TYPES],
@@ -301,7 +297,7 @@ export default [
   },
   {
     files: [TS_TESTS, JS_TESTS],
-    plugins: { vitest, local },
+    plugins: { vitest },
     rules: {
       ...vitest.configs.recommended.rules,
       'vitest/expect-expect': ['error', { assertFunctionNames: ['expect'] }],

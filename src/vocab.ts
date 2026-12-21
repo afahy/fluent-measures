@@ -1,4 +1,4 @@
-import { CODE_TO_UNIT, FUZZY_TYPOS, LABEL_ALIASES, UNIT_ALIASES } from './units';
+import { CODE_TO_UNIT, FUZZY_TYPOS, UNIT_ALIASES } from './units';
 
 export const T_EOF = 0;
 export const T_INT = 1;
@@ -19,9 +19,9 @@ export const T_HEIGHT = 15;
 export const T_WEIGHT = 16;
 export const T_IS = 17;
 export const T_QUAL = 18;
-export const T_TALL = 19;
-export const T_UNIT = 20;
-export const T_IM = 21;
+export const T_IM = 19;
+export const T_TALL = 20;
+export const T_UNIT = 21;
 export const T_UMINUS = 22;
 export const T_UDASH = 23;
 export const T_OTHER = 24;
@@ -97,7 +97,10 @@ export function ensureTrie(): void {
         alias,
         T_UNIT,
         unitId,
-        WF.OPENING | WF.ALLOW_DOT | compound | (LABEL_ALIASES.has(alias) ? WF.NEEDS_LABEL : 0)
+        WF.OPENING |
+          WF.ALLOW_DOT |
+          compound |
+          (alias === 'in' || alias === 'm' ? WF.NEEDS_LABEL : 0)
       );
       if (alias.length > 3 && !/(?:re|me)s?$/.test(alias)) {
         buckets[code - 97].push([alias, unitId]);
@@ -147,12 +150,15 @@ export function walkTrie(src: string, start: number, end: number): number {
 }
 
 const FRAC_2150 = '17191:132315253545165618385878';
-export const UNI_SPACE = /\s/;
-const SLASH_FRACTION =
-  /(?<![\d/⁄.])(?:(\d+(?:\.\d+)?|\.\d+)\s+|(?=[\d.])(?<![\p{L}'"′″]\s*))(\d+(?:\.\d+)?|\.\d+)[/⁄](\d+(?:\.\d+)?|\.\d+)(?![\d/⁄])/gu;
 const UNICODE_FRACTION = /(?<![\d/.])(?:(\d+(?:\.\d+)?|\.\d+)\s*)?([¼-¾⅐-⅞↉])(\d+)?/gu;
-const LABEL_NUMERALS = /^[\d.¼-¾⅐-⅞↉]*,/;
-const COMMA_NUMBER = /[.,]?\d(?:[\d.,]*\d)?/g;
+
+let slashFractionPattern: RegExp | undefined;
+const getSlashFraction = (): RegExp =>
+  slashFractionPattern ||
+  (slashFractionPattern = new RegExp(
+    String.raw`(?<![\d/⁄.])(?:(\d+(?:\.\d+)?|\.\d+)\s+|(?=[\d.])(?<![\p{L}'"′″]\s*))(\d+(?:\.\d+)?|\.\d+)[/⁄](\d+(?:\.\d+)?|\.\d+)(?![\d/⁄])`,
+    'gu'
+  ));
 
 export const digit = (code: number): boolean => code > 47 && code < 58;
 export const isAlpha = (code: number): boolean => (code | 32) > 96 && (code | 32) < 123;
@@ -160,11 +166,17 @@ export const asciiLetter = (code: number): boolean => code === 95 || isAlpha(cod
 export const asciiSpace = (code: number): boolean => code === 32 || (code > 8 && code < 14);
 export const isHotMark = (c: number): boolean =>
   c === 0x2019 || c === 0x2212 || c === 0x201d || c === 0x2032 || c === 0x2033 || c === 0xfe63;
-export const isSpaceAt = (src: string, idx: number): boolean => {
-  const code = src.charCodeAt(idx);
-  // Stryker disable next-line EqualityOperator: DEL (127) is not a Unicode space, so both branches return false.
-  return asciiSpace(code) || (code > 127 && !isHotMark(code) && UNI_SPACE.test(src[idx]));
-};
+export const isUniSpace = (c: number): boolean =>
+  c === 0x00a0 ||
+  c === 0x3000 ||
+  c === 0x202f ||
+  (c >= 0x2000 && c <= 0x200a) ||
+  c === 0x2028 ||
+  c === 0x2029 ||
+  c === 0x205f ||
+  c === 0x1680 ||
+  c === 0xfeff;
+export const isSpace = (c: number): boolean => (c < 0x00a0 ? asciiSpace(c) : isUniSpace(c));
 export const normAscii = (code: number): number =>
   code >= 0xff01 && code <= 0xff5e ? code - 0xfee0 : code;
 export const isMark = (code: number): boolean => code === 39 || code === 0x2019 || code === 0x2032;
@@ -179,7 +191,7 @@ export const unicodeFracVal = (code: number): number => {
 };
 
 export function skipSpaces(input: string, from: number): number {
-  while (from < input.length && isSpaceAt(input, from)) from++;
+  while (from < input.length && isSpace(input.charCodeAt(from))) from++;
   return from;
 }
 
@@ -209,41 +221,35 @@ export function matchFuzzySpan(src: string, start: number, end: number): number 
   return 0;
 }
 
-export let formChanged!: boolean;
+export const formRep = (c: number): string => {
+  const na = normAscii(c);
+  return na !== c
+    ? String.fromCharCode(na)
+    : c === 0x339d
+      ? 'cm'
+      : c === 0x338f
+        ? 'kg'
+        : c === 0x02ba
+          ? '″'
+          : c === 0x00b4 || c === 0x02b9
+            ? '′'
+            : '';
+};
 
 export function normalizeFormChunk(src: string, start: number, end: number): string {
   let out = '';
   let last = start;
   for (let i = start; i < end; i++) {
     const c = src.charCodeAt(i);
-    // Stryker disable next-line ConditionalExpression: fast skip for characters < U+00B4; normAscii and forms leave them unchanged.
+    // Stryker disable next-line ConditionalExpression: fast skip for characters < U+00B4; formRep returns empty string for all of them.
     if (c < 0x00b4) continue;
-    const na = normAscii(c);
-    const rep =
-      na !== c
-        ? String.fromCharCode(na)
-        : c === 0x339d
-          ? 'cm'
-          : c === 0x338f
-            ? 'kg'
-            : c === 0x02ba
-              ? '″'
-              : c === 0x00b4 || c === 0x02b9
-                ? '′'
-                : '';
+    const rep = formRep(c);
     if (rep) {
       out += src.slice(last, i) + rep;
       last = i + 1;
     }
   }
-  const res =
-    last === start
-      ? !start && end === src.length
-        ? src
-        : src.slice(start, end)
-      : out + src.slice(last, end);
-  formChanged = last !== start;
-  return res;
+  return out + src.slice(last, end);
 }
 
 export function readComplexNumber(
@@ -251,11 +257,11 @@ export function readComplexNumber(
   labelFlag: boolean,
   quotedFlag: boolean
 ): string | undefined {
-  const skip = (labelFlag && LABEL_NUMERALS.exec(run)?.[0].length) || 0;
+  const skip = (labelFlag && /^[\d.¼-¾⅐-⅞↉]*,/.exec(run)?.[0].length) || 0;
   let valid = true as boolean;
   const commas =
     run.slice(0, skip) +
-    run.slice(skip).replace(COMMA_NUMBER, num => {
+    run.slice(skip).replace(/[.,]?\d(?:[\d.,]*\d)?/g, num => {
       if (!/,\d{1,3}(?!\d)/.test(num)) return num;
       if (!/^(?:\d{1,3}(?:,\d{3})+|\d*)(?:,\d{1,2}|\.\d*)?$/.test(num)) {
         valid = false;
@@ -276,7 +282,7 @@ export function readComplexNumber(
       }
     )
   )
-    .replace(SLASH_FRACTION, (text: string, whole = '', num: string, den: string) => {
+    .replace(getSlashFraction(), (text: string, whole = '', num: string, den: string) => {
       const value = String(+whole + +num / +den);
       return +num < +den && !text.includes('.') && !value.includes('e') ? value : 'x';
     })

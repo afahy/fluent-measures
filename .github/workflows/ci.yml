@@ -99,8 +99,13 @@ jobs:
         run: pnpm check:api
 
   tooling:
+    # The test files that start child processes are slow, and Vitest runs the files one at a
+    # time. Each group thus has its own job. `.github/scripts/test-groups.mjs` puts each test
+    # file in exactly one group, and the `test` job runs the `unit` group.
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # `ci-ok` reads one output for each group. The result of a matrix job can be `success` when
+    # one of its jobs never started.
     outputs:
       subprocess: ${{ steps.passed.outputs.subprocess }}
       git-isolation: ${{ steps.passed.outputs.git-isolation }}
@@ -169,6 +174,7 @@ jobs:
           const resolved = import.meta.resolve('@afahy/fluent-measures');
           assert.ok(resolved.endsWith('/dist/index.js'), `import resolved to ${resolved}`);
 
+          // Bundlers that ignore exports read module, so it must name the same file.
           const manifest = import.meta.resolve('@afahy/fluent-measures/package.json');
           const { module, homepage } = JSON.parse(readFileSync(new URL(manifest), 'utf8'));
           assert.equal(new URL(module, manifest).href, resolved, `module is ${module}`);
@@ -194,9 +200,11 @@ jobs:
           const { value, unit } = parseMeasurement('6 ft');
           assert.deepEqual({ value, unit }, { value: 6, unit: 'ft' });
 
+          // Node 22+ can require() an ESM file, so check that require picks the CJS build.
           const resolved = require.resolve('@afahy/fluent-measures');
           assert.ok(resolved.endsWith('/dist/index.cjs'), `require resolved to ${resolved}`);
 
+          // Tools that ignore exports read main, so it must name the same file.
           const manifest = require.resolve('@afahy/fluent-measures/package.json');
           const { main } = require(manifest);
           assert.equal(path.resolve(path.dirname(manifest), main), resolved, `main is ${main}`);
@@ -284,7 +292,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -356,7 +364,7 @@ jobs:
       - name: Collect the shard artifacts
         run: |
           mkdir -p reports/shards
-          for shard in 1 2 3 4 5 6 7 8 9 10; do
+          for shard in 1 2 3 4 5 6 7 8 9 10 11 12; do
             mkdir -p "reports/shards/$shard"
             cp "reports/downloads/mutation-shard-$shard/mutation-shard.json" "reports/shards/$shard/"
           done

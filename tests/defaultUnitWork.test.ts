@@ -55,7 +55,7 @@ describe('source defaults reuse the original numeric read', () => {
         raw: 'one point eight',
       });
       expect(reader).toHaveBeenCalledTimes(1);
-      expect(reader).toHaveBeenCalledWith(0, 3);
+      expect(reader).toHaveBeenCalledWith(false);
     } finally {
       reader.mockRestore();
     }

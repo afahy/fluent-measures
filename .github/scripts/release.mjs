@@ -1,8 +1,23 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import {
+  constants,
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { verifyPackage } from './docs-release.mjs';
 
@@ -93,10 +108,65 @@ function integrityOf(bytes) {
   return `sha512-${createHash('sha512').update(bytes).digest('base64')}`;
 }
 
-function prepareArtifact(directory, staging) {
-  run('pnpm', ['clean']);
-  run('pnpm', ['install', '--frozen-lockfile']);
-  run('pnpm', ['check']);
+function realPathWithMissingTail(path) {
+  const absolute = resolve(path);
+  const missing = [];
+  let current = absolute;
+  while (lstatSync(current, { throwIfNoEntry: false }) === undefined) {
+    const parent = dirname(current);
+    if (parent === current) return absolute;
+    missing.unshift(basename(current));
+    current = parent;
+  }
+  assert.ok(existsSync(current), `Staged candidate parent path is a dangling symlink: ${current}`);
+  return join(realpathSync.native(current), ...missing);
+}
+
+function isInside(child, parent) {
+  const rel = relative(parent, child);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+}
+
+function sameEntry(a, b) {
+  return a.dev === b.dev && a.ino === b.ino;
+}
+
+function hasProtectedAncestor(path, protectedStats) {
+  let current = resolve(path);
+  for (;;) {
+    const entry = statSync(current, { throwIfNoEntry: false });
+    if (entry && protectedStats.some(root => sameEntry(entry, root))) return true;
+    const parent = dirname(current);
+    if (parent === current) return false;
+    current = parent;
+  }
+}
+
+function assertSafeStageDestination(destination, protectedRoots) {
+  const absolute = resolve(destination);
+  assert.equal(
+    lstatSync(absolute, { throwIfNoEntry: false }),
+    undefined,
+    'Staged candidate destination already exists'
+  );
+  const target = realPathWithMissingTail(absolute);
+  const canonicalRoots = protectedRoots.map(root => realpathSync.native(root));
+  const protectedStats = canonicalRoots.map(root => statSync(root));
+  assert.ok(
+    canonicalRoots.every(root => !isInside(target, root)) &&
+      !hasProtectedAncestor(absolute, protectedStats) &&
+      !hasProtectedAncestor(target, protectedStats),
+    'Staged candidate output must lie outside the repository and Git directory'
+  );
+  assert.equal(
+    lstatSync(target, { throwIfNoEntry: false }),
+    undefined,
+    'Staged candidate destination already exists'
+  );
+  return target;
+}
+
+function packAndVerifyCandidate(staging) {
   const candidate = join(staging, 'candidate');
   mkdirSync(candidate);
   const tarball = join(candidate, 'package.tgz');
@@ -137,10 +207,37 @@ function prepareArtifact(directory, staging) {
 
   const record = { name: packageName, version, revision, integrity };
   writeFileSync(join(candidate, 'validated.json'), JSON.stringify(record));
+  return { candidate, integrity };
+}
+
+function prepareArtifact(directory, staging) {
+  run('pnpm', ['clean']);
+  run('pnpm', ['install', '--frozen-lockfile']);
+  run('pnpm', ['check']);
+  const { candidate, integrity } = packAndVerifyCandidate(staging);
   retainArtifact(candidate, directory, integrity);
   console.log(
     `Validated ${packageName}@${version} from ${revision}. Tarball integrity: ${integrity}`
   );
+}
+
+function stageArtifact(destination, protectedRoots, staging) {
+  assertSafeStageDestination(destination, protectedRoots);
+  run('pnpm', ['clean']);
+  run('pnpm', ['install', '--frozen-lockfile']);
+  run('pnpm', ['build']);
+  run('pnpm', ['check:size']);
+  run('pnpm', ['check:api']);
+  run('pnpm', ['test:package']);
+  const { candidate, integrity } = packAndVerifyCandidate(staging);
+  const target = assertSafeStageDestination(destination, protectedRoots);
+  mkdirSync(dirname(target), { recursive: true });
+  mkdirSync(target);
+  for (const entry of readdirSync(candidate)) {
+    copyFileSync(join(candidate, entry), join(target, entry), constants.COPYFILE_EXCL);
+  }
+  readValidatedArtifact(target);
+  console.log(`Staged ${packageName}@${version} from ${revision}. Tarball integrity: ${integrity}`);
 }
 
 function retainArtifact(candidate, directory, integrity) {
@@ -277,6 +374,7 @@ try {
   const validDigest = /^sha512-[A-Za-z0-9+/]{86}==$/.test(expectedIntegrity ?? '');
   const argumentsValid = {
     validate: approval === undefined && expectedIntegrity === undefined,
+    stage: typeof approval === 'string' && approval.length > 0 && expectedIntegrity === undefined,
     fetch: /^[1-9]\d*$/.test(approval ?? '') && validDigest,
     publish: approval === '--approved' && (expectedIntegrity === undefined || validDigest),
     resume: approval === '--approved' && validDigest,
@@ -295,72 +393,86 @@ try {
       'npm authentication needs an interactive terminal with stdin, stdout and stderr attached'
     );
   }
+  if (mode === 'stage') {
+    assert.equal(
+      process.env.GITHUB_ACTIONS,
+      'true',
+      'release stage is reserved for Prepare release candidate after parallel validation'
+    );
+  }
   checkout();
   merged();
   successfulCI();
-  if (mode === 'validate' || mode === 'publish') unpublished();
-  const root = join(capture('git', ['rev-parse', '--absolute-git-dir']), 'release-artifacts');
-  const directory = join(root, revision);
-  mkdirSync(root, { recursive: true, mode: 0o700 });
-  staging = mkdtempSync(join(root, 'stage-'));
-  if (mode === 'validate') {
-    prepareArtifact(directory, staging);
-  } else if (mode === 'fetch') {
-    fetchCandidate(approval, directory, staging);
+  if (mode === 'validate' || mode === 'stage' || mode === 'publish') unpublished();
+  const gitDir = capture('git', ['rev-parse', '--absolute-git-dir']);
+  if (mode === 'stage') {
+    const gitCommonDir = resolve(process.cwd(), capture('git', ['rev-parse', '--git-common-dir']));
+    staging = mkdtempSync(join(tmpdir(), 'fluent-measures-release-stage-'));
+    stageArtifact(approval, [process.cwd(), gitDir, gitCommonDir], staging);
   } else {
-    const { bytes, integrity } = readValidatedArtifact(directory);
-    if (expectedIntegrity !== undefined) {
-      assert.equal(
-        integrity,
-        expectedIntegrity,
-        'Tarball differs from the digest on the release ticket'
-      );
-    }
-    if (mode === 'publish') {
-      const tarball = join(staging, 'package.tgz');
-      writeFileSync(tarball, bytes, { mode: 0o400 });
-      publicationStarted = true;
-      run(
-        'npm',
-        [
-          'publish',
-          tarball,
+    const root = join(gitDir, 'release-artifacts');
+    const directory = join(root, revision);
+    mkdirSync(root, { recursive: true, mode: 0o700 });
+    staging = mkdtempSync(join(root, 'stage-'));
+    if (mode === 'validate') {
+      prepareArtifact(directory, staging);
+    } else if (mode === 'fetch') {
+      fetchCandidate(approval, directory, staging);
+    } else {
+      const { bytes, integrity } = readValidatedArtifact(directory);
+      if (expectedIntegrity !== undefined) {
+        assert.equal(
+          integrity,
+          expectedIntegrity,
+          'Tarball differs from the digest on the release ticket'
+        );
+      }
+      if (mode === 'publish') {
+        const tarball = join(staging, 'package.tgz');
+        writeFileSync(tarball, bytes, { mode: 0o400 });
+        publicationStarted = true;
+        run(
+          'npm',
+          [
+            'publish',
+            tarball,
+            '--ignore-scripts',
+            '--access=public',
+            '--tag=latest',
+            `--registry=${registry}`,
+          ],
+          {
+            env: {
+              ...(process.platform === 'darwin' ? { npm_config_browser: 'Google Chrome' } : {}),
+              ...process.env,
+            },
+          }
+        );
+      }
+      await waitForRegistry(integrity);
+      if (mode === 'resume') {
+        run('npm', [
+          'pack',
+          `${packageName}@${version}`,
           '--ignore-scripts',
-          '--access=public',
-          '--tag=latest',
+          '--prefer-online',
           `--registry=${registry}`,
-        ],
-        {
-          env: {
-            ...(process.platform === 'darwin' ? { npm_config_browser: 'Google Chrome' } : {}),
-            ...process.env,
-          },
-        }
+          '--pack-destination',
+          staging,
+        ]);
+        const registryTarball = join(staging, `afahy-fluent-measures-${version}.tgz`);
+        assert.equal(
+          integrityOf(readFileSync(registryTarball)),
+          integrity,
+          'Downloaded npm tarball integrity mismatch'
+        );
+      }
+      checkout();
+      finishTag();
+      console.log(
+        `Verified ${packageName}@${version} from ${revision} and ${tag}. Verify documentation using RELEASING.md.`
       );
     }
-    await waitForRegistry(integrity);
-    if (mode === 'resume') {
-      run('npm', [
-        'pack',
-        `${packageName}@${version}`,
-        '--ignore-scripts',
-        '--prefer-online',
-        `--registry=${registry}`,
-        '--pack-destination',
-        staging,
-      ]);
-      const registryTarball = join(staging, `afahy-fluent-measures-${version}.tgz`);
-      assert.equal(
-        integrityOf(readFileSync(registryTarball)),
-        integrity,
-        'Downloaded npm tarball integrity mismatch'
-      );
-    }
-    checkout();
-    finishTag();
-    console.log(
-      `Verified ${packageName}@${version} from ${revision} and ${tag}. Verify documentation using RELEASING.md.`
-    );
   }
 } catch (error) {
   console.error(error.message);

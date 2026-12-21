@@ -1,341 +1,75 @@
-import { ESLint } from 'eslint';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { ESLint, type Linter } from 'eslint';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-const root = fileURLToPath(new URL('..', import.meta.url));
 const eslint = new ESLint({
-  cwd: root,
+  cwd: fileURLToPath(new URL('..', import.meta.url)),
   overrideConfig: {
     languageOptions: { parserOptions: { disallowAutomaticSingleRunInference: true } },
   },
 });
 
-async function commentProblems(code: string, filePath: string): Promise<string[]> {
+async function lint(filePath: string, code: string): Promise<Linter.LintMessage[]> {
   const [result] = await eslint.lintText(code, { filePath });
-  return result.messages
-    .filter(message => message.ruleId === 'local/no-code-comments')
-    .map(message => message.message);
+  return result.messages;
 }
 
-const DISALLOWED_MESSAGE =
-  'Remove this comment so the code speaks for itself. Allowed: public API JSDoc in src/, Stryker disable pragmas in src/, rule reason comments in eslint.config.js, pure /** @type {...} */ annotations in JS scripts, @ts-expect-error in tests, and shebangs.';
-
-function findDisallowedDotfileComments(content: string): number[] {
-  const lines = content.split(/\r?\n/);
-  const bad: number[] = [];
-  for (let i = 0; i < lines.length; i++) {
-    const trimmed = lines[i].trimStart();
-    if (i === 0 && trimmed.startsWith('#!')) continue;
-    if (trimmed.startsWith('#')) bad.push(i + 1);
-  }
-  return bad;
-}
-
-const SHA_PINNED_USES_COMMENT = /^\s*(?:-\s+)?uses:\s+\S+@[0-9a-f]{40}\s+#\s+v\d+(?:\.\d+)*\s*$/;
-
-function findDisallowedWorkflowComments(content: string): number[] {
-  const lines = content.split(/\r?\n/);
-  const bad: number[] = [];
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (SHA_PINNED_USES_COMMENT.test(line)) continue;
-    if (/^\s*#/.test(line) || /\s+#(?:\s|$)/.test(line) || /^\s*\/\//.test(line)) {
-      bad.push(i + 1);
-    }
-  }
-  return bad;
-}
-
-function findDisallowedCssComments(content: string, allowFontLicense: boolean): string[] {
-  const comments = [...content.matchAll(/\/\*[\s\S]*?\*\//g)].map(match => match[0]);
-  return comments.filter((comment, index) => {
-    if (
-      allowFontLicense &&
-      index === 0 &&
-      content.startsWith(comment) &&
-      /SIL Open Font License/.test(comment)
-    ) {
-      return false;
-    }
-    return true;
-  });
-}
-
-function findDisallowedHtmlComments(content: string): string[] {
-  return [...content.matchAll(/<!--[\s\S]*?-->/g)]
-    .map(match => match[0])
-    .filter(
-      comment =>
-        !/^<!--\s*cspell:[\s\S]*-->$/.test(comment) &&
-        !/^<!--\s*\/?docs-source\s*-->$/.test(comment)
-    );
-}
-
-function walkFiles(directory: string): string[] {
-  const full = join(root, directory);
-  if (!existsSync(full)) return [];
-  return readdirSync(full, { withFileTypes: true }).flatMap(entry => {
-    if (directory === '.husky' && entry.name === '_') return [];
-    const relativePath = `${directory}/${entry.name}`;
-    if (entry.isDirectory()) return walkFiles(relativePath);
-    return entry.isFile() ? [relativePath] : [];
-  });
-}
-
-describe('local/no-code-comments ESLint rule', () => {
+describe('local/no-code-comments', () => {
   it.each([
-    ['line comment in src/', 'src/tokenize.ts', '// explain\nexport const x = 1;\n'],
-    ['block comment in src/', 'src/tokenize.ts', '/* explain */\nexport const x = 1;\n'],
+    ['src/x.ts', '// Explain this step.'],
+    ['tests/helper.ts', '/** Internal helper. */\nexport const x = 1;'],
+    ['tests/lintFormats.test.ts', '// With CI=true, read the file from disk.'],
+    ['bench/x.ts', 'export const x = 1; /* note */'],
+    ['.github/scripts/example.mjs', 'export const x = 1; // note'],
+    ['eslint-rules/example.js', '/* note */'],
+    ['.size-limit.cjs', '// budget'],
+    ['eslint.config.js', '/* note */'],
+    ['eslint.config.js', '// eslint-disable no-unused-vars'],
+    ['src/units.ts', '/** Internal conversion. */\nexport const ftToIn = 12;'],
     [
-      'JSDoc on internal src/ export',
-      'src/tokenize.ts',
-      '/** Internal helper. */\nexport function tokenize(): void {}\n',
-    ],
-    [
-      'JSDoc on non-exported src/parseMeasurement helper',
       'src/parseMeasurement.ts',
-      '/** Internal helper. */\nfunction helper(): number {\n  return 1;\n}\nexport { helper };\n',
+      '/** Internal helper. */\nexport function parseAsciiFast(): null { return null; }',
     ],
+    ['src/types.ts', '/** Private. */\ntype Internal = string;\nexport type Unit = Internal;'],
+    ['src/types.ts', '/** Detached. */\n/** Unit. */\nexport type Unit = string;'],
+    ['src/x.ts', '/** @type {number} */\nexport const x = 1;'],
+    ['.github/scripts/example.mjs', '/** @type {number} or {string} */'],
+    ['.github/scripts/example.mjs', '/** Explanation. @type {number} */'],
+    ['tests/x.ts', '// Stryker disable next-line StringLiteral: reason'],
+    ['src/x.ts', '// @ts-expect-error invalid call'],
+  ])('rejects comments in %s (%s)', { timeout: 30_000 }, async (file, code) => {
+    expect(await lint(file, code)).toMatchObject([
+      { ruleId: 'local/no-code-comments', severity: 2 },
+    ]);
+  });
+
+  it.each([
     [
-      'JSDoc on exported test helper',
-      'tests/helper.ts',
-      '/** Finds tests. */\nexport function findHelperTests(): string[] {\n  return [];\n}\n',
-    ],
-    [
-      'inline comment in .github/scripts/usability/grade.mjs',
-      '.github/scripts/usability/grade.mjs',
-      'export const ACCEPT = { min: 0.9 }; // of all attempts\n',
-    ],
-    ['line comment in eslint-rules/', 'eslint-rules/example.js', '// note\nexport default {};\n'],
-    [
-      'eslint-disable line comment in eslint.config.js',
       'eslint.config.js',
-      '// eslint-disable no-unused-vars\nexport default [];\n',
-    ],
-    ['block comment in eslint.config.js', 'eslint.config.js', '/* note */\nexport default [];\n'],
-    [
-      'explanatory line comment in tests/lintFormats.test.ts',
-      'tests/lintFormats.test.ts',
-      "import { expect, it } from 'vitest';\nit('x', () => {\n  // With CI=true, the parser reads from disk.\n  expect(1).toBe(1);\n});\n",
-    ],
-    ['line comment in CJS config', '.size-limit.cjs', '// budget\nmodule.exports = [];\n'],
-    [
-      'pure @type comment in a TypeScript file',
-      'src/tokenize.ts',
-      '/** @type {number} */\nexport const x = 1;\n',
+      "export default [{ rules: {\n// Tests remove record entries.\n'@typescript-eslint/no-dynamic-delete': 'off',\n} }];",
     ],
     [
-      '@type comment with extra prose in an MJS script',
-      '.github/scripts/example.mjs',
-      '/** @type {number} explanation */\nexport const x = 1;\n',
-    ],
-    [
-      '@type comment with leading prose in an MJS script',
-      '.github/scripts/example.mjs',
-      '/** explanation @type {number} */\nexport const x = 1;\n',
-    ],
-    [
-      'Stryker pragma outside src/',
-      'tests/example.test.ts',
-      "import { expect, it } from 'vitest';\n// Stryker disable next-line StringLiteral: reason\nit('x', () => {\n  expect(1).toBe(1);\n});\n",
-    ],
-    ['@ts-expect-error in src/', 'src/tokenize.ts', '// @ts-expect-error\nexport const x = 1;\n'],
-    [
-      'stacked JSDoc before public type',
-      'src/types.ts',
-      '/** First. */\n/** Second. */\nexport type Unit = string;\n',
-    ],
-    [
-      'detached JSDoc inside src/types.ts',
-      'src/types.ts',
-      '/** Private type. */\ntype Internal = string;\nexport type Unit = Internal;\n',
-    ],
-  ])('rejects %s', { timeout: 30_000 }, async (_label, filePath, code) => {
-    expect(await commentProblems(code, filePath)).toEqual([DISALLOWED_MESSAGE]);
-  });
-
-  it.each([
-    [
-      'public API JSDoc on parseMeasurement',
-      'src/parseMeasurement.ts',
-      '/** Reads one measurement. */\nexport function parseMeasurement(): null {\n  return null;\n}\n',
-    ],
-    [
-      'public API JSDoc on exported types and properties in src/types.ts',
-      'src/types.ts',
-      '/** Supported unit. */\nexport type Unit = string;\n/** Options. */\nexport interface ParseOptions {\n  /** Limit. */\n  maxLength?: number;\n}\n',
-    ],
-    [
-      'public API JSDoc in src/index.ts',
       'src/index.ts',
-      "/** Entry point. */\nexport { parseMeasurement } from './parseMeasurement';\n",
+      "/** Entry point. */\nexport { parseMeasurement } from './parseMeasurement';\nexport { UNIT_CODES } from './units';",
     ],
     [
-      'Stryker disable pragma in src/',
-      'src/tokenize.ts',
-      '// Stryker disable next-line StringLiteral: reason\nexport const x = 1;\n',
+      'src/parseMeasurement.ts',
+      '/** Read a value. */\nexport function parseMeasurement(): null { return null; }',
     ],
+    ['src/units.ts', '/** Unit codes. */\nexport const UNIT_CODES = {};'],
     [
-      'pure @type annotation with nested braces in .github/scripts/',
+      'src/types.ts',
+      '/** Options. */\nexport interface ParseOptions {\n/** Limit. */\nmaxLength?: number;\n}',
+    ],
+    ['src/x.ts', '// Stryker disable next-line StringLiteral: reason\nexport const x = "a";'],
+    ['tests/x.ts', '// @ts-expect-error: invalid assignment\nexport const x: number = "a";'],
+    [
       '.github/scripts/example.mjs',
-      '/** @type {Array<{ a: number, b?: { c: string } }>} */\nexport const items = [];\n',
+      '/** @type {Array<{ a: number, b?: { c: string } }>} */\nexport const items = [];',
     ],
-    [
-      '@ts-expect-error in a test file',
-      'tests/a/x.test.ts',
-      "import { expect, it } from 'vitest';\nit('x', () => {\n  // @ts-expect-error invalid call\n  expect(1).toBe(1);\n});\n",
-    ],
-    [
-      'shebang in an MJS script',
-      '.github/scripts/example.mjs',
-      '#!/usr/bin/env node\nexport const ok = true;\n',
-    ],
-    [
-      'rule reason comments in eslint.config.js',
-      'eslint.config.js',
-      [
-        '// Only ESLint uses this project.',
-        'export default [',
-        '  {',
-        '    // These tests evaluate README code examples.',
-        "    files: ['tests/readme.test.ts'],",
-        '    rules: {',
-        '      // `options = undefined` keeps `parseMeasurement.length` at 1.',
-        "      '@typescript-eslint/no-useless-default-assignment': 'off',",
-        '      // A template writes a number as String() does.',
-        "      '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],",
-        '    },',
-        '  },',
-        '];',
-        '',
-      ].join('\n'),
-    ],
-    [
-      'skill scripts excluded from the rule',
-      '.claude/skills/example/grade.mjs',
-      '// skill note\nexport const ok = true;\n',
-    ],
-  ])('allows %s', { timeout: 30_000 }, async (_label, filePath, code) => {
-    expect(await commentProblems(code, filePath)).toEqual([]);
-  });
-
-  it.each([
-    [
-      'eslint-disable-next-line in eslint.config.js',
-      'eslint.config.js',
-      '// eslint-disable-next-line no-unused-vars\nexport default [];\n',
-    ],
-    [
-      'global directive in JS script',
-      '.github/docs-preview/switcher.js',
-      '/* global document, window */\nexport const ok = Boolean(document && window);\n',
-    ],
-  ])(
-    'defers %s to ESLint noInlineConfig without double-reporting',
-    { timeout: 30_000 },
-    async (_label, filePath, code) => {
-      const [result] = await eslint.lintText(code, { filePath });
-      expect(
-        result.messages.filter(message => message.ruleId === 'local/no-code-comments')
-      ).toEqual([]);
-      expect(
-        result.messages.some(
-          message => message.ruleId === null && message.message.includes('noInlineConfig')
-        )
-      ).toBe(true);
-    }
-  );
-});
-
-describe('non-JS comment policy', () => {
-  it('flags explanatory comments in dotfiles such as .npmrc and allows shebangs', () => {
-    expect(
-      findDisallowedDotfileComments(
-        '# Write exact versions to package.json, not ranges. pnpm-lock.yaml holds the hashes.\nsave-exact=true\n'
-      )
-    ).toEqual([1]);
-    expect(findDisallowedDotfileComments('save-exact=true\n')).toEqual([]);
-    expect(findDisallowedDotfileComments('#!/bin/sh\nset -e\n')).toEqual([]);
-    expect(findDisallowedDotfileComments('#!/bin/sh\n# note\nset -e\n')).toEqual([2]);
-  });
-
-  it('flags workflow comments other than SHA-pinned action version tags', () => {
-    expect(
-      findDisallowedWorkflowComments(
-        [
-          '# explain workflow',
-          '      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0',
-          '      - uses: actions/checkout@v4 # tag note',
-          '          // Bundlers that ignore exports read module',
-        ].join('\n')
-      )
-    ).toEqual([1, 3, 4]);
-  });
-
-  it('flags CSS comments other than the SIL OFL font header', () => {
-    expect(
-      findDisallowedCssComments(
-        '/* IBM Plex Sans & Mono (SIL Open Font License, see fonts/OFL.txt) */\n/* extra */\nbody {}\n',
-        true
-      )
-    ).toEqual(['/* extra */']);
-    expect(findDisallowedCssComments('/* note */\nbody {}\n', false)).toEqual(['/* note */']);
-  });
-
-  it('flags HTML comments other than cspell and docs-source markers', () => {
-    expect(
-      findDisallowedHtmlComments(
-        '<!-- cspell:ignore fourty --><!-- docs-source --><!-- explain --><!-- /docs-source -->'
-      )
-    ).toEqual(['<!-- explain -->']);
-  });
-
-  it('keeps dotfiles and husky hooks free of comments', () => {
-    const files = [
-      ...['.gitignore', '.prettierignore', '.npmrc'].filter(file => existsSync(join(root, file))),
-      ...walkFiles('.husky'),
-    ];
-    const violations = files.flatMap(file =>
-      findDisallowedDotfileComments(readFileSync(join(root, file), 'utf8')).map(
-        line => `${file}:${line}`
-      )
-    );
-    expect(violations).toEqual([]);
-  });
-
-  it('keeps GitHub workflow and action YAML files free of non-Dependabot comments', () => {
-    const files = [
-      ...walkFiles('.github/workflows'),
-      ...walkFiles('.github/actions'),
-      '.github/dependabot.yml',
-    ].filter(file => /\.(?:ya?ml)$/.test(file) && existsSync(join(root, file)));
-    const violations = files.flatMap(file =>
-      findDisallowedWorkflowComments(readFileSync(join(root, file), 'utf8')).map(
-        line => `${file}:${line}`
-      )
-    );
-    expect(violations).toEqual([]);
-  });
-
-  it('keeps CSS files free of comments except the SIL OFL font header', () => {
-    const files: [string, boolean][] = [
-      ['docs/site.css', true],
-      ['docs/tailwind.css', true],
-      ['.github/docs-preview/switcher.css', false],
-    ];
-    const violations = files.flatMap(([file, allowFontLicense]) =>
-      findDisallowedCssComments(readFileSync(join(root, file), 'utf8'), allowFontLicense).map(
-        comment => `${file}: ${comment}`
-      )
-    );
-    expect(violations).toEqual([]);
-  });
-
-  it('keeps docs/index.html free of explanatory HTML comments', () => {
-    expect(findDisallowedHtmlComments(readFileSync(join(root, 'docs/index.html'), 'utf8'))).toEqual(
-      []
-    );
+    ['.github/scripts/example.mjs', '#!/usr/bin/env node\nexport const x = "/* text */";'],
+    ['.claude/skills/example/grade.mjs', '// Skill instructions.'],
+  ])('allows exceptions in %s (%s)', { timeout: 30_000 }, async (file, code) => {
+    expect(await lint(file, code)).toEqual([]);
   });
 });

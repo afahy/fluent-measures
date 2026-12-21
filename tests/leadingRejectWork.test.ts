@@ -96,15 +96,17 @@ describe('lazy scanning bounds token reads on valid-prefix invalid inputs', () =
   ] as [string, ParseOptions][])(
     'scans only a small prefix of tokens for case %#',
     (raw, options) => {
-      const read = vi.spyOn(tokenizeModule, 'tokenAt');
+      const adv = vi.spyOn(tokenizeModule, 'advance');
+      const peek = vi.spyOn(tokenizeModule, 'peekKind');
       const close = vi.spyOn(tokenizeModule, 'closeTokens');
       try {
         expect(parseMeasurement(raw, { ...options, maxLength: Infinity })).toBeNull();
-        expect(read.mock.calls.length).toBeGreaterThan(0);
-        expect(read.mock.calls.length).toBeLessThan(20);
+        expect(adv.mock.calls.length + peek.mock.calls.length).toBeGreaterThan(0);
+        expect(adv.mock.calls.length + peek.mock.calls.length).toBeLessThan(20);
         expect(close).toHaveBeenCalledTimes(1);
       } finally {
-        read.mockRestore();
+        adv.mockRestore();
+        peek.mockRestore();
         close.mockRestore();
       }
     }
@@ -132,33 +134,72 @@ describe('early admission preserves legacy quirky prefixes', () => {
 
 describe('lazy chunking bounds characters scanned on valid-prefix invalid inputs', () => {
   it.each([
-    ['kg-1;'.repeat(120_000), {}],
-    [`kg-1;${'a'.repeat(10_000)}`, {}],
-    ['1’'.repeat(100_000), {}],
-    [`ｋg-1;${'a'.repeat(10_000)}`, {}],
-    ['kg-1;'.repeat(120_000), { fuzzy: true }],
-    [`kg-1;${'a'.repeat(10_000)}`, { fuzzy: true }],
-    [`70 kg ;${'1'.repeat(10_000)}`, { fuzzy: true }],
-  ] as [string, ParseOptions][])('scans bounded chunks for case %#', (raw, options) => {
-    let maxEnd = 0;
-    const originalSlice = String.prototype.slice;
-    const sliceSpy = vi.spyOn(String.prototype, 'slice').mockImplementation(function (
-      this: string,
-      start?: number,
-      end?: number
-    ) {
-      if (this === raw) {
-        maxEnd = Math.max(maxEnd, end ?? this.length);
+    ['kg-1;'.repeat(120_000), {}, 0],
+    [`kg-1;${'a'.repeat(10_000)}`, {}, 0],
+    ['1’'.repeat(100_000), {}, 0],
+    [`ｋg-1;${'a'.repeat(10_000)}`, {}, 64],
+    ['kg-1;'.repeat(120_000), { fuzzy: true }, 0],
+    [`kg-1;${'a'.repeat(10_000)}`, { fuzzy: true }, 0],
+    [`70 kg ;${'1'.repeat(10_000)}`, { fuzzy: true }, 0],
+  ] as [string, ParseOptions, number][])(
+    'scans bounded chunks and characters for case %#',
+    (raw, options, expectedMaxEnd) => {
+      let maxEnd = 0;
+      let maxReadIdx = -1;
+      const originalSlice = String.prototype.slice;
+      const originalCharCodeAt = String.prototype.charCodeAt;
+      const sliceSpy = vi.spyOn(String.prototype, 'slice').mockImplementation(function (
+        this: string,
+        start?: number,
+        end?: number
+      ) {
+        if (this === raw) {
+          maxEnd = Math.max(maxEnd, end ?? this.length);
+        }
+        return originalSlice.call(this, start, end);
+      });
+      const charSpy = vi.spyOn(String.prototype, 'charCodeAt').mockImplementation(function (
+        this: string,
+        index: number
+      ) {
+        if (this === raw && index > maxReadIdx) maxReadIdx = index;
+        return originalCharCodeAt.call(this, index);
+      });
+      try {
+        expect(parseMeasurement(raw, { ...options, maxLength: Infinity })).toBeNull();
+        expect(maxEnd).toBe(expectedMaxEnd);
+        expect(maxReadIdx).toBeGreaterThanOrEqual(0);
+        expect(maxReadIdx).toBeLessThan(64);
+      } finally {
+        sliceSpy.mockRestore();
+        charSpy.mockRestore();
       }
-      return originalSlice.call(this, start, end);
-    });
-    try {
-      expect(parseMeasurement(raw, { ...options, maxLength: Infinity })).toBeNull();
-      expect(maxEnd).toBe(64);
-    } finally {
-      sliceSpy.mockRestore();
     }
-  });
+  );
+
+  it.each([
+    [`5 ft (${'é'.repeat(2000)}`, { type: 'weight', maxLength: Infinity }],
+    [`70 kg (${'é'.repeat(2000)}`, { type: 'height', maxLength: Infinity }],
+  ] as [string, ParseOptions][])(
+    'scans an unclosed trailing bracket run only once for case %#',
+    (raw, options) => {
+      let reads = 0;
+      const originalCharCodeAt = String.prototype.charCodeAt;
+      const charSpy = vi.spyOn(String.prototype, 'charCodeAt').mockImplementation(function (
+        this: string,
+        index: number
+      ) {
+        if (this === raw) reads++;
+        return originalCharCodeAt.call(this, index);
+      });
+      try {
+        expect(parseMeasurement(raw, options)).toBeNull();
+        expect(reads).toBeLessThan(3000);
+      } finally {
+        charSpy.mockRestore();
+      }
+    }
+  );
 });
 
 describe('tokenizer cleanup on normalization error', () => {
@@ -183,12 +224,12 @@ describe('tokenizer cleanup on normalization error', () => {
     });
     try {
       expect(() => tokenizeModule.tokenize('５ kg')).toThrow('boom');
-      expect(tokenizeModule.tokenAt(0)).toBe(tokenizeModule.T_EOF);
+      expect(tokenizeModule.curKind()).toBe(tokenizeModule.T_EOF);
       expect(tokenizeModule.tokenize('5 ft')).toEqual([
         { kind: tokenizeModule.T_INT, value: 5, meta: 1 << 4 },
         { kind: tokenizeModule.T_UNIT, value: tokenizeModule.U_FT, meta: 0 },
       ]);
-      expect(tokenizeModule.tokenAt(0)).toBe(tokenizeModule.T_EOF);
+      expect(tokenizeModule.curKind()).toBe(tokenizeModule.T_EOF);
     } finally {
       fromCharCode.mockRestore();
     }

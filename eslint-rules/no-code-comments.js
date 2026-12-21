@@ -1,208 +1,100 @@
-import { readFileSync } from 'node:fs';
-import { isAbsolute, relative } from 'node:path';
+import { relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 
-const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const MESSAGE =
-  'Remove this comment so the code speaks for itself. Allowed: public API JSDoc in src/, Stryker disable pragmas in src/, rule reason comments in eslint.config.js, pure /** @type {...} */ annotations in JS scripts, @ts-expect-error in tests, and shebangs.';
+const root = fileURLToPath(new URL('..', import.meta.url));
 
-const CONTAINER_NODES = new Set([
-  'Program',
-  'TSInterfaceBody',
-  'TSTypeLiteral',
-  'BlockStatement',
-  'ClassBody',
-]);
-
-function normalizePath(filename) {
-  const rel = isAbsolute(filename) ? relative(ROOT, filename) : filename;
-  return rel.replace(/\\/g, '/').replace(/^\.\//, '');
-}
-
-function readPublicExports() {
-  const index = readFileSync(new URL('../src/index.ts', import.meta.url), 'utf8');
-  const map = new Map();
-  const re = /export\s+(?:type\s+)?\{([^}]+)\}\s+from\s+['"]\.\/([^'"]+)['"]/g;
-  for (const [, specifiers, moduleName] of index.matchAll(re)) {
-    const file = moduleName.endsWith('.ts') ? `src/${moduleName}` : `src/${moduleName}.ts`;
-    const names = map.get(file) ?? new Set();
-    for (const part of specifiers.split(',')) {
-      const cleaned = part.replace(/^\s*type\s+/, '').trim();
-      if (!cleaned) continue;
-      const local = cleaned.split(/\s+as\s+/)[0].trim();
-      if (local) names.add(local);
-    }
-    map.set(file, names);
-  }
-  return map;
-}
-
-const PUBLIC_EXPORTS = readPublicExports();
-
-function isJsFile(filePath) {
-  return /\.[cm]?jsx?$/.test(filePath);
-}
-
-function isPureTypeAnnotation(comment) {
-  if (comment.type !== 'Block') return false;
-  const match = /^\*\s*@type\s+\{/.exec(comment.value);
-  if (!match) return false;
-  let depth = 0;
-  let quote = '';
-  let close = -1;
-  for (let i = match[0].length - 1; i < comment.value.length; i++) {
-    const ch = comment.value[i];
-    if (quote) {
-      if (ch === '\\') i++;
-      else if (ch === quote) quote = '';
-      continue;
-    }
-    if (ch === "'" || ch === '"' || ch === '`') {
-      quote = ch;
-    } else if (ch === '{') {
-      depth++;
-    } else if (ch === '}') {
-      depth--;
-      if (depth === 0) {
-        close = i;
-        break;
-      }
-    }
-  }
-  return close > match[0].length - 1 && /^\s*$/.test(comment.value.slice(close + 1));
-}
-
-function isEslintInlineConfig(comment) {
-  if (comment.type === 'Block') {
-    return /^\s*(?:eslint(?:-disable(?:-next-line|-line)?|-enable)?|globals?|exported)(?:\s|$)/.test(
-      comment.value
-    );
-  }
-  return comment.type === 'Line' && /^\s*eslint-disable-(?:next-)?line(?:\s|$)/.test(comment.value);
-}
-
-function isStrykerPragma(comment, filePath) {
-  return (
-    filePath.startsWith('src/') &&
-    comment.type === 'Line' &&
-    /^\s*Stryker disable\b/.test(comment.value)
+function publicSymbols(program) {
+  const entry = program?.getSourceFile('src/index.ts');
+  if (!entry) return new Set();
+  const checker = program.getTypeChecker();
+  const module = checker.getSymbolAtLocation(entry);
+  if (!module) return new Set();
+  return new Set(
+    checker
+      .getExportsOfModule(module)
+      .map(symbol =>
+        symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol
+      )
   );
 }
 
-function isTsExpectError(comment, filePath) {
-  return (
-    filePath.startsWith('tests/') &&
-    comment.type === 'Line' &&
-    /^\s*@ts-expect-error(?:\b|$)/.test(comment.value)
-  );
-}
+function allowApiDocs(sourceCode, file, allowed) {
+  const { program, getSymbolAtLocation } = sourceCode.parserServices;
+  const symbols = publicSymbols(program);
+  const isPublic = id => id && symbols.has(getSymbolAtLocation?.(id));
 
-function isEslintConfigReason(comment, filePath) {
-  return (
-    filePath === 'eslint.config.js' &&
-    comment.type === 'Line' &&
-    !/^\s*eslint-disable\b/.test(comment.value)
-  );
-}
-
-function nodeStartingAt(sourceCode, offset) {
-  let node = sourceCode.getNodeByRangeIndex(offset);
-  while (
-    node?.parent &&
-    !CONTAINER_NODES.has(node.parent.type) &&
-    node.parent.range[0] === offset
-  ) {
-    node = node.parent;
-  }
-  return node;
-}
-
-function declaredNames(exportNode) {
-  const { declaration } = exportNode;
-  if (!declaration) return [];
-  if (declaration.id?.name) return [declaration.id.name];
-  if (declaration.type === 'VariableDeclaration') {
-    return declaration.declarations
-      .map(d => (d.id.type === 'Identifier' ? d.id.name : ''))
-      .filter(Boolean);
-  }
-  return [];
-}
-
-function isExportedTypeMember(node) {
-  if (node.type !== 'TSPropertySignature' && node.type !== 'TSMethodSignature') return false;
-  let current = node.parent;
-  while (current) {
+  function isApiExport(declaration) {
+    if (file === 'src/index.ts') return true;
+    if (!declaration) return false;
+    if (declaration.type === 'VariableDeclaration') {
+      return declaration.declarations.some(({ id }) => isPublic(id));
+    }
     if (
-      (current.type === 'TSInterfaceDeclaration' || current.type === 'TSTypeAliasDeclaration') &&
-      (current.parent?.type === 'ExportNamedDeclaration' ||
-        current.parent?.type === 'ExportDefaultDeclaration')
+      file === 'src/types.ts' &&
+      ['TSInterfaceDeclaration', 'TSTypeAliasDeclaration'].includes(declaration.type)
     ) {
       return true;
     }
-    current = current.parent;
+    return isPublic(declaration.id);
   }
-  return false;
+
+  function allowDoc(node) {
+    const comment = sourceCode.getCommentsBefore(node).at(-1);
+    if (comment?.type === 'Block' && /^\*[^*]/.test(comment.value)) allowed.add(comment);
+  }
+
+  for (const node of sourceCode.ast.body) {
+    if (node.type !== 'ExportNamedDeclaration' && node.type !== 'ExportDefaultDeclaration')
+      continue;
+    const { declaration } = node;
+    if (!isApiExport(declaration)) continue;
+    allowDoc(node);
+    if (declaration?.type === 'TSInterfaceDeclaration') declaration.body.body.forEach(allowDoc);
+    if (
+      declaration?.type === 'TSTypeAliasDeclaration' &&
+      declaration.typeAnnotation.type === 'TSTypeLiteral'
+    ) {
+      declaration.typeAnnotation.members.forEach(allowDoc);
+    }
+  }
 }
 
-function isPublicApiJsdoc(comment, filePath, sourceCode) {
-  if (
-    !filePath.startsWith('src/') ||
-    comment.type !== 'Block' ||
-    !comment.value.startsWith('*') ||
-    comment.value.startsWith('**')
-  ) {
-    return false;
-  }
-  const next = sourceCode.getTokenAfter(comment, { includeComments: true });
-  if (!next || next.type === 'Line' || next.type === 'Block') return false;
-  const node = nodeStartingAt(sourceCode, next.range[0]);
-  if (!node) return false;
-  if (filePath === 'src/types.ts') {
-    return (
-      node.type === 'ExportNamedDeclaration' ||
-      node.type === 'ExportDefaultDeclaration' ||
-      isExportedTypeMember(node)
-    );
-  }
-  if (filePath === 'src/index.ts') {
-    return node.type === 'ExportNamedDeclaration' || node.type === 'ExportDefaultDeclaration';
-  }
-  const allowed = PUBLIC_EXPORTS.get(filePath);
-  if (!allowed) return false;
-  if (node.type === 'ExportNamedDeclaration') {
-    return declaredNames(node).some(name => allowed.has(name));
-  }
-  return node.type === 'ExportDefaultDeclaration' && allowed.has('default');
+function isTypeAnnotation(value) {
+  const match = /^\*\s*@type\s+(\{[\s\S]+\})\s*$/.exec(value);
+  if (!match) return false;
+  const file = ts.createSourceFile('type.js', `/*${value}*/ let x;`, ts.ScriptTarget.Latest, true);
+  const [tag] = ts.getJSDocTags(file.statements[0]);
+  return tag && ts.isJSDocTypeTag(tag) && tag.typeExpression?.getText(file) === match[1];
 }
 
-function isAllowedComment(comment, filePath, sourceCode) {
-  if (comment.type === 'Shebang') return true;
-  if (isEslintInlineConfig(comment)) return true;
-  if (isStrykerPragma(comment, filePath)) return true;
-  if (isTsExpectError(comment, filePath)) return true;
-  if (isEslintConfigReason(comment, filePath)) return true;
-  if (isJsFile(filePath) && isPureTypeAnnotation(comment)) {
-    return true;
-  }
-  return isPublicApiJsdoc(comment, filePath, sourceCode);
+function isException({ type, value }, file) {
+  if (type === 'Shebang') return true;
+  if (type === 'Block') return /\.[cm]?jsx?$/.test(file) && isTypeAnnotation(value);
+  if (file === 'eslint.config.js') return !/^\s*eslint-disable\b/.test(value);
+  if (file.startsWith('src/'))
+    return /^\s?Stryker disable (?:next-line )?[\w, ]+:\s*\S/.test(value);
+  return /^tests\/.*\.[cm]?tsx?$/.test(file) && /^\s*@ts-expect-error(?:[\s:]|$)/.test(value);
 }
 
 export default {
   meta: {
     type: 'problem',
-    docs: { description: 'Disallow non-essential code comments' },
-    messages: { disallowed: MESSAGE },
     schema: [],
+    messages: {
+      disallowed:
+        'Remove this comment. Only public API docs, JS type annotations, tool directives and ESLint configuration reasons are allowed.',
+    },
   },
-  create(context) {
-    const { sourceCode } = context;
-    const filePath = normalizePath(context.filename);
+  create({ filename, sourceCode, report }) {
+    const file = relative(root, filename).replaceAll('\\', '/');
     return {
       Program() {
+        const allowed = new Set(sourceCode.getInlineConfigNodes());
+        if (file.startsWith('src/')) allowApiDocs(sourceCode, file, allowed);
         for (const comment of sourceCode.getAllComments()) {
-          if (!isAllowedComment(comment, filePath, sourceCode)) {
-            context.report({ loc: comment.loc, messageId: 'disallowed' });
+          if (!allowed.has(comment) && !isException(comment, file)) {
+            report({ loc: comment.loc, messageId: 'disallowed' });
           }
         }
       },

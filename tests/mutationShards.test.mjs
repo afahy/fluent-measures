@@ -10,21 +10,21 @@ const parser = [
   'helper',
   'function canStart() {}',
   'helper',
+  'function writeExp() {}',
   'export function parseMeasurement(input) { return input; }',
   'function readNumber() {}',
-  'function expression() {}',
   '',
 ].join('\n');
 const tokenizer = [
   'helper',
   'function checkUnitPreceding() {}',
-  'function scanNumberRun() {}',
-  'function scanOther() {}',
   'helper',
+  'function scanOther() {}',
   'function scanPiece() {}',
   'export function openTokens() {}',
   '',
 ].join('\n');
+const vocab = ['helper', 'export const isHotMark = () => false;', ''].join('\n');
 
 describe('whole-file mutation coverage', () => {
   it('proves complementary ranges cover all source text', () => {
@@ -48,11 +48,15 @@ describe('whole-file mutation coverage', () => {
 });
 
 describe('mutation shard boundaries', () => {
-  it('names the ten shards that the CI matrix runs and the report job collects', () => {
+  it('names the twelve shards that CI and release-candidate run and collect', () => {
+    expect.assertions(5);
     const ci = readFileSync('.github/workflows/ci.yml', 'utf8');
-    expect(shards).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
-    expect(ci).toContain(`shard: [${shards.join(', ')}]`);
-    expect(ci).toContain(`for shard in ${shards.join(' ')}; do`);
+    const rc = readFileSync('.github/workflows/release-candidate.yml', 'utf8');
+    expect(shards).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12']);
+    for (const workflow of [ci, rc]) {
+      expect(workflow).toContain(`shard: [${shards.join(', ')}]`);
+      expect(workflow).toContain(`for shard in ${shards.join(' ')}; do`);
+    }
   });
 
   it('follows the top-level parser boundaries after helpers move', () => {
@@ -66,21 +70,23 @@ describe('mutation shard boundaries', () => {
       4: [range(0, 0)],
       5: false,
       6: false,
-      7: [range(1, 2)],
-      8: [range(3, 3)],
-      9: [range(4, 4)],
-      10: [range(5, 6)],
+      7: false,
+      8: false,
+      9: false,
+      10: [range(1, 2)],
+      11: [range(3, 4)],
+      12: [range(5, 6)],
     });
   });
 
   it('starts a range at the first overload of its function', () => {
     const overloaded = parser.replace(
-      'export function parseMeasurement(input) { return input; }',
-      'export function parseMeasurement(input: string): string;\nexport function parseMeasurement(input) { return input; }'
+      'function writeExp() {}',
+      'function writeExp(a: number): void;\nfunction writeExp() {}'
     );
-    expect(selection('7', 'src/parseMeasurement.ts', overloaded)).toEqual([range(1, 2)]);
-    expect(selection('8', 'src/parseMeasurement.ts', overloaded)).toEqual([range(3, 4)]);
-    expect(selection('9', 'src/parseMeasurement.ts', overloaded)).toEqual([range(5, 5)]);
+    expect(selection('10', 'src/parseMeasurement.ts', overloaded)).toEqual([range(1, 2)]);
+    expect(selection('11', 'src/parseMeasurement.ts', overloaded)).toEqual([range(3, 5)]);
+    expect(selection('12', 'src/parseMeasurement.ts', overloaded)).toEqual([range(6, 7)]);
   });
 
   it('follows the top-level tokenizer boundaries after helpers move', () => {
@@ -89,23 +95,51 @@ describe('mutation shard boundaries', () => {
     );
     expect(selected).toEqual({
       1: [range(0, 0)],
-      2: [range(1, 1)],
-      3: [range(2, 2)],
-      4: [range(3, 4)],
-      5: [range(5, 5)],
-      6: [range(6, 7)],
+      2: [range(1, 2)],
+      3: [range(4, 4)],
+      4: [range(3, 3)],
+      5: [range(5, 6)],
+      6: false,
       7: false,
       8: false,
       9: false,
       10: false,
+      11: false,
+      12: false,
     });
   });
 
-  it('gives each other file, whole, to one shard', () => {
-    expect.assertions(8);
-    for (const file of ['src/units.ts', 'src/new.ts', 'constructor', 'toString']) {
-      expect(shards.filter(shard => selection(shard, file, 'export {};\n'))).toEqual(['6']);
-      expect(selection('6', file, 'export {};\n')).toBe(true);
+  it('splits src/vocab.ts cleanly across shards 7 and 8', () => {
+    const selected = Object.fromEntries(
+      shards.map(shard => [shard, selection(shard, 'src/vocab.ts', vocab)])
+    );
+    expect(selected).toEqual({
+      1: false,
+      2: false,
+      3: false,
+      4: false,
+      5: false,
+      6: false,
+      7: [range(0, 0)],
+      8: [range(1, 2)],
+      9: false,
+      10: false,
+      11: false,
+      12: false,
+    });
+  });
+
+  it('assigns dedicated whole files and gives each other file, whole, to shard 5', () => {
+    expect.assertions(14);
+    expect(shards.filter(shard => selection(shard, 'src/units.ts', 'export {};\n'))).toEqual(['6']);
+    expect(selection('6', 'src/units.ts', 'export {};\n')).toBe(true);
+    for (const file of ['src/numberSpan.ts', 'src/wordsToNumber.ts']) {
+      expect(shards.filter(shard => selection(shard, file, 'export {};\n'))).toEqual(['9']);
+      expect(selection('9', file, 'export {};\n')).toBe(true);
+    }
+    for (const file of ['src/matchUnit.ts', 'src/new.ts', 'constructor', 'toString']) {
+      expect(shards.filter(shard => selection(shard, file, 'export {};\n'))).toEqual(['5']);
+      expect(selection('5', file, 'export {};\n')).toBe(true);
     }
   });
 
@@ -128,13 +162,13 @@ describe('mutation shard boundaries', () => {
     [
       'boundaries in another order',
       parser
-        .replace('function readNumber() {}', 'function swap() {}')
-        .replace('function expression() {}', 'function readNumber() {}')
-        .replace('function swap() {}', 'function expression() {}'),
+        .replace('function writeExp() {}', 'function swap() {}')
+        .replace('function readNumber() {}', 'function writeExp() {}')
+        .replace('function swap() {}', 'function readNumber() {}'),
       /out of order/,
     ],
   ])('rejects %s in each shard', (_name, source, message) => {
-    expect.assertions(10);
+    expect.assertions(12);
     for (const shard of shards) {
       expect(() => selection(shard, 'src/parseMeasurement.ts', source)).toThrow(message);
     }
@@ -151,7 +185,14 @@ describe('mutation shard boundaries', () => {
 
   it('reads the source files that Stryker mutates', () => {
     expect(sources).toEqual(
-      expect.arrayContaining(['src/parseMeasurement.ts', 'src/tokenize.ts', 'src/units.ts'])
+      expect.arrayContaining([
+        'src/parseMeasurement.ts',
+        'src/tokenize.ts',
+        'src/vocab.ts',
+        'src/units.ts',
+        'src/numberSpan.ts',
+        'src/wordsToNumber.ts',
+      ])
     );
   });
 
@@ -169,17 +210,19 @@ describe('mutation shard boundaries', () => {
     );
   });
 
-  it('starts each range of the large files at a top-level declaration', () => {
-    expect.assertions(10);
-    const starts = ['src/parseMeasurement.ts', 'src/tokenize.ts'].flatMap(file => {
+  it('starts each range of the split files at a top-level declaration', () => {
+    expect.assertions(9);
+    const starts = ['src/parseMeasurement.ts', 'src/tokenize.ts', 'src/vocab.ts'].flatMap(file => {
       const lines = readFileSync(file, 'utf8').split('\n');
       return shards
         .map(shard => selection(shard, file, lines.join('\n')))
         .filter(Array.isArray)
-        .map(([selected]) => lines[selected.start.line])
-        .slice(1);
+        .map(([selected]) => selected.start.line)
+        .sort((a, b) => a - b)
+        .slice(1)
+        .map(line => lines[line]);
     });
-    expect(starts).toHaveLength(9);
-    for (const line of starts) expect(line).toMatch(/^(?:export )?function \w+\(/);
+    expect(starts).toHaveLength(8);
+    for (const line of starts) expect(line).toMatch(/^(?:export )?(?:function \w+\(|const \w+ =)/);
   });
 });

@@ -1,5 +1,14 @@
 import {
+  advance,
+  dropMark,
   getBigDigits,
+  k0,
+  m0,
+  m1,
+  markTop,
+  peekKind,
+  restoreMark,
+  saveMark,
   T_A,
   T_AN,
   T_AND,
@@ -8,55 +17,66 @@ import {
   T_MULT,
   T_NUM_WORD,
   T_POINT,
-  tokBase,
-  tokKind,
-  tokMeta,
-  tokVal,
+  T_TDOT_NUM,
+  TF_ADJ,
+  tv,
 } from './tokenize';
 
-export let spanInvalidAt = 0;
+const isNumericKind = (k: number): boolean => k > 0 && k <= T_POINT;
+const isDigitKind = (k: number): boolean => k <= T_TDOT_NUM;
 
-function fail(at: number): null {
-  spanInvalidAt = at;
+let spanFirstAndMark = -1;
+export let spanFirstAndVal = 0;
+
+export function consumeFirstAndMark(): number {
+  const mark = spanFirstAndMark;
+  spanFirstAndMark = -1;
+  return mark;
+}
+
+function abort(base: number): null {
+  dropMark(base);
   return null;
 }
 
-export function readNumberSpan(start: number, end: number): number | null {
-  const base = tokBase;
-  let bodyStart = start;
-  const k0 = tokKind[base + start];
-  if (k0 === T_A || k0 === T_AN) {
-    let next = start + 1;
-    // Stryker disable next-line ConditionalExpression,EqualityOperator: next >= end below rejects any out-of-range result.
-    while (next < end && tokKind[base + next] === 45) next++;
-    if (next >= end || (tokKind[base + next] !== T_NUM_WORD && tokKind[base + next] !== T_MULT))
-      return fail(start);
-    bodyStart = next;
-  }
-
-  if (tokKind[base + bodyStart] === T_AND) return fail(bodyStart);
-
-  let halfIdx = 0;
-  for (let i = bodyStart + 1; i < end; i++) {
-    if (tokKind[base + i] === T_HALF) {
-      halfIdx = i;
-      break;
+function step(): number {
+  const prev = k0;
+  advance();
+  if (k0 === 45 && (m0 & TF_ADJ) !== 0) {
+    const nk = peekKind();
+    if (
+      (m1 & TF_ADJ) !== 0 &&
+      (((isNumericKind(nk) || nk === 46) && !isDigitKind(prev)) ||
+        (nk > T_TDOT_NUM && nk <= T_POINT))
+    ) {
+      advance();
     }
   }
+  return k0;
+}
 
-  let trimEnd = end;
-  if (halfIdx) {
-    let beforeHalfA = halfIdx - 1;
-    while (tokKind[base + beforeHalfA] === 45) beforeHalfA--;
-    if (tokKind[base + beforeHalfA] !== T_A) return fail(bodyStart);
-    let beforeHalfAnd = beforeHalfA - 1;
-    while (tokKind[base + beforeHalfAnd] === 45) beforeHalfAnd--;
-    if (tokKind[base + beforeHalfAnd] !== T_AND) return fail(bodyStart);
-    trimEnd = beforeHalfAnd;
+function matchAHalf(): boolean {
+  if (k0 !== T_A) return false;
+  const aMark = saveMark();
+  if (step() === T_HALF) {
+    step();
+    return true;
+  }
+  restoreMark(aMark);
+  return false;
+}
+
+export function readNumberSpan(trackFirstAnd: boolean): number | null {
+  const base = markTop;
+  if (k0 === T_AND || k0 === T_HALF) return null;
+  if (k0 === T_A || k0 === T_AN) {
+    const nk = step();
+    if (nk !== T_NUM_WORD && nk !== T_MULT) return null;
   }
 
-  let pointIdx = -1;
-  let andAt = 0;
+  let firstAndMark = -1;
+  let firstAndVal = 0;
+  let pendingAndMark = -1;
   let wordCount = 0;
   let prevWordNum = 0;
   let prevMult = 0;
@@ -64,23 +84,32 @@ export function readNumberSpan(start: number, end: number): number | null {
   let hasThousand = false;
   let total = 0;
   let current = 0;
+  let mode = 0;
 
-  for (let i = bodyStart; i < trimEnd; i++) {
-    const slot = base + i;
-    const k = tokKind[slot];
-    if (k === 45) continue;
+  while (isNumericKind(k0)) {
+    const k = k0;
     if (k === T_AND) {
-      if (andAt) return fail(andAt);
-      andAt = i;
+      if (pendingAndMark >= 0) break;
+      const valSoFar = total + current;
+      if (trackFirstAnd && firstAndMark < 0) {
+        firstAndMark = saveMark();
+        firstAndVal = valSoFar;
+      }
+      pendingAndMark = saveMark();
+      step();
+      if (matchAHalf()) {
+        dropMark(pendingAndMark);
+        pendingAndMark = -1;
+        mode = 2;
+        break;
+      }
       continue;
     }
-    andAt = 0;
     if (k === T_POINT) {
-      pointIdx = i;
-      break;
-    }
-    const val = tokVal[slot];
-    if (k <= T_NUM_WORD) {
+      if (!Number.isInteger(total + current)) break;
+      mode = 1;
+    } else if (k <= T_NUM_WORD) {
+      const val = tv[0];
       const wordNum = k === T_NUM_WORD ? val : 0;
       if (wordCount > 0) {
         if (wordCount === 1 && prevWordNum > 0 && prevWordNum < 10 && wordNum >= 20) {
@@ -90,62 +119,86 @@ export function readNumberSpan(start: number, end: number): number | null {
           prevMult
             ? val >= prevMult
             : !(prevWordNum >= 10 && prevWordNum % 10 === 0 && val > 0 && val < 10)
-        )
-          return fail(i);
+        ) {
+          break;
+        }
       }
       current += val;
       prevWordNum = wordNum;
       prevMult = 0;
-      wordCount++;
     } else if (k === T_MULT) {
+      const val = tv[0];
+      if (val === 100 ? hasHundred : hasThousand) break;
       if (val === 100) {
-        if (hasHundred) return fail(i);
         hasHundred = true;
         current = (current || 1) * 100;
       } else {
-        if (hasThousand) return fail(i);
         hasThousand = true;
         hasHundred = false;
         total += (current || 1) * 1000;
         current = 0;
       }
       prevMult = val;
-      wordCount++;
-    } else return fail(i);
+    } else {
+      break;
+    }
+    if (pendingAndMark >= 0) {
+      dropMark(pendingAndMark);
+      pendingAndMark = -1;
+    }
+    wordCount++;
+    step();
+    if (mode) break;
   }
 
-  if (andAt) return fail(andAt);
+  if (pendingAndMark >= 0) {
+    restoreMark(pendingAndMark);
+    dropMark(base);
+    return total + current;
+  }
 
-  let wholeVal = wordCount ? total + current : 0;
-  if (pointIdx >= 0) {
-    if (!Number.isInteger(wholeVal)) return fail(pointIdx);
+  let wholeVal = total + current;
+
+  if (mode === 1) {
     let digits = '';
-    for (let i = pointIdx + 1; i < trimEnd; i++) {
-      const slot = base + i;
-      const k = tokKind[slot];
-      if (k === 45) continue;
-      if (k === T_INT) {
-        const dCount = tokMeta[slot] >>> 4;
-        digits += dCount ? String(tokVal[slot]).padStart(dCount, '0') : getBigDigits(slot);
-      } else if (k === T_NUM_WORD && tokVal[slot] < 10) {
-        digits += String(tokVal[slot]);
-      } else return fail(i);
+    while (isNumericKind(k0)) {
+      const pk = k0;
+      if (pk === T_INT || (pk === T_NUM_WORD && tv[0] < 10)) {
+        const dCount = pk === T_INT ? m0 >>> 4 : 1;
+        digits += dCount ? String(tv[0]).padStart(dCount, '0') : getBigDigits();
+        step();
+      } else {
+        if (pk === T_AND) {
+          const andMark = saveMark();
+          step();
+          if (matchAHalf()) {
+            if (trackFirstAnd && firstAndMark < 0) firstAndMark = andMark;
+            else dropMark(andMark);
+            mode = 2;
+            break;
+          }
+          restoreMark(andMark);
+        }
+        break;
+      }
     }
-    if (!digits) return fail(trimEnd);
+    if (!digits) return abort(base);
     wholeVal += Number(`0.${digits}`);
   }
 
-  if (!halfIdx) return wholeVal;
-  if (!Number.isInteger(wholeVal)) return fail(bodyStart);
-
-  let value = wholeVal + 0.5;
-  let previous = wholeVal;
-  for (let i = halfIdx + 1; i < end; i++) {
-    const k = tokKind[base + i];
-    if (k === 45) continue;
-    if (k !== T_MULT || tokVal[base + i] <= previous) return fail(i);
-    previous = tokVal[base + i];
-    value *= previous;
+  if (mode === 2) {
+    if (!Number.isInteger(wholeVal)) return abort(base);
+    let previous = wholeVal;
+    wholeVal += 0.5;
+    while (isNumericKind(k0)) {
+      if (k0 !== T_MULT || tv[0] <= previous) break;
+      previous = tv[0];
+      wholeVal *= previous;
+      step();
+    }
   }
-  return value;
+
+  spanFirstAndMark = firstAndMark;
+  spanFirstAndVal = firstAndVal;
+  return wholeVal;
 }

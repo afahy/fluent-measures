@@ -8,25 +8,33 @@ import { fullInventory, mutantKey } from './mutation-inventory.mjs';
 
 const parser = 'src/parseMeasurement.ts';
 const tokenizer = 'src/tokenize.ts';
+const vocab = 'src/vocab.ts';
+const units = 'src/units.ts';
+const numberSpan = 'src/numberSpan.ts';
+const wordsToNumber = 'src/wordsToNumber.ts';
 const splits = {
   [tokenizer]: [
     ['1'],
     ['2', 'function checkUnitPreceding('],
-    ['3', 'function scanNumberRun('],
     ['4', 'function scanOther('],
-    ['5', 'function scanPiece('],
-    ['6', 'export function openTokens('],
+    ['3', 'function scanPiece('],
+    ['5', 'export function openTokens('],
   ],
   [parser]: [
     ['4'],
-    ['7', 'function canStart('],
-    ['8', 'export function parseMeasurement('],
-    ['9', 'function readNumber('],
-    ['10', 'function expression('],
+    ['10', 'function canStart('],
+    ['11', 'function writeExp('],
+    ['12', 'function readNumber('],
   ],
+  [vocab]: [['7'], ['8', 'export const isHotMark =']],
 };
-const others = '6';
-export const shards = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
+const wholeFiles = {
+  [units]: '6',
+  [numberSpan]: '9',
+  [wordsToNumber]: '9',
+};
+const others = '5';
+export const shards = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'];
 const inputsPath = 'reports/mutation-inputs/inventory.json';
 const reportPath = 'reports/mutation/mutation.json';
 const cachePath = 'reports/stryker-incremental.json';
@@ -35,13 +43,15 @@ const read = file => JSON.parse(readFileSync(file, 'utf8'));
 const write = (file, value) => writeFileSync(file, JSON.stringify(value));
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const run = () => {
-  const values = ['GITHUB_RUN_ID', 'GITHUB_SHA'].map(key => process.env[key]);
+  const sha = process.env.MUTATION_SHA ?? process.env.GITHUB_SHA;
+  const values = [process.env.GITHUB_RUN_ID, sha];
   if (values.some(value => !value)) throw new Error('Missing CI run identity');
   return values.join('-');
 };
 
 export function selection(shard, file, source) {
   if (!shards.includes(shard)) throw new Error(`Unknown mutation shard ${shard}`);
+  if (Object.hasOwn(wholeFiles, file)) return shard === wholeFiles[file];
   const split = Object.hasOwn(splits, file) ? splits[file] : undefined;
   if (!split) return shard === others;
   const lines = source.split('\n');
@@ -282,7 +292,7 @@ async function main() {
       attempt: Number(process.env.GITHUB_RUN_ATTEMPT),
       ...(await fullInventory()),
     };
-    for (const file of Object.keys(splits)) {
+    for (const file of [...Object.keys(splits), ...Object.keys(wholeFiles)]) {
       if (!inventory.files[file]) throw new Error(`Missing ${file} in inventory`);
     }
     for (const [file, result] of Object.entries(inventory.files)) {
@@ -301,10 +311,12 @@ async function main() {
       if (!Array.isArray(selected)) return [];
       return selected.map(range => `${file}:${range.start.line + 1}-${range.end.line + 1}`);
     });
+    const dedicated = Object.entries(wholeFiles)
+      .filter(([, owner]) => owner === shard)
+      .map(([file]) => file);
+    const excluded = [...Object.keys(splits), ...Object.keys(wholeFiles)].map(file => `!${file}`);
     const mutate = (
-      shard === others
-        ? [...config().mutate, ...Object.keys(splits).map(file => `!${file}`), ...ranges]
-        : ranges
+      shard === others ? [...config().mutate, ...excluded, ...ranges] : [...dedicated, ...ranges]
     ).join(',');
     if (!mutate) throw new Error(`Mutation shard ${shard} selects no file`);
     rmSync(cachePath, { force: true });

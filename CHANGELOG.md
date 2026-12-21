@@ -1,5 +1,28 @@
 # @afahy/fluent-measures
 
+## 0.4.0
+
+### Minor Changes
+
+- b312d83: Add batch and columnar parsing APIs: `parseMeasurements`, `parseMeasurementsColumnar`, `UNIT_CODES`, `TYPE_CODES`, and the `MeasurementColumns`, `UnitCode`, and `MeasurementTypeCode` types. Both batch functions validate `options` once per call and match `parseMeasurement` across all inputs, while `parseMeasurementsColumnar` writes ASCII fast-path values directly into `Float64Array` and `Uint8Array` columns without per-row result object allocations.
+- 193dd5b: Add `createMeasurementParser(options?)` (with `CreateMeasurementParserOptions` and `MeasurementParser` types) to pre-validate options once upfront and support opt-in per-parser bounded, clone-safe caching via `cacheSize` and `maxCachedInputLength`.
+
+### Patch Changes
+
+- f8defe7: Speed up parsing of common plain-ASCII height and weight inputs (such as `180 lbs` and `5'11"`); no results change.
+- b7144c6: Speed up fallback parsing for curly quotes, decimal commas, spoken numbers, Unicode fractions, paired measurements and fuzzy inputs using a compiled flat-trie vocabulary. Results are unchanged.
+- a47e60a: Skip compound-part parsing at the end of scalar feet and meter measurements, and fast-path ASCII dash checks when joining compound parts. Results are unchanged.
+- ea8ffb6: Speed up `parseMeasurement` by hoisting per-call helper closures to module scope, skipping options validation when options are omitted, and replacing the retired-options allocation loop with direct property checks. Results and thrown errors are unchanged.
+- fc4d045: Reject invalid leading inputs before tokenizing and scan remaining tokens lazily on demand so prose, quote-wrapped strings, negative numbers and long invalid inputs return `null` faster. Results are unchanged.
+- 41f4e8b: Defer internal regular expression and lookup table initialization until each parser path runs, reducing module import and cold-start latency.
+- 6b9b6ff: Speed up number parsing in `parseMeasurement` without changing results.
+- 617238b: Speed up fallback tokenization for pairs, prose, commas, and fractions without changing parser results.
+- 7f4f6da: Speed up tokenization by skipping full-width and unit-symbol form normalization on inputs without form characters and handling ASCII whitespace without falling through to the Unicode piece matcher. Results are unchanged.
+- ae58a03: Parse measurements faster, especially with `fuzzy: true`. Results are unchanged.
+- 7b40cb5: Speed up fallback parsing by fusing the flat-trie scanner and parser into a zero-copy pull-based LL(2) streaming state machine with lightweight cursor checkpoints. Results are unchanged.
+- 487f3fd: Shorten the JSDoc on `parseMeasurement` and the exported types, and document each `ParseOptions` and `ParsedValue` property, so editors show brief hover docs. Results are unchanged.
+- 865ce4e: Make the internal types more exact. Results and exported types don't change.
+
 ## 0.3.1
 
 ### Patch Changes
