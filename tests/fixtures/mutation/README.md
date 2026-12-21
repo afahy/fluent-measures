@@ -68,34 +68,44 @@ Use the project's Stryker config with the absolute JSON reporter plugin, `concur
 `GITHUB_RUN_ATTEMPT=1`, `GITHUB_SHA=head` and `GITHUB_OUTPUT` to a temporary file. Then:
 
 1. Run `node <repo>/.github/scripts/mutation-shards.mjs inventory`.
-2. For each of `parse-start`, `parse-end`, `tokenize`, `rest`, run `prepare <shard>`, read `mutate`
-   from the output file, and run the installed Stryker CLI with
+2. For each of the ten shards `1` to `10`, run `prepare <shard>`, read `mutate` from the output
+   file, and run the installed Stryker CLI with
    `run <repo>/.github/scripts/stryker-shard.config.mjs --incremental --mutate "$mutate"`.
 3. Run `pack <shard> <exit-status>` and put its `reports/mutation-shard.json` in
    `reports/shards/<shard>/mutation-shard.json`.
 4. Run `merge`. A separate ordinary full Stryker run has identical mutant identities and statuses.
 
-The expectations follow from the test assertions and directives, independently of the merger:
+The fixture sources have each boundary line of `mutation-shards.mjs`, so that each shard has a
+range. Each function between two boundaries returns `!value`, and a test checks it with `true` and
+`false`. Stryker thus makes two mutants for it, the empty block and `value`, and the test kills
+both. The expectations follow from the test assertions and directives, independently of the
+merger:
 
-- The first parser range contains two killed `negate` mutants and the killed boolean on line 341.
-- The second range begins with the top-level `parseMeasurement` on line 342. Its empty block is
-  killed; its four condition changes survive because the test only checks for a defined result.
-- Both `tokenize` mutants are killed.
-- Both `other.ts` mutants are killed. `new.ts`'s unimported boolean has no coverage. `explained.ts`'s boolean is ignored with a reason.
-  `types.ts` has no mutants but is fully selected by the last shard.
+- Shards 1, 2, 3 and 5 each have one line of `tokenize.ts`: two killed mutants each.
+- Shard 4 has the first parser range, lines 1 to 341: the two killed `negate` mutants and the
+  killed boolean on line 341. It also has line 4 of `tokenize.ts`, with two killed mutants.
+- Shard 6 has the last range of `tokenize.ts`, with two killed mutants, and each other file. Both
+  `other.ts` mutants are killed. `new.ts`'s unimported boolean has no coverage. `explained.ts`'s
+  boolean is ignored with a reason. `types.ts` has no mutants but is fully selected.
+- Shards 7, 9 and 10 each have one parser function: two killed mutants each. The export list on
+  the last line has no mutant.
+- Shard 8 begins with the top-level `parseMeasurement` on line 343. Its empty block is killed; its
+  four condition changes survive because the test only checks for a defined result.
 
-There are 14 mutants: 8 killed, 4 survived, 1 with no coverage and 1 ignored. The aggregate score
-is 8/13 = 61.5384…%, so merge exits 1 at 98. Each shard exits 0 with its break check disabled.
+There are 30 mutants: 24 killed, 4 survived, 1 with no coverage and 1 ignored. The aggregate score
+is 24/29 = 82.7586…%, so merge exits 1 at 98. Each shard exits 0 with its break check disabled.
 The ordinary full run also exits 1 at the same score. Stryker IDs restart in each shard; identity
 uses file, location, mutator and replacement instead. Test IDs are remapped with their definitions.
 
-Using the merged report as the next shared input reuses 3/3, 5/5, 2/2 and 3/4 results respectively.
-The ignored result is an early result rather than a reused one. Removing the changed parser from
-that shared input via `mutation-check.mjs --prepare` forces both parser ranges to retest, while
-other files still reuse results. Ordinary fixture tests require neither a second Stryker run nor
-network access. `tests/mutationJob.test.ts` exercises the real merge and prepare commands against
-these reports, including missing, duplicate, stale, stopped and incomplete artifacts;
-`tests/mutationShards.test.mjs` checks the whole-file coverage proof directly.
+Using the merged report as the next shared input reuses each result of each shard but shard 6,
+which reuses 5/6. The ignored result is an early result rather than a reused one. Removing the
+changed parser from that shared input via `mutation-check.mjs --prepare` forces the five parser
+ranges to retest, while shard 4 still reuses its two tokenizer results and other files still reuse
+theirs. Ordinary fixture tests require neither a second Stryker run nor network access.
+`tests/mutationJob.test.ts` exercises the real merge and prepare commands against these reports,
+including missing, duplicate, stale, stopped and incomplete artifacts;
+`tests/mutationShards.test.mjs` checks the shard boundaries and the whole-file coverage proof
+directly.
 
 ## Parser and git coordinates
 

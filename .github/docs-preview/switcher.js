@@ -1,4 +1,3 @@
-/* global common, palettes, URL, location, document, localStorage, MutationObserver, history, window, navigator */
 const url = new URL(location.href);
 const root = document.documentElement;
 const storageKey = 'fluent-measures:palette';

@@ -52,6 +52,7 @@ const cases: ReadmeCase[] = [
       raw: '150 lbs',
     },
   },
+  { section: 'Usage', input: 'not a measurement', expected: null },
   {
     section: 'Usage',
     input: 'five foot ten',
@@ -133,7 +134,6 @@ const cases: ReadmeCase[] = [
       raw: '5 foots 10 inc',
     },
   },
-  { section: 'Usage', input: 'not a measurement', expected: null },
   { section: 'Limits', input: '12st 4lb', expected: null },
   { section: 'Limits', input: '150-180 lbs', expected: null },
   { section: 'Limits', input: '70 kg (154 lbs)', expected: null },

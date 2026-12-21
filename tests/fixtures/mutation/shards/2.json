@@ -1,0 +1,153 @@
+{
+  "run": "fixture-head",
+  "inventory": "33cac57d1639e23353c4b0b7d651169385dc6e29ad2f53e6d64a555525ad9963",
+  "shard": "2",
+  "state": "complete",
+  "report": {
+    "files": {
+      "src/tokenize.ts": {
+        "language": "typescript",
+        "mutants": [
+          {
+            "id": "0",
+            "mutatorName": "BlockStatement",
+            "replacement": "{}",
+            "statusReason": "expected undefined to be false // Object.is equality",
+            "status": "Killed",
+            "static": false,
+            "testsCompleted": 1,
+            "killedBy": ["9"],
+            "coveredBy": ["9"],
+            "location": {
+              "end": {
+                "column": 63,
+                "line": 2
+              },
+              "start": {
+                "column": 45,
+                "line": 2
+              }
+            }
+          },
+          {
+            "id": "1",
+            "mutatorName": "BooleanLiteral",
+            "replacement": "value",
+            "statusReason": "expected true to be false // Object.is equality",
+            "status": "Killed",
+            "static": false,
+            "testsCompleted": 1,
+            "killedBy": ["9"],
+            "coveredBy": ["9"],
+            "location": {
+              "end": {
+                "column": 60,
+                "line": 2
+              },
+              "start": {
+                "column": 54,
+                "line": 2
+              }
+            }
+          }
+        ],
+        "source": "export const tokenize = (value: boolean) => !value;\nfunction checkUnitPreceding(value: boolean) { return !value; }\nfunction scanNumberRun(value: boolean) { return !value; }\nfunction scanOther(value: boolean) { return !value; }\nfunction scanPiece(value: boolean) { return !value; }\nexport function openTokens(value: boolean) { return !value; }\nexport { checkUnitPreceding, scanNumberRun, scanOther, scanPiece };\n"
+      }
+    },
+    "schemaVersion": "1.0",
+    "thresholds": {
+      "high": 99,
+      "low": 98,
+      "break": null
+    },
+    "testFiles": {
+      "tests/units.test.ts": {
+        "tests": [
+          {
+            "id": "0",
+            "name": "negates"
+          },
+          {
+            "id": "1",
+            "name": "edge"
+          },
+          {
+            "id": "2",
+            "name": "picks"
+          },
+          {
+            "id": "3",
+            "name": "tokenizes"
+          },
+          {
+            "id": "4",
+            "name": "explains"
+          },
+          {
+            "id": "5",
+            "name": "other"
+          },
+          {
+            "id": "6",
+            "name": "starts"
+          },
+          {
+            "id": "7",
+            "name": "reads"
+          },
+          {
+            "id": "8",
+            "name": "expresses"
+          },
+          {
+            "id": "9",
+            "name": "checks unit preceding"
+          },
+          {
+            "id": "10",
+            "name": "scans number runs"
+          },
+          {
+            "id": "11",
+            "name": "scans other tokens"
+          },
+          {
+            "id": "12",
+            "name": "scans pieces"
+          },
+          {
+            "id": "13",
+            "name": "opens tokens"
+          }
+        ],
+        "source": "import { expect, it } from 'vitest';\nimport { negate, edge, parseMeasurement as pick } from '../src/parseMeasurement';\nimport { canStart, readNumber, expression } from '../src/parseMeasurement';\nimport { tokenize, checkUnitPreceding, scanNumberRun, scanOther, scanPiece, openTokens } from '../src/tokenize';\nimport { explained } from '../src/explained';\nimport { other } from '../src/other';\nconst inverts = (invert: (value: boolean) => boolean): void => {\n  expect(invert(true)).toBe(false);\n  expect(invert(false)).toBe(true);\n};\nit('negates', () => { inverts(negate); });\nit('edge', () => { expect(edge).toBe(true); });\nit('picks', () => { expect(pick(1)).toBeDefined(); });\nit('tokenizes', () => { inverts(tokenize); });\nit('explains', () => { expect(explained).toBe(true); });\nit('other', () => { inverts(other); });\nit('starts', () => { inverts(canStart); });\nit('reads', () => { inverts(readNumber); });\nit('expresses', () => { inverts(expression); });\nit('checks unit preceding', () => { inverts(checkUnitPreceding); });\nit('scans number runs', () => { inverts(scanNumberRun); });\nit('scans other tokens', () => { inverts(scanOther); });\nit('scans pieces', () => { inverts(scanPiece); });\nit('opens tokens', () => { inverts(openTokens); });\n"
+      }
+    },
+    "filesRead": {
+      "gh-output": false,
+      "package.json": false,
+      "src/explained.ts": false,
+      "src/new.ts": false,
+      "src/other.ts": false,
+      "src/parseMeasurement.ts": false,
+      "src/tokenize.ts": [
+        {
+          "start": {
+            "line": 1,
+            "column": 0
+          },
+          "end": {
+            "line": 1,
+            "column": 9007199254740991
+          }
+        }
+      ],
+      "src/types.ts": false,
+      "src/unrelated.test.ts": false,
+      "stryker.config.json": false,
+      "tests/units.test.ts": false,
+      "vitest.config.mjs": false
+    }
+  },
+  "attempt": 1
+}

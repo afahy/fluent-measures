@@ -46,10 +46,11 @@ inputs and this repo's `pnpm` scripts. Then decide:
 - Not worth fixing: reply with the reason and list it in the PR body.
 - Caused by this PR, or covered by its ticket: fix it with a regression test and push.
 - Covered by another open ticket: comment on that ticket.
+- If Linear is unavailable, record the finding and failing inputs in the PR or report.
 - Otherwise: file a Linear ticket in the current milestone with the failing inputs and a "must
   not change" list, labeled `agent-ready`, or `needs-decision` if it needs a "Stop and ask"
   decision (pull-request skill).
-- For a bug that reached `main`, name in the ticket the check that should have caught it. The fix
+- For a bug that reached `main`, name the check that should have caught it. The fix
   PR adds or strengthens that check.
 
 Start each comment you post with `Agent:`. Reply to each bot thread, and resolve each thread

@@ -1,9 +1,9 @@
-export const NUMBER_WORD_LIST =
+const NUMBER_WORD_LIST =
   'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety';
 
 let numberWords: Map<string, number> | undefined;
 
-export const getNumberWords = (): Map<string, number> =>
+const getNumberWords = (): Map<string, number> =>
   numberWords ||
   (numberWords = new Map(
     NUMBER_WORD_LIST.split(' ').map((word, index): [string, number] => [
@@ -12,8 +12,10 @@ export const getNumberWords = (): Map<string, number> =>
     ])
   ));
 
-export const multiplierValue = (word: string | undefined): number =>
-  word === 'hundred' ? 100 : word === 'thousand' ? 1000 : 0;
+export const MULTIPLIERS = new Map<string, number>([
+  ['hundred', 100],
+  ['thousand', 1000],
+]);
 
 export interface NumberReading {
   value: number | null;

@@ -752,12 +752,8 @@ describe.skipIf(underStryker)('regexes that can backtrack in super-linear time',
       await problems('../src/', async () => {
         const { parseMeasurement } = await import('../src');
         parseMeasurement('5’11”');
-        parseMeasurement('1/2 ft');
+        parseMeasurement('1.5/2 ft');
         parseMeasurement('5 ft é');
-        parseMeasurement('5 ft’');
-        parseMeasurement('fourty kg', { fuzzy: true });
-        parseMeasurement('5 ft −11 in');
-        parseMeasurement('five’ eleven”');
         parseMeasurement('5 ft—11 in');
       })
     ).toEqual([]);

@@ -8,9 +8,9 @@ import {
   type ParseOptions,
   type Unit,
 } from '../src';
+import * as numberSpan from '../src/numberSpan';
 import { parseAsciiFast } from '../src/parseMeasurement';
 import * as tokenizer from '../src/tokenize';
-import * as numbers from '../src/wordsToNumber';
 
 const PARITY_RUNS = {
   numRuns: env.STRYKER_MUTATOR_WORKER === undefined ? 500 : 40,
@@ -273,6 +273,9 @@ describe('parseAsciiFast direct behavior', () => {
     '180 lb_',
     '60 k\u0167',
     '5 f\u6674',
+    '5 \u01fa',
+    '5 \u212ags3',
+    '5 c\u025b',
     '180 d\u6862',
     '180 l\u6c42',
     '5 ft 11 a\u696e',
@@ -345,6 +348,9 @@ describe('parseMeasurement ASCII fast path integration', () => {
   it.each([
     '60 k\u0167',
     '5 f\u6674',
+    '5 \u01fa',
+    '5 \u212ags3',
+    '5 c\u025b',
     '180 d\u6862',
     '180 l\u6c42',
     '5 ft 11 a\u696e',
@@ -372,11 +378,11 @@ describe('parseMeasurement ASCII fast path integration', () => {
     ['72', { defaultUnit: 'in' }, 72, 'in', 'height'],
     ['180 lbs', { fuzzy: true }, 180, 'lb', 'weight'],
   ] as readonly (readonly [string, ParseOptions | undefined, number, Unit, MeasurementType])[])(
-    'parses %j without calling openTokens, tokenize, or readNumberTokens',
+    'parses %j without calling openTokens, tokenize, or readNumberSpan',
     (raw, options, value, unit, type) => {
       const openSpy = vi.spyOn(tokenizer, 'openTokens');
       const tokenizeSpy = vi.spyOn(tokenizer, 'tokenize');
-      const numberSpy = vi.spyOn(numbers, 'readNumberTokens');
+      const numberSpy = vi.spyOn(numberSpan, 'readNumberSpan');
       try {
         expect(parseMeasurement(raw, options)).toMatchObject({ value, unit, type, raw });
         expect(openSpy).not.toHaveBeenCalled();

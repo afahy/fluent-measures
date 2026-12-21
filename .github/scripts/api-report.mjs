@@ -53,7 +53,7 @@ async function main() {
   }
   console.error(
     `::error::The exported types changed. A change to a type that src/index.ts exports needs ` +
-      `the maintainer's approval. When the ticket has it, run \`pnpm check:api --update\` and ` +
+      `the maintainer's approval. After approval, run \`pnpm check:api --update\` and ` +
       `commit ${REPORT}.`
   );
   process.exitCode = 1;
