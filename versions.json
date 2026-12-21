@@ -1,5 +1,5 @@
 {
-  "current": "0.3.1",
+  "current": "0.4.0",
   "releases": {
     "0.2.0": {
       "version": "0.2.0",
@@ -62,6 +62,30 @@
         "site.css": "0dc9f063c105b8ef2feda8ce8a77d3d5565a773bb393f0f1a94fac17c5f3c0ca",
         "tailwind.config.cjs": "696e933205a491ab4f81d30fb8af32de51491381c5292f537023007b0cedad9c",
         "tailwind.css": "b260ea61d89841d4dc626d3831ecd92b3901e84f45ff920ab47766967b62a481"
+      }
+    },
+    "0.4.0": {
+      "version": "0.4.0",
+      "revision": "bb49b337da2f071a211f55c8dff269f277aa0284",
+      "integrity": "sha512-vsFQ7b1OwwOPHs2S2caspuMKdEtDjAK3dCN8HuMNIce7modnNjwZ8XWy7rjP+JRbZySidFXBJ7LaBH23obTIrw==",
+      "verification": "reproduced-package-and-release-examples",
+      "files": {
+        "PARSING.md": "87f77de1fc848484aa55d88749b94f8040efc83e387b51658b0601abb346e278",
+        "README.md": "7b90bf938be61fc179c138349bd19b17feecacdfa8f6a7cc9495968f76852029",
+        "accessibility.md": "da5c28d7401da8c73c7b2846a6784540e59b44b79fc3204934d286751afd063f",
+        "fonts/OFL.txt": "37784b44044a4ffd9256702b7c0982c37e5c8887ba90c6dca0479aea93dc898d",
+        "fonts/ibm-plex-mono-400-latin.woff2": "7ced53420784c93cecccb7c27237594f0e41e5a7990581565f0aef8eda9e9d2f",
+        "fonts/ibm-plex-mono-400i-latin.woff2": "8d151e9318acda67b8177ea35aa3f9e35f030aaa3c3c09b5028c32891a881548",
+        "fonts/ibm-plex-mono-500-latin.woff2": "6e618344335cc436ffd25deba4f4cb5a60ca6c3a4832e67f236ca43922f74eea",
+        "fonts/ibm-plex-mono-600-latin.woff2": "cecb8f0bc58b996a828bc0a23e2814e4acec33f0f531adf565c0248e242061e1",
+        "fonts/ibm-plex-sans-latin.woff2": "e2291e842cf5af167122a22881a740c7f2dda7716f1e8cd76680264f4a859470",
+        "index.html": "6f2a079469bb57782ec53c23efb7057bdd714c1bf608f26f4adc5ab21ef65b27",
+        "llms.txt": "0a8daa685bc2cf987652011405d56432bca58dbc6cb9513e873811e835e0dff5",
+        "og.png": "a4a54efe7c39905e12b62b177224bcfe7fcd794126820203e29096e5bb6973ac",
+        "release.json": "6e1649ac595523708a8c94f3e4e1ac55bd5744a353653624b59c7beb76ea86b0",
+        "site.css": "2e0d76577632511a3976fa0cf3ddaacba60d20a48dd0502f77d2d8340e328d9a",
+        "tailwind.config.cjs": "1fef68ee4aa821479a95ca42d5297312651a9abb51acbe466860db00240c87c9",
+        "tailwind.css": "20bc337bc11695ecd03267f27dc5d2c6191dda64d281efb6565546a76883ca2b"
       }
     }
   }

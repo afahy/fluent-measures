@@ -1,12 +1,12 @@
 # Parsing rules
 
-Documented package: **@afahy/fluent-measures@0.3.1**.
-Source revision: [89c9a2b437c7c93e5738cfc89303bee6647b3eef](https://github.com/afahy/fluent-measures/tree/89c9a2b437c7c93e5738cfc89303bee6647b3eef).
+Documented package: **@afahy/fluent-measures@0.4.0**.
+Source revision: [bb49b337da2f071a211f55c8dff269f277aa0284](https://github.com/afahy/fluent-measures/tree/bb49b337da2f071a211f55c8dff269f277aa0284).
 
-[Documentation](https://afahy.github.io/fluent-measures/versions/0.3.1/) · [Markdown reference](https://afahy.github.io/fluent-measures/versions/0.3.1/README.md) · [Parsing rules](https://afahy.github.io/fluent-measures/versions/0.3.1/PARSING.md) · [Agent index (llms.txt)](https://afahy.github.io/fluent-measures/versions/0.3.1/llms.txt)
+[Documentation](https://afahy.github.io/fluent-measures/versions/0.4.0/) · [Markdown reference](https://afahy.github.io/fluent-measures/versions/0.4.0/README.md) · [Parsing rules](https://afahy.github.io/fluent-measures/versions/0.4.0/PARSING.md) · [Agent index (llms.txt)](https://afahy.github.io/fluent-measures/versions/0.4.0/llms.txt)
 
 This file gives the rules that `parseMeasurement` uses to read text, with examples. For the basic
-use, see the [README](https://afahy.github.io/fluent-measures/versions/0.3.1/README.md).
+use, see the [README](https://afahy.github.io/fluent-measures/versions/0.4.0/README.md).
 
 The examples in this file and in the README are the public specification. A test checks each
 result that they show.
@@ -381,3 +381,28 @@ To add an entry, it must meet all of these rules:
 Add a test with and without `fuzzy`, and corpus entries for both.
 
 `fuzziness` is retired. Any defined value throws a migration error that names `fuzzy: true`.
+
+## Reusable Parsers
+
+`createMeasurementParser(options)` applies the exact same parsing rules as
+`parseMeasurement(input, options)` and produces identical results for every input. It validates
+`ParseOptions`, `cacheSize` and `maxCachedInputLength` once when the parser is created, rather
+than on each call. When `cacheSize` is a positive safe integer, the parser caches results for
+strings up to `Math.min(maxCachedInputLength, maxLength)` UTF-16 code units (default 64) in a
+private bounded `Map` with oldest-first eviction, returning a fresh clone on every miss and hit.
+
+## Batch Parsing
+
+`parseMeasurements` and `parseMeasurementsColumnar` apply the exact same entry grammar, unit
+conversions and `ParseOptions` rules as `parseMeasurement` to every element of an input array.
+
+- `inputs` must be an array. Non-array values throw `TypeError` before `options` is read.
+- `options` is validated once per call in the same order as `parseMeasurement`, including when
+  `inputs` is empty or contains non-string elements.
+- Each element is read via standard index access (`inputs[i]`) and string elements are checked
+  against `maxLength` independently. Non-string values and unset elements (such as ordinary sparse
+  array holes) produce `null` in `parseMeasurements`, and `NaN` with unit code `0`
+  (`UNIT_CODES.none`) and type code `0` (`TYPE_CODES.none`) in `parseMeasurementsColumnar`.
+- Valid entries in `parseMeasurementsColumnar` write the exact same `value` into `values`,
+  `UNIT_CODES[unit]` into `units` (`1` = `ft`, `2` = `in`, `3` = `cm`, `4` = `m`, `5` = `lb`,
+  `6` = `kg`), and `TYPE_CODES[type]` into `types` (`1` = `height`, `2` = `weight`).

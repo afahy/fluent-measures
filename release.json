@@ -1,6 +1,6 @@
 {
-  "version": "0.3.1",
-  "revision": "89c9a2b437c7c93e5738cfc89303bee6647b3eef",
-  "integrity": "sha512-ChKDWTcS6MKIaNXBRiAOgqKmY+K45dUxxTbJtDc3Xpu6s36PS6jsSft3LcoH1aYxqd+1USbTotBaa9xY1ry0Xw==",
+  "version": "0.4.0",
+  "revision": "bb49b337da2f071a211f55c8dff269f277aa0284",
+  "integrity": "sha512-vsFQ7b1OwwOPHs2S2caspuMKdEtDjAK3dCN8HuMNIce7modnNjwZ8XWy7rjP+JRbZySidFXBJ7LaBH23obTIrw==",
   "verification": "reproduced-package-and-release-examples"
 }
