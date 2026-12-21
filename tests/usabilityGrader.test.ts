@@ -5,9 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-const grader = fileURLToPath(
-  new URL('../.claude/skills/usability-hill-climb/grade.mjs', import.meta.url)
-);
+const grader = fileURLToPath(new URL('../.github/scripts/usability/grade.mjs', import.meta.url));
 const prediction = {
   withDefaultUnit: { cm: { value: 1.8, unit: 'cm' }, m: { value: 1.8, unit: 'm' } },
   withCmAppended: { value: 1.8, unit: 'cm' },

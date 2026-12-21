@@ -180,7 +180,7 @@ if (caught.length > 0) {
   }
   for (const [path, { line, code }] of ignoredTypeErrors) {
     console.log(
-      `::notice::${escapeData(path)} fails the type check against the base branch (${code} on line ${line}), but that doesn't count because it isn't in a type assertion. For a type-level regression test, use expectTypeOf, assertType or @ts-expect-error. The test also needs an expect (rule 10 in .claude/skills/pull-request/SKILL.md).`
+      `::notice::${escapeData(path)} fails the type check against the base branch (${code} on line ${line}), but that doesn't count because it isn't in a type assertion. For a type-level regression test, use expectTypeOf, assertType or @ts-expect-error. The test also needs an expect.`
     );
   }
   setResult(ran.size > 0 ? 'not-caught' : 'no-tests');

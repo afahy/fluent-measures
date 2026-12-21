@@ -127,8 +127,8 @@ describe('spellcheck and config coverage', () => {
     expect(markdownFiles.filter(file => !isSpellchecked(file))).toEqual(NOT_SPELLCHECKED);
   });
 
-  it('spellchecks the skills and no other folder below .claude', () => {
-    expect(isSpellchecked('.claude/skills/a/SKILL.md')).toBe(true);
+  it('spellchecks GitHub templates and excludes local notes', () => {
+    expect(isSpellchecked('.github/pull_request_template.md')).toBe(true);
     expect(isSpellchecked('.claude/notes/a.md')).toBe(false);
   });
 
@@ -209,12 +209,12 @@ describe('spellcheck and config coverage', () => {
 
   it('references only existing directories in tsconfig.json include and cspell.json ignorePaths', () => {
     const tsconfig = readJson('tsconfig.json') as { include: string[] };
-    const generated = new Set(['coverage', 'dist', 'build', 'reports']);
+    const generated = new Set(['coverage', 'dist', 'build', 'reports', '.claude/worktrees']);
     const missingTs = tsconfig.include
       .map(glob => glob.split('/')[0])
       .filter(dir => !existsSync(join(root, dir)));
     const missingCspell = cspell.ignorePaths
-      .map(glob => glob.split('/')[0])
+      .map(glob => glob.replace(/\/\*\*$/, ''))
       .filter(dir => !generated.has(dir) && !existsSync(join(root, dir)));
     expect(missingTs).toEqual([]);
     expect(missingCspell).toEqual([]);
@@ -225,13 +225,9 @@ describe('repository references in docs and tooling', () => {
   const docs = markdownFiles.filter(file => file !== 'CHANGELOG.md' && !file.startsWith('tests/'));
   const workflows = workflowFiles().filter(file => repoFiles.includes(file));
   const tooling = repoFiles.filter(file =>
-    [
-      '.github/scripts/**/*.mjs',
-      '.claude/skills/**/*.{mjs,sh}',
-      '.husky/**',
-      'eslint-rules/**/*.js',
-      'eslint.config.js',
-    ].some(glob => matchesGlob(file, glob))
+    ['.github/scripts/**/*.{mjs,sh}', '.husky/**', 'eslint-rules/**/*.js', 'eslint.config.js'].some(
+      glob => matchesGlob(file, glob)
+    )
   );
   const pkg = readJson('package.json') as { scripts: Record<string, string> };
   const scripts = new Set(Object.keys(pkg.scripts));
@@ -410,6 +406,26 @@ describe('repository references in docs and tooling', () => {
       'docs/index.html',
     ]);
   });
+
+  it.each([
+    ['ci', 'ci-ok'],
+    ['commitlint', 'conventional-commits'],
+    ['regression-test', 'regression-test'],
+    ['evidence', 'evidence'],
+  ])(
+    'requires the %s check on the current head against main even with a ready status',
+    (file, id) => {
+      const { jobs } = parseWorkflow(readText(`.github/workflows/${file}.yml`));
+      const job = jobs?.[id];
+      expect(job).toBeDefined();
+      const name = job && 'name' in job ? String(job.name) : id;
+      const rule =
+        readText('AGENTS.md')
+          .split(/^- /m)
+          .find(item => item.includes('`' + name + '`')) ?? '';
+      expect(rule.replace(/\s+/g, ' ')).toMatch(/targets `main`.*current head.*even if .*`ready`/);
+    }
+  );
 
   const rootFile = /`([\w.-]+\.(?:json|md|[cm]?js|ts|ya?ml))`/g;
   it.each(['AGENTS.md', 'features/README.md'])('names only tracked root files in %s', file => {

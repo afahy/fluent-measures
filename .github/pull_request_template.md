@@ -1,33 +1,16 @@
 # Description
 
-<!-- Summarize the change, the reason for it and each decision that you made. -->
+<!-- What changed, why, and what decisions did you make? -->
 
 <!-- Optional reference: "Fixes #n" for a GitHub issue, "Fixes AFA-n" for a Linear ticket,
 or "Part of AFA-n" for partial work. Omit the line when there is no issue or ticket. -->
 
-## Type of change
+## Changed results
 
-<!-- Delete the options that don't apply. -->
+<!-- Use a bullet list for unexpected parser results and confirm the rest were requested.
+If all changes were requested, write "- All changes were requested." outside the comment.
+Remove this section if no results changed. -->
 
-- [ ] Bug fix (non-breaking change which fixes an issue)
-- [ ] New feature (non-breaking change which adds functionality)
-- [ ] Breaking change (fix or feature that would cause existing functionality to not work as expected)
-- [ ] This change requires a documentation update
+## Testing
 
-## How Has This Been Tested?
-
-<!-- List the commands that you ran, so that a reviewer can run them again. For a bug fix, say that the new regression test fails on `main` and passes with the fix. -->
-
--
-
-## Checklist:
-
-- [ ] My pull request title follows the Conventional Commits format
-- [ ] My code follows the style guidelines of this project
-- [ ] I have performed a self-review of my own code
-- [ ] I have commented my code, particularly in hard-to-understand areas
-- [ ] I have made corresponding changes to the documentation
-- [ ] My changes generate no new warnings
-- [ ] I have added tests that prove my fix is effective or that my feature works
-- [ ] New and existing unit tests pass locally with my changes
-- [ ] I have added a changeset with `pnpm changeset`, or as a file in `.changeset/`
+<!-- List commands and outcomes. For a bug fix, confirm the regression test fails on main and passes with the fix. -->

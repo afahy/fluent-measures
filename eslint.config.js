@@ -43,7 +43,6 @@ const NODE_SCRIPTS = [
   'commitlint*.js',
   'eslint-rules/**/*.js',
   '.github/scripts/**/*.mjs',
-  '.claude/skills/**/*.mjs',
 ];
 const CDP_BROWSER_SCRIPTS = [
   '.github/scripts/docs-{controls,focus,menu-focus,no-script-navigation,palettes,sweep}.mjs',
@@ -131,10 +130,6 @@ export default [
     plugins: {
       local: { rules: { 'no-code-comments': noCodeComments, 'vitest-chains': vitestChains } },
     },
-  },
-  {
-    // Skill scripts include instructions for the agents that run them.
-    ignores: ['.claude/skills/**'],
     rules: { 'local/no-code-comments': 'error' },
   },
   {
@@ -314,7 +309,7 @@ export default [
         {
           selector:
             "CallExpression[callee.object.name='expect'][callee.property.name='assertions'][arguments.0.value=0]",
-          message: 'A test must reach an expect (rule 10 in .claude/skills/pull-request/SKILL.md).',
+          message: 'A test must reach an expect.',
         },
       ],
       'vitest/valid-expect': ['error', { maxArgs: 2 }],

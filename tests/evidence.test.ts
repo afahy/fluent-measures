@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   addedIgnores,
@@ -406,6 +407,23 @@ describe('package and limit changes', () => {
 });
 
 describe('listsChangedResults', () => {
+  const template = readFileSync('.github/pull_request_template.md', 'utf8');
+  it.each([
+    ['no answer', '', false],
+    ['all requested', '- All changes were requested.', true],
+    ['an unexpected result', '- 5 ft now returns null. The rest were requested.', true],
+    ['a table', '| Input | main | PR |\n| --- | --- | --- |\n| 5 ft | a | b |', true],
+    ['a hidden list', '<!--\n- All changes were requested.\n-->', false],
+    [
+      'a hidden example and a visible answer',
+      '<!-- - example -->\n- All changes were requested.',
+      true,
+    ],
+  ])('reads the template with its guidance retained and %s', (_, answer, found) => {
+    const body = template.replace('## Testing', `${answer}\n\n## Testing`);
+    expect(listsChangedResults(body)).toBe(found);
+  });
+
   it.each([
     ['a heading', '## Description\n\n### Changed results\n\n- a', true],
     ['a line', 'Changed results: only the ones that AFA-1 asks for.', true],
@@ -419,8 +437,43 @@ describe('listsChangedResults', () => {
     ['no list', 'This changes some results.', false],
     ['words in a sentence', 'It lists the changed results below.', false],
     ['an empty body', '', false],
+    ['an entirely hidden section', '<!--\n## Changed results\n- a\n-->', false],
+    ['a hidden inline answer', 'Changed results: <!-- none beyond the request -->', false],
+    ['a list only under Testing', '## Testing\n\nChanged results:\n- a', false],
+    [
+      'hidden guidance before Testing',
+      '# Description\n## Changed results\n<!--\n- a\n-->\n## Testing\n- ran tests',
+      false,
+    ],
+    [
+      'a nested testing discussion',
+      '# Description\n### Testing considerations\n## Changed results\n- a',
+      true,
+    ],
+    ['a nested Testing heading', '# Description\n### Testing\n## Changed results\n- a', true],
+    [
+      'a similarly named section',
+      '# Description\n## Testing considerations\n## Changed results\n- a',
+      true,
+    ],
+    ['a hidden boundary', '# Description\n<!--\n## Testing\n-->\n## Changed results\n- a', true],
+    [
+      'an answer under Testing with trailing spaces',
+      '# Description\r\n## Testing  \r\nChanged results: a',
+      false,
+    ],
     ['an empty heading', '# Description\n\n### Changed results\n\n## Type of change\n', false],
     ['a marker with only a colon', '**Changed results:**\n\nSee the tests.', false],
+    [
+      'results under Description before Testing',
+      '# Description\n\nPart of AFA-1\n\n## Changed results\n\n- a\n\n## Testing\n\n- pnpm check',
+      true,
+    ],
+    [
+      'an empty results section followed by testing notes',
+      '# Description\n\n## Changed results\n\n## Testing\n\nChanged results: checked locally',
+      false,
+    ],
     [
       'a list after "Type of change"',
       '# Description\n\nText.\n\n## Type of change\n\nChanged results: a',

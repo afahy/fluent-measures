@@ -373,11 +373,13 @@ export function scriptsRun(workflows, read) {
 }
 
 export function listsChangedResults(body) {
-  const lines = body.split(/\r?\n/);
+  const lines = body.replace(/<!--[\s\S]*?(?:-->|$)/g, '').split(/\r?\n/);
   const start = lines.findIndex(line => /^#{1,6}[ \t]*Description\b/i.test(line));
   const after = lines.slice(start + 1);
-  const end = after.findIndex(line => /^#{1,6}[ \t]*Type of change\b/i.test(line));
-  const section = start === -1 ? lines : end === -1 ? after : after.slice(0, end);
+  const end = after.findIndex(line =>
+    /^##[ \t]+Testing[ \t]*$|^#{1,6}[ \t]*Type of change\b/i.test(line)
+  );
+  const section = end === -1 ? after : after.slice(0, end);
   const marker =
     /^[ \t]*(?:#{1,6}[ \t]*|[-*+][ \t]+|\d+[.)][ \t]+)?(?:\*\*|__|\*|_)?Changed results(?![a-z])(.*)$/i;
   return section.some((line, index) => {
@@ -747,8 +749,8 @@ function main() {
     console.log(
       `::error::${escapeData(
         `The PR changes ${results} results, and its body has no "Changed results" list. ` +
-          'Add a "Changed results" line or heading under "Description", list each result that ' +
-          "the request doesn't cover, and confirm that the remaining changes were requested."
+          'Under "## Changed results" before "## Testing", list unexpected changes as bullets ' +
+          'and confirm the rest were requested. If all were requested, write "- All changes were requested."'
       )}`
     );
     process.exitCode = 1;

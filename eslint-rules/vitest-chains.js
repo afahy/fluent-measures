@@ -16,8 +16,8 @@ const WRAPPERS = new Set([
 
 const MESSAGES = {
   constant: 'A constant condition always skips the test or always runs it. Use a real one.',
-  mark: "Don't mark a test as expected to fail or as a todo (rule 3 in .claude/skills/pull-request/SKILL.md).",
-  skip: "Don't skip a test (rule 3 in .claude/skills/pull-request/SKILL.md).",
+  mark: "Don't mark a test as expected to fail or as a todo.",
+  skip: "Don't skip a test.",
 };
 
 function propertyName(member) {

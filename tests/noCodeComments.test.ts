@@ -86,6 +86,7 @@ describe('local/no-code-comments', () => {
     ['tests/lintFormats.test.ts', '// With CI=true, read the file from disk.'],
     ['bench/x.ts', 'export const x = 1; /* note */'],
     ['.github/scripts/example.mjs', 'export const x = 1; // note'],
+    ['.github/scripts/usability/grade.mjs', '// Grade answers.json against a private answer key.'],
     ['eslint-rules/example.js', '/* note */'],
     ['.size-limit.cjs', '// budget'],
     ['eslint.config.js', '/* note */'],
@@ -175,7 +176,7 @@ describe('local/no-code-comments', () => {
       '/** @type {Array<{ a: number, b?: { c: string } }>} */\nexport const items = [];',
     ],
     ['.github/scripts/example.mjs', '#!/usr/bin/env node\nexport const x = "/* text */";'],
-    ['.claude/skills/example/grade.mjs', '// Skill instructions.'],
+    ['.github/scripts/usability/grade.mjs', '/** @type {number} */\nexport const limit = 1;'],
   ])('allows exceptions in %s (%s)', { timeout: 30_000 }, async (file, code) => {
     expect(await lint(file, code)).toEqual([]);
   });

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { parseWorkflow } from './workflowSteps';
 
 const workflow = readFileSync('.github/workflows/claude-review.yml', 'utf8');
 
@@ -9,6 +10,14 @@ function rules(flag: string): string[] {
 }
 
 describe('Claude review workflow', () => {
+  it('only reviews non-draft PRs targeting main when opened or marked ready', () => {
+    const { on, jobs } = parseWorkflow(workflow);
+    expect(on).toEqual({
+      pull_request: { branches: ['main'], types: ['opened', 'ready_for_review'] },
+    });
+    expect(jobs?.review).toMatchObject({ if: '${{ !github.event.pull_request.draft }}' });
+  });
+
   it('lets Claude post inline comments and nothing else without asking', () => {
     expect(rules('allowedTools')).toEqual(['mcp__github_inline_comment__create_inline_comment']);
   });
