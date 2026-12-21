@@ -1,4 +1,4 @@
-import { CODE_TO_UNIT, FUZZY_TYPOS, LABEL_ALIASES, UNIT_ALIASES } from './units';
+import { CODE_TO_UNIT, FUZZY_TYPOS, UNIT_ALIASES } from './units';
 
 export const T_EOF = 0;
 export const T_INT = 1;
@@ -97,7 +97,10 @@ export function ensureTrie(): void {
         alias,
         T_UNIT,
         unitId,
-        WF.OPENING | WF.ALLOW_DOT | compound | (LABEL_ALIASES.has(alias) ? WF.NEEDS_LABEL : 0)
+        WF.OPENING |
+          WF.ALLOW_DOT |
+          compound |
+          (alias === 'in' || alias === 'm' ? WF.NEEDS_LABEL : 0)
       );
       if (alias.length > 3 && !/(?:re|me)s?$/.test(alias)) {
         buckets[code - 97].push([alias, unitId]);
@@ -147,11 +150,15 @@ export function walkTrie(src: string, start: number, end: number): number {
 }
 
 const FRAC_2150 = '17191:132315253545165618385878';
-const SLASH_FRACTION =
-  /(?<![\d/⁄.])(?:(\d+(?:\.\d+)?|\.\d+)\s+|(?=[\d.])(?<![\p{L}'"′″]\s*))(\d+(?:\.\d+)?|\.\d+)[/⁄](\d+(?:\.\d+)?|\.\d+)(?![\d/⁄])/gu;
 const UNICODE_FRACTION = /(?<![\d/.])(?:(\d+(?:\.\d+)?|\.\d+)\s*)?([¼-¾⅐-⅞↉])(\d+)?/gu;
-const LABEL_NUMERALS = /^[\d.¼-¾⅐-⅞↉]*,/;
-const COMMA_NUMBER = /[.,]?\d(?:[\d.,]*\d)?/g;
+
+let slashFractionPattern: RegExp | undefined;
+const getSlashFraction = (): RegExp =>
+  slashFractionPattern ||
+  (slashFractionPattern = new RegExp(
+    String.raw`(?<![\d/⁄.])(?:(\d+(?:\.\d+)?|\.\d+)\s+|(?=[\d.])(?<![\p{L}'"′″]\s*))(\d+(?:\.\d+)?|\.\d+)[/⁄](\d+(?:\.\d+)?|\.\d+)(?![\d/⁄])`,
+    'gu'
+  ));
 
 export const digit = (code: number): boolean => code > 47 && code < 58;
 export const isAlpha = (code: number): boolean => (code | 32) > 96 && (code | 32) < 123;
@@ -250,11 +257,11 @@ export function readComplexNumber(
   labelFlag: boolean,
   quotedFlag: boolean
 ): string | undefined {
-  const skip = (labelFlag && LABEL_NUMERALS.exec(run)?.[0].length) || 0;
+  const skip = (labelFlag && /^[\d.¼-¾⅐-⅞↉]*,/.exec(run)?.[0].length) || 0;
   let valid = true as boolean;
   const commas =
     run.slice(0, skip) +
-    run.slice(skip).replace(COMMA_NUMBER, num => {
+    run.slice(skip).replace(/[.,]?\d(?:[\d.,]*\d)?/g, num => {
       if (!/,\d{1,3}(?!\d)/.test(num)) return num;
       if (!/^(?:\d{1,3}(?:,\d{3})+|\d*)(?:,\d{1,2}|\.\d*)?$/.test(num)) {
         valid = false;
@@ -275,7 +282,7 @@ export function readComplexNumber(
       }
     )
   )
-    .replace(SLASH_FRACTION, (text: string, whole = '', num: string, den: string) => {
+    .replace(getSlashFraction(), (text: string, whole = '', num: string, den: string) => {
       const value = String(+whole + +num / +den);
       return +num < +den && !text.includes('.') && !value.includes('e') ? value : 'x';
     })

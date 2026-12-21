@@ -71,7 +71,8 @@ Mitigations:
   `js/polynomial-redos`). Threat 4 says how CodeQL runs.
 - `tests/regexBacktracking.test.ts` checks each regular expression literal and `RegExp` call in `src/`
   with `recheck`, on each PR and each push to `main`. It fails when one can backtrack in super-linear
-  time, or when it cannot check a `RegExp` call, such as one in a function.
+  time, or when a `RegExp` call is neither a top-level call that loads nor a zero-argument lazy call
+  whose pattern and flags evaluate statically from constants and match what runs.
 
 Gaps:
 
@@ -82,9 +83,10 @@ Gaps:
   safe upper value.
 - The other timing tests cover only the patterns that they list, and the strings of
   `tests/unicodeFuzz.test.ts` are random. The regular expression test does not check slow code
-  outside regular expressions, or a string that code passes to `match` or `search` as a pattern. For
-  some regular expressions with a lookaround, `recheck` searches for an attack string and gives no
-  proof that none exists.
+  outside regular expressions, a string that code passes to `match` or `search` as a pattern, or an
+  indirect constructor lookup with a dynamic property key (such as `globalThis[name]`). For some
+  regular expressions with a lookaround, `recheck` searches for an attack string and gives no proof
+  that none exists.
 - No test measures memory.
 - The limit applies to each string element, not to the number of calls or batch size. For
   `parseMeasurements` and `parseMeasurementsColumnar`, the parser allocates output arrays of size

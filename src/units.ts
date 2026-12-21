@@ -65,8 +65,6 @@ export const UNIT_TYPES: Readonly<Record<Unit, MeasurementType>> = Object.assign
   TYPES
 );
 
-export const LABEL_ALIASES = new Set(['in', 'm']);
-
 export const ftToIn = (value: number): number => value * 12;
 
 export const inToFt = (value: number): number => value / 12;

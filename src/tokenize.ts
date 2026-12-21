@@ -126,12 +126,20 @@ export interface IntToken {
   meta: number;
 }
 
-const UNI_WORD_START = /[\p{L}\p{M}]/u;
-const UNI_WORD_CONT = /[\p{L}\p{M}\p{N}]/u;
-const UNI_LETTER = /\p{L}/u;
-const UNI_NUM = /\p{N}/u;
-const UNI_DASH = /\p{Dash}/u;
 const READ_PIECE = /[\d.]+|[^\d.]/gu;
+
+let uniWordCont: RegExp | undefined;
+let uniLetter: RegExp | undefined;
+let uniNum: RegExp | undefined;
+let uniDash: RegExp | undefined;
+
+function ensureUni(): void {
+  if (uniWordCont) return;
+  uniLetter = new RegExp('\\p{L}', 'u');
+  uniNum = new RegExp('\\p{N}', 'u');
+  uniDash = new RegExp('\\p{Dash}', 'u');
+  uniWordCont = new RegExp('[\\p{L}\\p{M}\\p{N}]', 'u');
+}
 
 type CursorMark = [
   number,
@@ -359,7 +367,8 @@ function checkUnitPreceding(start: number): boolean {
   const prev = buf.charCodeAt(number - 1);
   // Stryker disable next-line EqualityOperator: U+0080 is neither an ASCII letter nor a Unicode word character, so both branches return true.
   if (prev < 128) return !asciiLetter(prev);
-  return !UNI_WORD_CONT.test(prevChar(number));
+  ensureUni();
+  return !uniWordCont!.test(prevChar(number));
 }
 
 function wordEnd(src: string, end: number): boolean {
@@ -568,6 +577,7 @@ function scanNumberRun(at: number): number {
 }
 
 function scanUniWord(at: number, from: number): number {
+  ensureUni();
   let wEnd = from;
   // Stryker disable next-line ConditionalExpression,EqualityOperator: chAt(buf.length) returns 0 < 128 and breaks.
   while (wEnd < buf.length) {
@@ -575,10 +585,10 @@ function scanUniWord(at: number, from: number): number {
     // Stryker disable next-line EqualityOperator: U+0080 is not a Unicode word character, so both branches break.
     if (c < 128 || isUnicodeFraction(c)) break;
     const cl = cpLen(wEnd);
-    if (!UNI_WORD_CONT.test(buf.slice(wEnd, wEnd + cl))) break;
+    if (!uniWordCont!.test(buf.slice(wEnd, wEnd + cl))) break;
     wEnd += cl;
   }
-  lf = UNI_LETTER.test(prevChar(wEnd))
+  lf = uniLetter!.test(prevChar(wEnd))
     ? lf | LexFlag.QUOTED | LexFlag.LABEL
     : (lf | LexFlag.LABEL) & ~LexFlag.QUOTED;
   if (wEnd - at === 6 && buf.charCodeAt(wEnd - 1) === 0x017f) {
@@ -609,12 +619,12 @@ function scanOther(at: number, code: number): number {
   }
   const end = at + cpLen(at);
   const ch = buf.slice(at, end);
-  if (pending && UNI_WORD_CONT.test(ch)) pending += ch;
+  if (pending && uniWordCont!.test(ch)) pending += ch;
   else {
     closePending();
-    emit(UNI_DASH.test(ch) ? T_UDASH : T_OTHER, 0, 0);
+    emit(uniDash!.test(ch) ? T_UDASH : T_OTHER, 0, 0);
   }
-  lf &= ~(LexFlag.QUOTED | (UNI_NUM.test(ch) ? 0 : LexFlag.LABEL));
+  lf &= ~(LexFlag.QUOTED | (uniNum!.test(ch) ? 0 : LexFlag.LABEL));
   return end;
 }
 
@@ -710,7 +720,9 @@ function scanPiece(at: number): number {
   }
 
   const cl = cpLen(at);
-  return UNI_WORD_START.test(buf.slice(at, at + cl))
+  const ch = buf.slice(at, at + cl);
+  ensureUni();
+  return uniWordCont!.test(ch) && !uniNum!.test(ch)
     ? scanUniWord(at, at + cl)
     : scanOther(at, code);
 }
