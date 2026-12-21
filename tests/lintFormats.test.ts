@@ -211,7 +211,6 @@ it('skips build output at each depth and nested worktrees in the lint scripts', 
 
 describe('the lint config for each test format', () => {
   const eslint = new ESLint({ cwd: root });
-  // In CI the parser can read project files from disk instead of linting the supplied snippet.
   const textLinter = new ESLint({
     cwd: root,
     overrideConfig: {

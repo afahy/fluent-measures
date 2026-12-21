@@ -774,7 +774,6 @@ const inventoryFixture = JSON.parse(readFileSync(`${fixturePath}inventory.json`,
 const bundleFixtures = shardNames.map(
   shard => JSON.parse(readFileSync(`${fixturePath}${shard}.json`, 'utf8')) as Bundle
 );
-// Shard 4 has the first parser range, shard 5 the other files, and shard 11 the survivors.
 const shard = (bundles: Bundle[], name: string): Bundle => {
   const found = bundles.find(bundle => bundle.shard === name);
   if (!found) throw new Error(`No fixture for shard ${name}`);

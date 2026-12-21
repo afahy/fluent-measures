@@ -78,10 +78,10 @@ jobs:
             - The changed code has no bug: no wrong result, no throw and no security problem,
               such as a workflow that can leak a secret.
 
-            Agent tooling is each file in `.github/` and `.claude/`, and the tests of these files.
-            In agent tooling, report a problem only when it is a showstopper, is likely in normal
-            use, breaks something that works on `main`, or makes a merge or a required check
-            fail, or a required check pass when it should fail. Showstoppers include wrong results
+            For agent tooling (`.github/` and its tests), report problems observed in a real run,
+            even if rare. Give the evidence. Report other problems only if they are likely in
+            normal use, break behavior from `main`, block a merge, make a required check pass
+            or fail incorrectly, or are showstoppers. Showstoppers include wrong results
             for documented, tested or requested inputs, parser throws, broken builds or packages,
             failed required checks and security problems.
 

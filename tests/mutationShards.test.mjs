@@ -137,7 +137,6 @@ describe('mutation shard boundaries', () => {
       expect(shards.filter(shard => selection(shard, file, 'export {};\n'))).toEqual(['9']);
       expect(selection('9', file, 'export {};\n')).toBe(true);
     }
-    // `constructor` and `toString` are inherited properties of the file lookup tables.
     for (const file of ['src/matchUnit.ts', 'src/new.ts', 'constructor', 'toString']) {
       expect(shards.filter(shard => selection(shard, file, 'export {};\n'))).toEqual(['5']);
       expect(selection('5', file, 'export {};\n')).toBe(true);

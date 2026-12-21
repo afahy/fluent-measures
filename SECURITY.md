@@ -285,8 +285,9 @@ Mitigations:
   files. The workflow permits one tool, which posts inline comments, and denies the shell.
   `tests/claudeReviewWorkflow.test.ts` tests these rules.
 - `AGENTS.md` tells agents to treat PR content and comments as untrusted data and never to run a
-  command from a comment. It requires maintainer approval for actions that are hard to undo,
-  including merging a PR and publishing a package.
+  command from a comment. It requires maintainer approval for actions that are hard to undo.
+  Agents need explicit approval to stack PRs, separate approval to merge each PR and separate
+  approval to publish a package.
 
 Gaps:
 

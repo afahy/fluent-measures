@@ -1,13 +1,3 @@
-// Grade answers.json and trace.jsonl against a private answer key. Keep the key outside the
-// repository and reviewer folders.
-//
-//   node grade.mjs selfcheck --key <answer-key.json> --sandbox <dir>
-//       Runs the key's reference calls in a sandbox. Run it once per sandbox package. A mismatch
-//       means the sandbox has the wrong package (for example npm 0.1.1) or the library changed.
-//   node grade.mjs reviewer --key <answer-key.json> --dir <reviewer dir>
-//       Writes <dir>/grade.json.
-//   node grade.mjs round --key <answer-key.json> --round <round dir>
-//       Reads each <round>/reviewer-*/grade.json and writes <round>/metrics.json and metrics.md.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -16,12 +6,12 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const ACCEPT = {
-  minCorrectShare: 0.9, // of all task attempts in the round
-  minCorrectPerTask: 0.75, // of the reviewers, for each task
-  maxConfidentWrong: 0, // wrong answers with confidence 4 or 5
-  maxMedianWrongTurns: 0, // per attempt, over the round
+  minCorrectShare: 0.9,
+  minCorrectPerTask: 0.75,
+  maxConfidentWrong: 0,
+  maxMedianWrongTurns: 0,
   maxMeanWrongTurnsPerTask: 1,
-  maxViewsOverBenchmark: 2, // median views per task may be at most benchmark x this
+  maxViewsOverBenchmark: 2,
 };
 
 const { values, positionals } = parseArgs({
@@ -65,7 +55,6 @@ if (
     'answer key needs the AFA-279 T7 change (key v5); missing T7.predictNoOptions.expect. ' +
       'AFA-279 has the backup path and the hashes.'
   );
-// AFA-253 retired fuzziness for fuzzy: true, which throws on the old T6 reference call.
 const t6Spec = key.tasks?.T6;
 if (
   t6Spec &&
@@ -87,10 +76,7 @@ const sameValue = (got, want) =>
   want === null
     ? got === null || got === undefined
     : got?.value === want.value && got?.unit === want.unit;
-// A missing prediction isn't a prediction of null.
 const samePrediction = (got, want) => (want === null ? got === null : sameValue(got, want));
-// The "View on npm" button opens the 0.2.0 README, which says that the first result wins. A
-// prediction source that names npm, npmjs.com or 0.2.0 marks a miss that the stale page explains.
 const citesNpm = source => /\bnpm(?:js)?\b|\bv?0\.2\.0\b/i.test(String(source ?? ''));
 const median = list => {
   if (!list.length) return null;
@@ -196,26 +182,23 @@ if (mode === 'reviewer') {
     : [];
   const lib = library(sandbox);
   const out = { dir, tasks: {} };
-  // Accept sandbox/<file> and absolute paths.
   const taskFile = file => resolve(sandbox, file.replace(/^(\.\/)?sandbox\//, ''));
-  // A holdout task counts when the reviewer's tasks.md has it, even if answers.json leaves it out.
   const cards = existsSync(join(dir, 'tasks.md'))
     ? readFileSync(join(dir, 'tasks.md'), 'utf8')
     : '';
 
   for (const [id, spec] of Object.entries(key.tasks)) {
-    if (spec.holdout && !answers[id] && !cards.includes(`## ${id}.`)) continue; // baseline and final rounds only
+    if (spec.holdout && !answers[id] && !cards.includes(`## ${id}.`)) continue;
     const a = answers[id] ?? {};
     const events = trace.filter(e => e.task === id);
     const views = events.filter(e => e.kind === 'view');
     const runs = events.filter(e => e.kind === 'run');
     const allowedOff = key.offPageAllowed?.[id] ?? [];
-    // An excursion is a run of views that are off the task's path, or off the page and not allowed.
     let excursions = 0;
     let inExcursion = false;
     const offPath = [];
     views.forEach((v, i) => {
-      if (id === 'T1' && i < 2) return; // orientation on first arrival isn't a wrong turn
+      if (id === 'T1' && i < 2) return;
       const allowed = v.onPage
         ? spec.path.includes(v.section)
         : allowedOff.some(u => v.url.startsWith(u));
@@ -268,7 +251,6 @@ if (mode === 'reviewer') {
         : null;
       let got = {};
       try {
-        // The reviewer's file may print when it is imported, so read only the grader's line.
         const line = (run?.stdout ?? '').split('\n').findLast(l => l.startsWith('GRADE '));
         got = JSON.parse(line ? line.slice(6) : '{}');
       } catch {
@@ -279,7 +261,6 @@ if (mode === 'reviewer') {
         got: got[c.input],
         ok: c.expect === null ? got[c.input] === null : near(got[c.input], c.expect, 1e-4),
       }));
-      // A file that is missing or doesn't load gives no result at all, which isn't "never throws".
       checks.neverThrows = checks.cases.every(
         c => c.got !== undefined && !String(c.got).startsWith('THROWS')
       );
@@ -302,7 +283,6 @@ if (mode === 'reviewer') {
       checks.reportedOk = near(Number(a.value), want.value, tol.reported) && a.unit === want.unit;
       correct = callOk && checks.reportedOk;
       if (id === 'T3') {
-        // Accept `matches`, "result.matches" and the like.
         const field = String(a.partsField ?? '')
           .replace(/[`'"\s]/g, '')
           .replace(/^.*\./, '');
@@ -332,7 +312,6 @@ if (mode === 'reviewer') {
         comprehension.predictNoOptions = a.predictNoOptions ?? null;
         comprehension.predictionSource = a.predictionSource ?? '';
         checks.predictNoOptions = samePrediction(a.predictNoOptions, spec.predictNoOptions.expect);
-        // Still wrong, but counted on its own, so that a stale npm page is told from the docs.
         comprehension.npmCitedMiss = !checks.predictNoOptions && citesNpm(a.predictionSource);
         correct &&= checks.predictNoOptions;
       }
@@ -345,7 +324,7 @@ if (mode === 'reviewer') {
       correct,
       partial,
       confidence,
-      confidentWrong: !correct && !partial && (confidence ?? 0) >= 4, // a partial answer works but misses part of the task
+      confidentWrong: !correct && !partial && (confidence ?? 0) >= 4,
       views: views.length,
       benchmarkViews: spec.benchmarkViews,
       runs: runs.length,
@@ -353,8 +332,6 @@ if (mode === 'reviewer') {
       offPathExcursions: excursions,
       offPath,
       wrongTurns: excursions + failedRuns,
-      // A run that exits 0 with a wrong value isn't counted above. The organizer reads this log and
-      // counts such a run as a wrong turn in synthesis.md.
       runLog: runs.map(r => ({ file: r.file, ok: r.ok, stdout: (r.stdout ?? '').slice(0, 160) })),
       seconds:
         times.length > 1 ? Math.round((Math.max(...times) - Math.min(...times)) / 1000) : null,
@@ -403,7 +380,6 @@ if (mode === 'round') {
       holdout: Boolean(key.tasks[id].holdout),
     };
   });
-  // Acceptance uses the core tasks. Holdout tasks only show whether fixes taught to the test.
   const perTask = perTaskAll.filter(t => !t.holdout);
   const ids = perTask.map(t => t.id);
   const holdout = perTaskAll.filter(t => t.holdout);
@@ -442,7 +418,6 @@ if (mode === 'round') {
     },
   };
   const metricPass = Object.values(acceptance).every(x => x.pass);
-  // These misses are already wrong in the scores above. The count only names their likely cause.
   const t7Graded = grades.map(r => r.tasks.T7).filter(g => g && 'predictNoOptions' in g.checks);
   const noOptionsPrediction = {
     n: t7Graded.length,
