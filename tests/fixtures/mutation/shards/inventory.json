@@ -2,15 +2,18 @@
   "run": "fixture-head",
   "attempt": 1,
   "filesRead": {
-    "gh-output": false,
     "package.json": false,
     "src/explained.ts": true,
     "src/new.ts": true,
+    "src/numberSpan.ts": true,
     "src/other.ts": true,
     "src/parseMeasurement.ts": true,
     "src/tokenize.ts": true,
     "src/types.ts": true,
+    "src/units.ts": true,
     "src/unrelated.test.ts": false,
+    "src/vocab.ts": true,
+    "src/wordsToNumber.ts": true,
     "stryker.config.json": false,
     "tests/units.test.ts": false,
     "vitest.config.mjs": false
@@ -24,26 +27,44 @@
       "source": "export const orphan = true;\n",
       "mutants": []
     },
+    "src/numberSpan.ts": {
+      "source": "export const span = (value: boolean) => !value;\n",
+      "mutants": []
+    },
     "src/other.ts": {
       "source": "export const other = (value: boolean) => !value;\n",
       "mutants": []
     },
     "src/parseMeasurement.ts": {
-      "source": "export const negate = (value: boolean) => !value;\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nexport const edge = true;\nfunction canStart(value: boolean) { return !value; }\nexport function parseMeasurement(n: number) { return n > 0 ? 1 : 0; }\nfunction readNumber(value: boolean) { return !value; }\nfunction expression(value: boolean) { return !value; }\nexport { canStart, readNumber, expression };\n",
+      "source": "export const negate = (value: boolean) => !value;\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nexport const edge = true;\nfunction canStart(value: boolean) { return !value; }\nfunction writeExp(value: boolean) { return !value; }\nexport function parseMeasurement(n: number) { return n > 0 ? 1 : 0; }\nfunction readNumber(value: boolean) { return !value; }\nexport { canStart, writeExp, readNumber };\n",
       "mutants": []
     },
     "src/tokenize.ts": {
-      "source": "export const tokenize = (value: boolean) => !value;\nfunction checkUnitPreceding(value: boolean) { return !value; }\nfunction scanNumberRun(value: boolean) { return !value; }\nfunction scanOther(value: boolean) { return !value; }\nfunction scanPiece(value: boolean) { return !value; }\nexport function openTokens(value: boolean) { return !value; }\nexport { checkUnitPreceding, scanNumberRun, scanOther, scanPiece };\n",
+      "source": "export const tokenize = (value: boolean) => !value;\nfunction checkUnitPreceding(value: boolean) { return !value; }\nfunction scanOther(value: boolean) { return !value; }\nfunction scanPiece(value: boolean) { return !value; }\nexport function openTokens(value: boolean) { return !value; }\nexport { checkUnitPreceding, scanOther, scanPiece };\n",
       "mutants": []
     },
     "src/types.ts": {
       "source": "export type Unit = string;\n",
+      "mutants": []
+    },
+    "src/units.ts": {
+      "source": "export const unit = (value: boolean) => !value;\n",
+      "mutants": []
+    },
+    "src/vocab.ts": {
+      "source": "export function ensureTrie(value: boolean) { return !value; }\nexport const isHotMark = (value: boolean) => !value;\n",
+      "mutants": []
+    },
+    "src/wordsToNumber.ts": {
+      "source": "export const words = (value: boolean) => !value;\n",
       "mutants": []
     }
   },
   "mutants": [
     "[\"src/explained.ts\",2,26,2,30,\"BooleanLiteral\",\"false\"]",
     "[\"src/new.ts\",1,23,1,27,\"BooleanLiteral\",\"false\"]",
+    "[\"src/numberSpan.ts\",1,21,1,47,\"ArrowFunction\",\"() => undefined\"]",
+    "[\"src/numberSpan.ts\",1,41,1,47,\"BooleanLiteral\",\"value\"]",
     "[\"src/other.ts\",1,22,1,48,\"ArrowFunction\",\"() => undefined\"]",
     "[\"src/other.ts\",1,42,1,48,\"BooleanLiteral\",\"value\"]",
     "[\"src/parseMeasurement.ts\",1,23,1,49,\"ArrowFunction\",\"() => undefined\"]",
@@ -51,26 +72,32 @@
     "[\"src/parseMeasurement.ts\",341,21,341,25,\"BooleanLiteral\",\"false\"]",
     "[\"src/parseMeasurement.ts\",342,35,342,53,\"BlockStatement\",\"{}\"]",
     "[\"src/parseMeasurement.ts\",342,44,342,50,\"BooleanLiteral\",\"value\"]",
-    "[\"src/parseMeasurement.ts\",343,45,343,70,\"BlockStatement\",\"{}\"]",
-    "[\"src/parseMeasurement.ts\",343,54,343,59,\"ConditionalExpression\",\"true\"]",
-    "[\"src/parseMeasurement.ts\",343,54,343,59,\"ConditionalExpression\",\"false\"]",
-    "[\"src/parseMeasurement.ts\",343,54,343,59,\"EqualityOperator\",\"n >= 0\"]",
-    "[\"src/parseMeasurement.ts\",343,54,343,59,\"EqualityOperator\",\"n <= 0\"]",
-    "[\"src/parseMeasurement.ts\",344,37,344,55,\"BlockStatement\",\"{}\"]",
-    "[\"src/parseMeasurement.ts\",344,46,344,52,\"BooleanLiteral\",\"value\"]",
+    "[\"src/parseMeasurement.ts\",343,35,343,53,\"BlockStatement\",\"{}\"]",
+    "[\"src/parseMeasurement.ts\",343,44,343,50,\"BooleanLiteral\",\"value\"]",
+    "[\"src/parseMeasurement.ts\",344,45,344,70,\"BlockStatement\",\"{}\"]",
+    "[\"src/parseMeasurement.ts\",344,54,344,59,\"ConditionalExpression\",\"true\"]",
+    "[\"src/parseMeasurement.ts\",344,54,344,59,\"ConditionalExpression\",\"false\"]",
+    "[\"src/parseMeasurement.ts\",344,54,344,59,\"EqualityOperator\",\"n >= 0\"]",
+    "[\"src/parseMeasurement.ts\",344,54,344,59,\"EqualityOperator\",\"n <= 0\"]",
     "[\"src/parseMeasurement.ts\",345,37,345,55,\"BlockStatement\",\"{}\"]",
     "[\"src/parseMeasurement.ts\",345,46,345,52,\"BooleanLiteral\",\"value\"]",
     "[\"src/tokenize.ts\",1,25,1,51,\"ArrowFunction\",\"() => undefined\"]",
     "[\"src/tokenize.ts\",1,45,1,51,\"BooleanLiteral\",\"value\"]",
     "[\"src/tokenize.ts\",2,45,2,63,\"BlockStatement\",\"{}\"]",
     "[\"src/tokenize.ts\",2,54,2,60,\"BooleanLiteral\",\"value\"]",
-    "[\"src/tokenize.ts\",3,40,3,58,\"BlockStatement\",\"{}\"]",
-    "[\"src/tokenize.ts\",3,49,3,55,\"BooleanLiteral\",\"value\"]",
+    "[\"src/tokenize.ts\",3,36,3,54,\"BlockStatement\",\"{}\"]",
+    "[\"src/tokenize.ts\",3,45,3,51,\"BooleanLiteral\",\"value\"]",
     "[\"src/tokenize.ts\",4,36,4,54,\"BlockStatement\",\"{}\"]",
     "[\"src/tokenize.ts\",4,45,4,51,\"BooleanLiteral\",\"value\"]",
-    "[\"src/tokenize.ts\",5,36,5,54,\"BlockStatement\",\"{}\"]",
-    "[\"src/tokenize.ts\",5,45,5,51,\"BooleanLiteral\",\"value\"]",
-    "[\"src/tokenize.ts\",6,44,6,62,\"BlockStatement\",\"{}\"]",
-    "[\"src/tokenize.ts\",6,53,6,59,\"BooleanLiteral\",\"value\"]"
+    "[\"src/tokenize.ts\",5,44,5,62,\"BlockStatement\",\"{}\"]",
+    "[\"src/tokenize.ts\",5,53,5,59,\"BooleanLiteral\",\"value\"]",
+    "[\"src/units.ts\",1,21,1,47,\"ArrowFunction\",\"() => undefined\"]",
+    "[\"src/units.ts\",1,41,1,47,\"BooleanLiteral\",\"value\"]",
+    "[\"src/vocab.ts\",1,44,1,62,\"BlockStatement\",\"{}\"]",
+    "[\"src/vocab.ts\",1,53,1,59,\"BooleanLiteral\",\"value\"]",
+    "[\"src/vocab.ts\",2,26,2,52,\"ArrowFunction\",\"() => undefined\"]",
+    "[\"src/vocab.ts\",2,46,2,52,\"BooleanLiteral\",\"value\"]",
+    "[\"src/wordsToNumber.ts\",1,22,1,48,\"ArrowFunction\",\"() => undefined\"]",
+    "[\"src/wordsToNumber.ts\",1,42,1,48,\"BooleanLiteral\",\"value\"]"
   ]
 }

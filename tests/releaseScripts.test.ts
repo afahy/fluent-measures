@@ -6,6 +6,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -58,6 +59,7 @@ function fixture(options: Options = {}): {
   initial: string;
   events: () => string[];
   validate: () => SpawnSyncReturns<string>;
+  stage: (destination: string, extraEnv?: Record<string, string>) => SpawnSyncReturns<string>;
   artifact: string;
   hostedArtifact: string;
   run: (script?: string, args?: string[]) => SpawnSyncReturns<string>;
@@ -166,8 +168,12 @@ if (tool === 'npm' && args[0] === 'install') {
   const lock = { packages: { [name]: { integrity: digest(bytes) } } };
   writeFileSync('package-lock.json', JSON.stringify(lock));
 }
-if (tool === 'pnpm' && args[0] === 'test:package' &&
-    !existsSync(join(process.env.FLUENT_MEASURES_PACKAGE_DIR, 'node_modules/@afahy/fluent-measures/dist/index.js'))) process.exit(42);
+if (tool === 'pnpm' && args[0] === 'test:package') {
+  const target = process.env.FLUENT_MEASURES_PACKAGE_DIR
+    ? join(process.env.FLUENT_MEASURES_PACKAGE_DIR, 'node_modules/@afahy/fluent-measures/dist/index.js')
+    : 'dist/index.js';
+  if (!existsSync(target)) process.exit(42);
+}
 if (tool === 'npm' && args[0] === 'view') {
   if (args[2] !== 'versions' && readFileSync(log, 'utf8').split('\\n').filter(line => line.startsWith('npm view @afahy/fluent-measures@')).length <= (options.pendingReads ?? 0)) {
     console.log(JSON.stringify({ error: { code: 'E404' } }));
@@ -179,7 +185,7 @@ if (tool === 'npm' && args[0] === 'view') {
   };
   console.log(JSON.stringify(metadata));
 }
-if (tool === 'pnpm' && args[0] === 'check') {
+if (tool === 'pnpm' && (args[0] === 'check' || args[0] === 'build')) {
   if (options.changeDuringCheck === 'dirty') writeFileSync('unexpected', 'dirty');
   if (options.changeDuringCheck === 'head') git('commit', '--allow-empty', '-m', 'chore: changed');
 }
@@ -216,6 +222,26 @@ if (publishing) {
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
+  const stage = (
+    destination: string,
+    extraEnv: Record<string, string> = { GITHUB_ACTIONS: 'true' }
+  ): SpawnSyncReturns<string> =>
+    spawnSync(
+      process.execPath,
+      ['.github/scripts/release.mjs', 'stage', '9.9.9', revision, destination],
+      {
+        cwd: repository,
+        encoding: 'utf8',
+        env: {
+          ...env,
+          GITHUB_ACTIONS: '',
+          ...extraEnv,
+          PATH: `${bin}${delimiter}${env.PATH ?? ''}`,
+          NODE_OPTIONS: `--import=${pathToFileURL(terminal).href}`,
+        },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      }
+    );
   return {
     repository,
     remote,
@@ -223,6 +249,7 @@ if (publishing) {
     initial,
     run,
     validate: () => run('release:validate', ['9.9.9', revision]),
+    stage,
     hostedArtifact: log + '-candidate',
     artifact: resolve(repository, '.git/release-artifacts', revision),
     events: () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : []),
@@ -608,5 +635,122 @@ describe('guarded release commands', () => {
     expect(result.stderr).toContain('recovery in RELEASING.md');
     expect(git(test.repository, 'rev-parse', 'v9.9.9^{commit}')).toBe(test.revision);
     expect(git(test.remote, 'tag', '--list')).toBe('');
+  });
+
+  it('refuses stage outside GitHub Actions before running checks or network calls', () => {
+    const test = fixture();
+    const destination = resolve(directory(), 'candidate');
+    const result = test.stage(destination, { GITHUB_ACTIONS: '' });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('Prepare release candidate');
+    expect(test.events()).toEqual([]);
+    expect(existsSync(destination)).toBe(false);
+    expect(existsSync(test.artifact)).toBe(false);
+  });
+
+  it.each([
+    ['inside the Git directory', (test: ReturnType<typeof fixture>): string => test.artifact],
+    [
+      'inside the release checkout',
+      (test: ReturnType<typeof fixture>): string => resolve(test.repository, 'candidate'),
+    ],
+  ])('refuses stage when the destination lies %s', (_where, destinationOf) => {
+    const test = fixture();
+    const destination = destinationOf(test);
+    const result = test.stage(destination);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('outside the repository and Git directory');
+    expect(existsSync(destination)).toBe(false);
+    expect(test.events().join('\n')).not.toMatch(/pnpm build|pnpm pack|npm publish/);
+  });
+
+  it('refuses stage when the destination already exists or is a dangling symlink', () => {
+    const test = fixture();
+    const existing = directory();
+    const result = test.stage(existing);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('already exists');
+
+    const link = resolve(directory(), 'candidate-link');
+    symlinkSync(test.artifact, link);
+    const linked = test.stage(link);
+    expect(linked.status).not.toBe(0);
+    expect(linked.stderr).toContain('already exists');
+    expect(test.events().join('\n')).not.toMatch(/pnpm build|pnpm pack/);
+  });
+
+  it('stages a verified tarball outside Git for CI upload without populating local release artifacts', () => {
+    const test = fixture();
+    const destination = resolve(directory(), 'candidate');
+    const result = test.stage(destination);
+    expect(result.status, result.stdout + result.stderr).toBe(0);
+    expect(test.events()).toEqual([
+      `gh run list --repo afahy/fluent-measures --workflow ci.yml --branch main --event push --commit ${test.revision} --limit 1 --json headSha,headBranch,event,status,conclusion,url`,
+      'npm view @afahy/fluent-measures versions --json --registry=https://registry.npmjs.org',
+      'pnpm clean',
+      'pnpm install --frozen-lockfile',
+      'pnpm build',
+      'pnpm check:size',
+      'pnpm check:api',
+      'pnpm test:package',
+      expect.stringMatching(/^pnpm --config\.ignore-scripts=true pack --out .+package\.tgz$/),
+      expect.stringMatching(
+        /^npm install --ignore-scripts --no-audit --no-fund --package-lock=true --registry=https:\/\/registry\.npmjs\.org .+package\.tgz$/
+      ),
+      'pnpm test:package',
+    ]);
+    expect(existsSync(test.artifact)).toBe(false);
+    expect(existsSync(resolve(test.repository, '.git/release-artifacts'))).toBe(false);
+    const record = JSON.parse(readFileSync(resolve(destination, 'validated.json'), 'utf8')) as {
+      name: string;
+      version: string;
+      revision: string;
+      integrity: string;
+    };
+    expect({
+      name: record.name,
+      version: record.version,
+      revision: record.revision,
+    }).toEqual({
+      name: '@afahy/fluent-measures',
+      version: '9.9.9',
+      revision: test.revision,
+    });
+    expect(record.integrity).toMatch(/^sha512-[A-Za-z0-9+/]{86}==$/);
+    expectNoPublication(test);
+    renameSync(destination, test.hostedArtifact);
+    const fetched = test.run('release:fetch', ['9.9.9', test.revision, '123', record.integrity]);
+    expect(fetched.status, fetched.stderr).toBe(0);
+    expect(readFileSync(resolve(test.artifact, 'package.tgz'))).toEqual(
+      readFileSync(resolve(test.hostedArtifact, 'package.tgz'))
+    );
+  });
+
+  it.each(['build', 'check:size', 'check:api', 'test:package', 'gh', 'npm'])(
+    'stops staging without creating an artifact when %s fails',
+    fail => {
+      const test = fixture({ fail });
+      const destination = resolve(directory(), 'candidate');
+      const result = test.stage(destination);
+      expect(result.status).not.toBe(0);
+      expect(existsSync(destination)).toBe(false);
+      expectNoPublication(test);
+    }
+  );
+
+  it.each(['dirty', 'head'] as const)(
+    'rechecks the checkout during stage after build changes %s',
+    changeDuringCheck => {
+      const test = fixture({ changeDuringCheck });
+      const destination = resolve(directory(), 'candidate');
+      const result = test.stage(destination);
+      expect(result.status).not.toBe(0);
+      expect(existsSync(destination)).toBe(false);
+      expectNoPublication(test);
+    }
+  );
+
+  it('keeps release stage out of package.json scripts', () => {
+    expect(Object.values(scripts).join('\n')).not.toContain('release.mjs stage');
   });
 });

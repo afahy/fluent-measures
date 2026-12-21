@@ -77,10 +77,11 @@ through another PR and select a new approved release commit. Do not substitute a
 run on a different SHA. Save the successful run URL on the release ticket. The release CLI
 checks these same fields using `gh`, failing closed on a missing, running or failed run.
 
-A push to `main` runs only CI's `test`, `tooling` and `package` jobs. Mutation testing runs again
-in step 3's `pnpm check`. The docs audit runs only on pull requests and in the Nightly workflow
-(`nightly.yml`). So also find a successful Nightly run on `main` whose head SHA is the release
-commit or a later commit, and save its URL on the release ticket:
+A push to `main` runs only CI's `test`, `tooling` and `package` jobs. Mutation testing runs in
+step 3's **Prepare release candidate** workflow (and in manual `pnpm release:validate`). The docs
+audit runs only on pull requests and in the Nightly workflow (`nightly.yml`). So also find a
+successful Nightly run on `main` whose head SHA is the release commit or a later commit, and save
+its URL on the release ticket:
 
 ```bash
 gh run list --repo afahy/fluent-measures --workflow nightly.yml --branch main --status completed \
@@ -116,10 +117,13 @@ If the job stopped with no path, a parse possibly never ended. To find its input
 ## 3. Fetch the validated release candidate
 
 After CI passes on the merged version commit, **Prepare release candidate** checks out that exact
-SHA on a clean runner. It runs the frozen install and full `pnpm check`, packs the build, installs
-the archive in an empty consumer, checks its files and metadata, and tests the installed package.
-The run summary names the version, source SHA, npm SHA-512 digest, main CI run and candidate run.
-Only a version change on main produces an artifact. Nightly verification in step 2 still applies.
+SHA on clean Node 24 runners. In parallel, it runs the lint, unit coverage and type checks, both
+subprocess and Git-isolation test groups, and full cold sharded mutation testing without reading any
+incremental cache. Only after every validation job passes does its final clean-checkout job build
+the package, verify its bundle size, API report and package tests, pack the build, install the
+archive in an empty consumer, check its files and metadata, and test the installed package. The run
+summary names the version, source SHA, npm SHA-512 digest, main CI run and candidate run. Only a
+version change on main produces an artifact. Nightly verification in step 2 still applies.
 
 Open the successful candidate summary for the version PR's merge SHA. Copy the candidate run ID
 into `candidate_run` and the displayed SHA-512 into `release_integrity`. Record both on the

@@ -236,8 +236,8 @@ Mitigations:
 
 - No workflow publishes to npm, and no workflow uses an npm token. The maintainer publishes from an
   interactive terminal with 2FA, as `RELEASING.md` says.
-- `.github/workflows/release-candidate.yml` validates and packs each version commit on a clean
-  runner, after CI passes on `main`. It records the SHA-512 digest of the package.
+- `.github/workflows/release-candidate.yml` validates and packs each version commit on clean
+  runners, after CI passes on `main`. It records the SHA-512 digest of the package.
 - `.github/scripts/release.mjs` stops unless the checkout is clean, the commit is on `main`, CI
   passed for that commit, and the stored package matches its record. It publishes those bytes with
   lifecycle scripts disabled.
