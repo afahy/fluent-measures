@@ -30,7 +30,8 @@ describe('every one-edit spelling of a unit name', () => {
       for (const fuzzy of [true, false]) {
         const want = expectedUnit(word, type, fuzzy);
         const got = matchUnit(word, type, fuzzy);
-        if (got !== want) mismatches.push(`${word} fuzzy=${fuzzy}: ${got}, not ${want}`);
+        if (got !== want)
+          mismatches.push(`${word} fuzzy=${String(fuzzy)}: ${String(got)}, not ${String(want)}`);
       }
     }
     expect(mismatches).toEqual([]);

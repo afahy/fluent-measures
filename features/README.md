@@ -1,11 +1,16 @@
 # Feature map
 
 Each feature links input forms and options to the public rules in `README.md` and
-`PARSING.md`, the implementation and the tests. Use these links to find the cases relevant
-to a change.
+`PARSING.md`, the implementation and the tests. Check each way to reach an affected
+feature or explain in the PR why a case cannot change. After `pnpm build`, run
+`pnpm test:package` to check both `import` and `require`.
 
 Keep new input forms and test files with their feature. `tests/featureMap.test.ts` checks
 the file paths, parser tests, corpus categories and parsing rule headings.
+
+These tests check every feature, so no feature file lists them: `tests/corpus.test.ts`,
+`tests/readme.test.ts`, `tests/docsExamples.test.ts`, `tests/resultSnapshot.test.ts`,
+`tests/invariants.test.ts` and `tests/unicodeFuzz.test.ts`.
 
 ## Features
 
@@ -18,3 +23,5 @@ the file paths, parser tests, corpus categories and parsing rule headings.
 - [Numbers with no unit](unqualified.md)
 - [Unit names with spelling errors](fuzzy-matching.md)
 - [Input type and length limits](input-limits.md)
+- [Batch and columnar parsing](batch-parsing.md)
+- [Reusable parsers and caching](reusable-parser.md)

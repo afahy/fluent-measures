@@ -6,9 +6,41 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { fullInventory, mutantKey } from './mutation-inventory.mjs';
 
-export const shards = ['parse-start', 'parse-end', 'tokenize', 'rest'];
 const parser = 'src/parseMeasurement.ts';
 const tokenizer = 'src/tokenize.ts';
+const vocab = 'src/vocab.ts';
+const units = 'src/units.ts';
+const numberSpan = 'src/numberSpan.ts';
+const wordsToNumber = 'src/wordsToNumber.ts';
+// The shards that share each large file, in source order. A shard's range starts at the first
+// line that begins with the given text, and ends before the next shard's range. The first range
+// starts at line 1. Each start is a top-level declaration, so that no mutant spans two ranges.
+// The starts give each shard about the same run time, not the same number of mutants.
+const splits = {
+  [tokenizer]: [
+    ['1'],
+    ['2', 'function checkUnitPreceding('],
+    ['4', 'function scanOther('],
+    ['3', 'function scanPiece('],
+    ['5', 'export function openTokens('],
+  ],
+  [parser]: [
+    ['4'],
+    ['10', 'function canStart('],
+    ['11', 'function writeExp('],
+    ['12', 'function readNumber('],
+  ],
+  [vocab]: [['7'], ['8', 'export const isHotMark =']],
+};
+// Whole files pinned to specific shards without line splits.
+const wholeFiles = {
+  [units]: '6',
+  [numberSpan]: '9',
+  [wordsToNumber]: '9',
+};
+// The shard that also takes each other file, whole.
+const others = '5';
+export const shards = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'];
 const inputsPath = 'reports/mutation-inputs/inventory.json';
 const reportPath = 'reports/mutation/mutation.json';
 const cachePath = 'reports/stryker-incremental.json';
@@ -17,33 +49,47 @@ const read = file => JSON.parse(readFileSync(file, 'utf8'));
 const write = (file, value) => writeFileSync(file, JSON.stringify(value));
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const run = () => {
-  const values = ['GITHUB_RUN_ID', 'GITHUB_SHA'].map(key => process.env[key]);
+  const sha = process.env.MUTATION_SHA ?? process.env.GITHUB_SHA;
+  const values = [process.env.GITHUB_RUN_ID, sha];
   if (values.some(value => !value)) throw new Error('Missing CI run identity');
   return values.join('-');
 };
 
 export function selection(shard, file, source) {
   if (!shards.includes(shard)) throw new Error(`Unknown mutation shard ${shard}`);
-  if (file === parser) {
-    const lines = source.split('\n');
-    const split = lines.findIndex(line => /^export function parseMeasurement\(/.test(line));
-    if (split < 1) throw new Error('Cannot find the top-level parser shard boundary');
-    const last = lines.length - 1;
-    if (shard === 'parse-start')
-      return [
-        {
-          start: { line: 0, column: 0 },
-          end: { line: split - 1, column: Number.MAX_SAFE_INTEGER },
-        },
-      ];
-    if (shard === 'parse-end')
-      return [
-        { start: { line: split, column: 0 }, end: { line: last, column: Number.MAX_SAFE_INTEGER } },
-      ];
-    return false;
+  if (Object.hasOwn(wholeFiles, file)) return shard === wholeFiles[file];
+  const split = Object.hasOwn(splits, file) ? splits[file] : undefined;
+  if (!split) return shard === others;
+  const lines = source.split('\n');
+  const starts = split.map(([, text], part) => {
+    if (part === 0) return 0;
+    // The first match is the first overload of a function that has overloads.
+    const found = lines.findIndex(line => line.startsWith(text));
+    if (found < 0) {
+      throw new Error(
+        `Cannot find the shard boundary in ${file}: no line starts with "${text}". ` +
+          'Update the boundaries in .github/scripts/mutation-shards.mjs.'
+      );
+    }
+    return found;
+  });
+  if (starts.some((start, part) => part > 0 && start <= starts[part - 1])) {
+    throw new Error(
+      `The shard boundaries of ${file} are out of order. ` +
+        'Update the boundaries in .github/scripts/mutation-shards.mjs.'
+    );
   }
-  if (file === tokenizer) return shard === 'tokenize';
-  return shard === 'rest';
+  const part = split.findIndex(([name]) => name === shard);
+  if (part < 0) return false;
+  return [
+    {
+      start: { line: starts[part], column: 0 },
+      end: {
+        line: (starts[part + 1] ?? lines.length) - 1,
+        column: Number.MAX_SAFE_INTEGER,
+      },
+    },
+  ];
 }
 
 const position = (a, b) => a.line - b.line || a.column - b.column;
@@ -253,28 +299,33 @@ async function main() {
       attempt: Number(process.env.GITHUB_RUN_ATTEMPT),
       ...(await fullInventory()),
     };
-    if (!inventory.files[parser] || !inventory.files[tokenizer])
-      throw new Error('Missing parser or tokenizer in inventory');
+    for (const file of [...Object.keys(splits), ...Object.keys(wholeFiles)]) {
+      if (!inventory.files[file]) throw new Error(`Missing ${file} in inventory`);
+    }
+    for (const [file, result] of Object.entries(inventory.files)) {
+      const selections = shards.map(name => selection(name, file, result.source));
+      if (!coversFile(selections, result.source))
+        throw new Error(`Shard selections do not cover the whole of ${file}`);
+    }
     mkdirSync('reports/mutation-inputs', { recursive: true });
     write(inputsPath, inventory);
     if (existsSync(cachePath)) write('reports/mutation-inputs/incremental.json', read(cachePath));
   } else if (command === 'prepare') {
     const inventory = read(inputsPath);
     if (inventory.run !== run()) throw new Error('Stale mutation inputs');
-    const selected = Object.entries(inventory.files).filter(
-      ([file, result]) => selection(shard, file, result.source) !== false
-    );
-    const mutate =
-      shard === 'rest'
-        ? [...config().mutate, `!${parser}`, `!${tokenizer}`].join(',')
-        : selected
-            .map(([file, result]) => {
-              const range = selection(shard, file, result.source);
-              return range === true
-                ? file
-                : `${file}:${range[0].start.line + 1}-${range[0].end.line + 1}`;
-            })
-            .join(',');
+    const ranges = Object.entries(inventory.files).flatMap(([file, result]) => {
+      const selected = selection(shard, file, result.source);
+      if (!Array.isArray(selected)) return [];
+      return selected.map(range => `${file}:${range.start.line + 1}-${range.end.line + 1}`);
+    });
+    const dedicated = Object.entries(wholeFiles)
+      .filter(([, owner]) => owner === shard)
+      .map(([file]) => file);
+    const excluded = [...Object.keys(splits), ...Object.keys(wholeFiles)].map(file => `!${file}`);
+    const mutate = (
+      shard === others ? [...config().mutate, ...excluded, ...ranges] : [...dedicated, ...ranges]
+    ).join(',');
+    if (!mutate) throw new Error(`Mutation shard ${shard} selects no file`);
     rmSync(cachePath, { force: true });
     if (
       process.env.GITHUB_RUN_ATTEMPT === '1' &&

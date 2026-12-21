@@ -1,7 +1,15 @@
 import tsParser from '@typescript-eslint/parser';
 import { ESLint } from 'eslint';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, matchesGlob, relative } from 'node:path';
@@ -270,14 +278,78 @@ describe('the lint config for each test format', () => {
     }
   );
 
-  it('uses the configured source libraries without building a TypeScript program', async () => {
+  it('uses the configured source libraries without building a TypeScript program for a path outside the project', async () => {
     const { compilerOptions } = readJson('tsconfig.json') as {
       compilerOptions: { lib: string[] };
     };
-    const config = await eslint.calculateConfigForFile('src/x.ts');
+    const config = (await eslint.calculateConfigForFile('src/x.ts')) as {
+      languageOptions: { parserOptions: Record<string, unknown> };
+    };
     expect(config.languageOptions.parserOptions.lib).toEqual(compilerOptions.lib);
     expect(config.languageOptions.parserOptions.project).toBeUndefined();
     expect(config.languageOptions.parserOptions.projectService).toBeUndefined();
+  });
+
+  it('finds promises with type information in each TypeScript file and script', async () => {
+    const nested = ['src', 'tests', 'bench', '.github'].flatMap(directory =>
+      readdirSync(join(root, directory), { encoding: 'utf8', recursive: true }).map(
+        file => `${directory}/${file.replace(/\\/g, '/')}`
+      )
+    );
+    const files = [
+      ...readdirSync(root).filter(file => file.endsWith('.config.ts')),
+      ...nested,
+    ].filter(file => /\.[cm]?tsx?$/.test(file) || file.endsWith('.mjs'));
+    expect(files).toEqual(
+      expect.arrayContaining([
+        'src/index.ts',
+        'tests/timing.ts',
+        'bench/typical.bench.ts',
+        'tsup.config.ts',
+        '.github/scripts/pr-state.d.mts',
+        '.github/scripts/pr-state.mjs',
+        '.github/scripts/usability/grade.mjs',
+        'tests/mutationShards.test.mjs',
+      ])
+    );
+    const configs = await Promise.all(
+      files.map(async file => {
+        const config = (await eslint.calculateConfigForFile(file)) as {
+          languageOptions: { parserOptions: Record<string, unknown> };
+          rules: Partial<Record<string, [number, ...unknown[]]>>;
+        };
+        const { project, projectService } = config.languageOptions.parserOptions;
+        return {
+          file,
+          projects: [project, projectService].filter(Boolean).length,
+          severity: config.rules['@typescript-eslint/no-floating-promises']?.[0],
+        };
+      })
+    );
+    expect(configs.filter(({ projects, severity }) => projects !== 1 || severity !== 2)).toEqual(
+      []
+    );
+  });
+
+  it.each([
+    'src/units.ts',
+    'tests/timing.ts',
+    'vitest.config.ts',
+    'tsup.config.ts',
+    '.github/scripts/pr-state.mjs',
+  ])('finds a promise that nothing handles in %s', { timeout: 30_000 }, async filePath => {
+    // With CI=true, the parser reads a file of `project` from disk and ignores the text given here.
+    const textLinter = new ESLint({
+      cwd: root,
+      overrideConfig: {
+        languageOptions: { parserOptions: { disallowAutomaticSingleRunInference: true } },
+      },
+    });
+    const code = 'export function start() {\n  Promise.resolve();\n}\n';
+    const [result] = await textLinter.lintText(code, { filePath });
+    expect(result.messages.map(message => message.ruleId)).toContain(
+      '@typescript-eslint/no-floating-promises'
+    );
   });
 
   it.each([
@@ -420,4 +492,89 @@ describe('the lint config for each test format', () => {
       expect(useless.messages.map(message => message.ruleId)).toEqual(['no-useless-assignment']);
     }
   );
+});
+
+describe('ESLint configuration comments', () => {
+  const eslint = new ESLint({ cwd: root });
+  const use = 'export const x = forgottenName;';
+
+  it('sets the linter options in one block, which has no file pattern', async () => {
+    const path = '../eslint.config.js';
+    const { default: eslintConfig } = (await import(path)) as { default: ConfigObject[] };
+    expect(eslintConfig.filter(block => 'linterOptions' in block)).toEqual([
+      { linterOptions: { noInlineConfig: true } },
+    ]);
+  });
+
+  it.each([
+    'src/x.ts',
+    'tests/a/x.test.ts',
+    'tests/a/x.test.mjs',
+    'bench/x.bench.ts',
+    'vitest.config.ts',
+    'eslint.config.js',
+    'eslint-rules/example.js',
+    '.github/scripts/example.mjs',
+    '.github/docs-preview/switcher.js',
+    '.github/scripts/usability/grade.mjs',
+    'docs/tailwind.config.cjs',
+    '.size-limit.cjs',
+  ])('turns off configuration comments in %s', async filePath => {
+    const config = (await eslint.calculateConfigForFile(filePath)) as {
+      linterOptions: { noInlineConfig: boolean };
+    };
+    expect(config.linterOptions.noInlineConfig).toBe(true);
+  });
+
+  it.each([
+    ['a disable comment for the file', `/* eslint-disable */\n${use}\n`],
+    ['a disable comment for one rule', `/* eslint-disable no-undef */\n${use}\n`],
+    ['a disable comment for the next line', `// eslint-disable-next-line no-undef\n${use}\n`],
+    ['a disable comment for its line', `${use} // eslint-disable-line no-undef\n`],
+    ['a rule setting', `/* eslint no-undef: "off" */\n${use}\n`],
+    ['a global declaration', `/* global forgottenName */\n${use}\n`],
+  ])('ignores %s and warns about it', async (_kind, code) => {
+    const [result] = await eslint.lintText(code, { filePath: '.github/scripts/example.mjs' });
+    const found = result.messages.map(({ ruleId, severity, message }) => [
+      ruleId,
+      severity,
+      message.includes('noInlineConfig'),
+    ]);
+    expect(found).toHaveLength(2);
+    expect(found).toEqual(
+      expect.arrayContaining([
+        [null, 1, true],
+        ['no-undef', 2, false],
+      ])
+    );
+  });
+
+  it('gives the docs preview script its names without a global comment', async () => {
+    const filePath = '.github/docs-preview/switcher.js';
+    const names =
+      'common, palettes, URL, location, document, localStorage, MutationObserver, history, window, navigator';
+    const [known] = await eslint.lintText(`export const names = [${names}];\n`, { filePath });
+    expect(known.messages).toEqual([]);
+    const [unknown] = await eslint.lintText(`${use}\n`, { filePath });
+    expect(unknown.messages.map(message => message.ruleId)).toEqual(['no-undef']);
+  });
+
+  it.each(['.github/docs-preview/other.js', '.github/scripts/example.mjs'])(
+    'gives the names of the docs preview script to no other file: %s',
+    async filePath => {
+      const [result] = await eslint.lintText('export const x = palettes;\n', { filePath });
+      expect(result.messages.map(message => message.ruleId)).toEqual(['no-undef']);
+    }
+  );
+
+  it('uses each name that the config gives to the docs preview script', async () => {
+    const filePath = '.github/docs-preview/switcher.js';
+    const config = (await eslint.calculateConfigForFile(filePath)) as {
+      languageOptions: { globals: Record<string, unknown> };
+    };
+    const names = Object.keys(config.languageOptions.globals);
+    const words = new Set(readFileSync(join(root, filePath), 'utf8').split(/\W+/));
+    expect(names).toHaveLength(10);
+    expect(names.filter(name => !words.has(name))).toEqual([]);
+  });
 });

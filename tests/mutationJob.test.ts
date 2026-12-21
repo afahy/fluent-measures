@@ -163,7 +163,7 @@ describe('the mutation job in CI', () => {
     expect(field(startOver, 'if')).toBe(
       "steps.main.outputs.cache-matched-key && !endsWith(steps.main.outputs.cache-matched-key, '-stopped')"
     );
-    expect(steps.indexOf(startOver ?? '')).toBeGreaterThan(steps.indexOf(restoreMain ?? ''));
+    expect(steps.indexOf(startOver ?? '')).toBeGreaterThan(steps.indexOf(restoreMain));
     expect(steps.indexOf(startOver ?? '')).toBeLessThan(steps.indexOf(mutation ?? ''));
   });
 
@@ -222,10 +222,10 @@ describe('the mutation job in CI', () => {
       cwd: bin,
       env: {
         ...env,
-        PATH: `${bin}${delimiter}${env.PATH}`,
+        PATH: `${bin}${delimiter}${env.PATH ?? ''}`,
         GITHUB_OUTPUT: join(bin, 'output'),
         MUTATE: 'src/tokenize.ts',
-        MUTATION_SHARD: 'tokenize',
+        MUTATION_SHARD: '1',
       },
     });
 
@@ -280,7 +280,7 @@ describe('the mutation job in CI', () => {
     expect([...ci.matchAll(/pnpm test:mutation/g)]).toHaveLength(1);
     expect(ci).not.toMatch(/^ {2}mutation-changed-lines:/m);
     expect(ci).toContain(
-      'needs: [changes, test, package, mutation-inventory, mutation, mutation-report, docs]'
+      'needs: [changes, test, tooling, package, mutation-inventory, mutation, mutation-report, docs]'
     );
     expect(mutation).not.toContain('continue-on-error');
     expect(job).not.toContain('continue-on-error');
@@ -313,16 +313,18 @@ describe('the mutation job in CI', () => {
       'node .github/scripts/mutation-check.mjs --report reports/mutation/mutation.json'
     );
     expect(steps.indexOf(filter ?? '')).toBeGreaterThan(steps.indexOf(mutation ?? ''));
-    expect(steps.indexOf(filter ?? '')).toBeLessThan(steps.indexOf(save ?? ''));
+    expect(steps.indexOf(filter ?? '')).toBeLessThan(steps.indexOf(save));
   });
 
   it('fetches the merge parents and refreshes changed files after restoring the cache', () => {
-    expect(job).toMatch(/uses: actions\/checkout@v4\n +with:\n(?: +#.*\n)* +fetch-depth: 2/);
+    expect(job).toMatch(
+      /uses: actions\/checkout@[0-9a-f]{40} # v\d+\.\d+\.\d+\n +with:\n(?: +#.*\n)* +fetch-depth: 2/
+    );
     expect(field(refresh, 'if')).toBe("github.event_name == 'pull_request'");
     expect(field(refresh, 'run')).toBe(
       'node .github/scripts/mutation-check.mjs --prepare reports/stryker-incremental.json'
     );
-    expect(steps.indexOf(refresh ?? '')).toBeGreaterThan(steps.indexOf(restore ?? ''));
+    expect(steps.indexOf(refresh ?? '')).toBeGreaterThan(steps.indexOf(restore));
     expect(steps.indexOf(refresh ?? '')).toBeLessThan(steps.indexOf(mutation ?? ''));
   });
 });
@@ -405,23 +407,18 @@ function cacheKeys(directory: string): { hash: string; tools: string } {
     readFileSync(output, 'utf8')
       .trim()
       .split('\n')
-      .map(line => line.split('='))
+      .map(line => line.split('=') as [string, string])
   );
   if (!/^[a-f0-9]{64}$/.test(values.hash) || !/^[a-f0-9]{64}$/.test(values.tools))
     throw new Error('Missing mutation cache keys');
   return { hash: values.hash, tools: values.tools };
 }
 
-function editManifest(
-  directory: string,
-  edit: (
-    manifest: Record<string, unknown> & {
-      scripts: Record<string, string>;
-    }
-  ) => void
-): void {
+type Manifest = Record<string, unknown> & { scripts: Record<string, string> };
+
+function editManifest(directory: string, edit: (manifest: Manifest) => void): void {
   const file = join(directory, 'package.json');
-  const manifest = JSON.parse(readFileSync(file, 'utf8'));
+  const manifest = JSON.parse(readFileSync(file, 'utf8')) as Manifest;
   edit(manifest);
   writeFileSync(file, JSON.stringify(manifest));
 }
@@ -554,7 +551,7 @@ describe('mutation cache key behavior', () => {
     }
   );
 
-  it.each(['changes', 'test', 'package', 'ci-ok'])(
+  it.each(['changes', 'test', 'tooling', 'package', 'ci-ok'])(
     'keeps the key for unrelated CI job %s',
     name => {
       const directory = cacheFixture();
@@ -697,9 +694,13 @@ describe('mutation cache key behavior', () => {
   );
 });
 
+const shardNames = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'];
+
 describe('parallel mutation workflow', () => {
-  it('runs four shards in parallel without cancelling the others on failure', () => {
-    expect(ci).toContain('shard: [parse-start, parse-end, tokenize, rest]');
+  it('runs twelve shards in parallel without cancelling the others on failure', () => {
+    expect(shardNames).toHaveLength(12);
+    expect(ci).toContain(`shard: [${shardNames.join(', ')}]`);
+    expect(ci).toContain(`for shard in ${shardNames.join(' ')}; do`);
     expect(ci).toMatch(/mutation:\n +needs: mutation-inventory[\s\S]*?fail-fast: false/);
     expect(ci).toContain('name: mutation-inputs');
     expect(ci).toContain('name: mutation-shard-${{ matrix.shard }}');
@@ -711,7 +712,7 @@ describe('parallel mutation workflow', () => {
     expect(ci.match(/if-no-files-found: error/g)).toHaveLength(4);
     expect(ci).toContain('node .github/scripts/mutation-shards.mjs merge');
     expect(ci).toContain(
-      'needs: [changes, test, package, mutation-inventory, mutation, mutation-report, docs]'
+      'needs: [changes, test, tooling, package, mutation-inventory, mutation, mutation-report, docs]'
     );
   });
 
@@ -726,9 +727,10 @@ describe('parallel mutation workflow', () => {
       { encoding: 'utf8' }
     );
     expect(loaded.status).toBe(0);
-    const config = JSON.parse(loaded.stdout);
+    const config = JSON.parse(loaded.stdout) as { thresholds: unknown };
     expect(config.thresholds).toEqual({ high: 99, low: 98, break: null });
-    expect(JSON.parse(readFileSync('stryker.config.json', 'utf8')).thresholds).toEqual({
+    const main = JSON.parse(readFileSync('stryker.config.json', 'utf8')) as { thresholds: unknown };
+    expect(main.thresholds).toEqual({
       high: 99,
       low: 98,
       break: 98,
@@ -761,7 +763,6 @@ interface Bundle {
   state: string;
   report: Report;
 }
-const shardNames = ['parse-start', 'parse-end', 'tokenize', 'rest'];
 const fixturePath = 'tests/fixtures/mutation/shards/';
 const inventoryFixture = JSON.parse(readFileSync(`${fixturePath}inventory.json`, 'utf8')) as {
   run: string;
@@ -773,6 +774,12 @@ const inventoryFixture = JSON.parse(readFileSync(`${fixturePath}inventory.json`,
 const bundleFixtures = shardNames.map(
   shard => JSON.parse(readFileSync(`${fixturePath}${shard}.json`, 'utf8')) as Bundle
 );
+// Shard 4 has the first parser range, shard 5 the other files, and shard 11 the survivors.
+const shard = (bundles: Bundle[], name: string): Bundle => {
+  const found = bundles.find(bundle => bundle.shard === name);
+  if (!found) throw new Error(`No fixture for shard ${name}`);
+  return found;
+};
 const shardScript = resolve('.github/scripts/mutation-shards.mjs');
 const mergeDirectories: string[] = [];
 afterEach(() => {
@@ -780,10 +787,17 @@ afterEach(() => {
     rmSync(directory, { recursive: true, force: true });
 });
 
+function shardEnv(overrides: Record<string, string>): NodeJS.ProcessEnv {
+  const next: NodeJS.ProcessEnv = { ...env };
+  delete next.MUTATION_SHA;
+  return { ...next, ...overrides };
+}
+
 function mergeFixture(
   bundles = structuredClone(bundleFixtures),
   inventory = structuredClone(inventoryFixture),
-  attempt = 1
+  attempt = 1,
+  extraEnv: Record<string, string> = {}
 ): { directory: string; status: number | null; output: string } {
   const directory = mkdtempSync(join(tmpdir(), 'fluent-measures-shards-'));
   mergeDirectories.push(directory);
@@ -804,13 +818,13 @@ function mergeFixture(
   }
   const result = spawnSync('node', [shardScript, 'merge'], {
     cwd: directory,
-    env: {
-      ...env,
+    env: shardEnv({
       GITHUB_RUN_ID: 'fixture',
       GITHUB_RUN_ATTEMPT: String(attempt),
       GITHUB_SHA: 'head',
       GITHUB_OUTPUT: join(directory, 'output'),
-    },
+      ...extraEnv,
+    }),
     encoding: 'utf8',
   });
   return { directory, status: result.status, output: result.stdout + result.stderr };
@@ -829,13 +843,18 @@ function allKilled(): Bundle[] {
 describe('merged mutation reports', () => {
   it('merges the current complete inventory and checks one aggregate score', () => {
     const result = mergeFixture();
-    expect(result.output).toContain('14/14 mutants, complete');
-    expect(result.output).toContain('Aggregate mutation score 61.54; break 98');
+    expect(result.output).toContain('38/38 mutants, complete');
+    expect(result.output).toContain('Aggregate mutation score 86.49; break 98');
     expect(result.status).toBe(1);
     const merged = JSON.parse(
       readFileSync(join(result.directory, 'reports/mutation/mutation.json'), 'utf8')
     ) as Report;
-    expect(merged.files['src/parseMeasurement.ts'].mutants).toHaveLength(8);
+    expect(merged.files['src/parseMeasurement.ts'].mutants).toHaveLength(14);
+    expect(merged.files['src/tokenize.ts'].mutants).toHaveLength(10);
+    expect(merged.files['src/vocab.ts'].mutants).toHaveLength(4);
+    expect(merged.files['src/units.ts'].mutants).toHaveLength(2);
+    expect(merged.files['src/numberSpan.ts'].mutants).toHaveLength(2);
+    expect(merged.files['src/wordsToNumber.ts'].mutants).toHaveLength(2);
     expect(merged.filesRead?.['src/parseMeasurement.ts']).toBe(true);
     expect(merged.filesRead?.['src/types.ts']).toBe(true);
     expect(merged.files['src/new.ts'].mutants).toHaveLength(1);
@@ -846,7 +865,7 @@ describe('merged mutation reports', () => {
 
   it('passes when the full score reaches break and remaps shard-local mutant and test ids', () => {
     const bundles = allKilled();
-    const renamed = bundles[1].report;
+    const renamed = shard(bundles, '11').report;
     for (const result of Object.values(renamed.testFiles))
       for (const test of result.tests) test.id = `other-${test.id}`;
     for (const result of Object.values(renamed.files))
@@ -861,8 +880,8 @@ describe('merged mutation reports', () => {
       readFileSync(join(result.directory, 'reports/stryker-incremental.json'), 'utf8')
     ) as Report;
     const mutants = Object.values(merged.files).flatMap(file => file.mutants);
-    expect(new Set(mutants.map(mutant => mutant.id)).size).toBe(14);
-    expect(merged.testFiles['tests/units.test.ts'].tests).toHaveLength(6);
+    expect(new Set(mutants.map(mutant => mutant.id)).size).toBe(38);
+    expect(merged.testFiles['tests/units.test.ts'].tests).toHaveLength(18);
     const tests = new Map(
       merged.testFiles['tests/units.test.ts'].tests.map(test => [test.id, test.name])
     );
@@ -870,7 +889,38 @@ describe('merged mutation reports', () => {
       merged.files['src/parseMeasurement.ts'].mutants
         .flatMap(mutant => mutant.killedBy ?? [])
         .map(id => tests.get(id))
-    ).toEqual(['negates', 'negates', 'edge', 'picks']);
+    ).toEqual([
+      'negates',
+      'negates',
+      'edge',
+      'starts',
+      'starts',
+      'writes',
+      'writes',
+      'picks',
+      'reads',
+      'reads',
+    ]);
+  });
+
+  it('binds shard run identity to MUTATION_SHA when provided instead of GITHUB_SHA', () => {
+    const matching = mergeFixture(allKilled(), structuredClone(inventoryFixture), 1, {
+      GITHUB_SHA: 'newer-main-head',
+      MUTATION_SHA: 'head',
+    });
+    expect(matching.status).toBe(0);
+    const mismatched = mergeFixture(allKilled(), structuredClone(inventoryFixture), 1, {
+      GITHUB_SHA: 'head',
+      MUTATION_SHA: 'different-release-sha',
+    });
+    expect(mismatched.status).toBe(1);
+    expect(mismatched.output).toContain('Stale mutation inventory');
+    const empty = mergeFixture(allKilled(), structuredClone(inventoryFixture), 1, {
+      GITHUB_SHA: 'head',
+      MUTATION_SHA: '',
+    });
+    expect(empty.status).toBe(1);
+    expect(empty.output).toContain('Missing CI run identity');
   });
 
   it.each([
@@ -884,14 +934,14 @@ describe('merged mutation reports', () => {
     [
       'missing mutant',
       (bundles: Bundle[]): void => {
-        bundles[0].report.files['src/parseMeasurement.ts'].mutants.pop();
+        shard(bundles, '4').report.files['src/parseMeasurement.ts'].mutants.pop();
       },
       /Missing mutants/,
     ],
     [
       'duplicate mutant',
       (bundles: Bundle[]): void => {
-        const mutants = bundles[0].report.files['src/parseMeasurement.ts'].mutants;
+        const mutants = shard(bundles, '4').report.files['src/parseMeasurement.ts'].mutants;
         mutants.push(mutants[0]);
       },
       /Duplicate mutant/,
@@ -899,7 +949,7 @@ describe('merged mutation reports', () => {
     [
       'same-count replacement',
       (bundles: Bundle[]): void => {
-        const mutants = bundles[0].report.files['src/parseMeasurement.ts'].mutants;
+        const mutants = shard(bundles, '4').report.files['src/parseMeasurement.ts'].mutants;
         mutants[1] = mutants[0];
       },
       /Duplicate mutant/,
@@ -907,77 +957,79 @@ describe('merged mutation reports', () => {
     [
       'stale artifact',
       (bundles: Bundle[]): void => {
-        bundles[0].run = 'earlier-run';
+        shard(bundles, '4').run = 'earlier-run';
       },
       /Stale artifact/,
     ],
     [
       'future attempt artifact',
       (bundles: Bundle[]): void => {
-        bundles[0].attempt = 2;
+        shard(bundles, '4').attempt = 2;
       },
       /Stale artifact/,
     ],
     [
       'stale inventory digest',
       (bundles: Bundle[]): void => {
-        bundles[0].inventory = 'earlier-inventory';
+        shard(bundles, '4').inventory = 'earlier-inventory';
       },
       /Stale artifact/,
     ],
     [
       'stale source',
       (bundles: Bundle[]): void => {
-        bundles[0].report.files['src/parseMeasurement.ts'].source += '// old\n';
+        shard(bundles, '4').report.files['src/parseMeasurement.ts'].source += '// old\n';
       },
       /Stale or unexpected source/,
     ],
     [
       'stale tests',
       (bundles: Bundle[]): void => {
-        bundles[0].report.testFiles['tests/units.test.ts'].source += '// old\n';
+        shard(bundles, '4').report.testFiles['tests/units.test.ts'].source += '// old\n';
       },
       /Stale test source/,
     ],
     [
       'incomplete mutant',
       (bundles: Bundle[]): void => {
-        bundles[0].report.files['src/parseMeasurement.ts'].mutants[0].status = 'Pending';
+        shard(bundles, '4').report.files['src/parseMeasurement.ts'].mutants[0].status = 'Pending';
       },
       /Incomplete mutant/,
     ],
     [
       'incomplete file selection',
       (bundles: Bundle[]): void => {
-        delete bundles[0].report.filesRead?.['src/parseMeasurement.ts'];
+        delete shard(bundles, '4').report.filesRead?.['src/parseMeasurement.ts'];
       },
       /Incomplete selection/,
     ],
     [
       'range claimed as whole',
       (bundles: Bundle[]): void => {
-        bundles[0].report.filesRead!['src/parseMeasurement.ts'] = true;
+        shard(bundles, '4').report.filesRead!['src/parseMeasurement.ts'] = true;
       },
       /Incomplete selection/,
     ],
     [
       'missing type-only selection',
       (bundles: Bundle[]): void => {
-        bundles[3].report.filesRead!['src/types.ts'] = false;
+        shard(bundles, '5').report.filesRead!['src/types.ts'] = false;
       },
       /Incomplete selection/,
     ],
     [
       'unknown test reference',
       (bundles: Bundle[]): void => {
-        bundles[0].report.files['src/parseMeasurement.ts'].mutants[0].coveredBy = ['unknown'];
+        shard(bundles, '4').report.files['src/parseMeasurement.ts'].mutants[0].coveredBy = [
+          'unknown',
+        ];
       },
       /Unknown test id/,
     ],
     [
       'failed shard',
       (bundles: Bundle[]): void => {
-        bundles[0].state = 'failed';
+        shard(bundles, '4').state = 'failed';
       },
       /Failed mutation shard/,
     ],
@@ -1004,7 +1056,7 @@ describe('merged mutation reports', () => {
     const merged = JSON.parse(
       readFileSync(join(result.directory, 'reports/stryker-incremental.json'), 'utf8')
     ) as Report;
-    expect(merged.testFiles['tests/units.test.ts'].tests).toHaveLength(6);
+    expect(merged.testFiles['tests/units.test.ts'].tests).toHaveLength(18);
     expect(merged.files['src/parseMeasurement.ts'].mutants[0].killedBy).not.toEqual(
       merged.files['src/parseMeasurement.ts'].mutants[2].killedBy
     );
@@ -1013,7 +1065,7 @@ describe('merged mutation reports', () => {
   it('accepts successful same-run artifacts when GitHub re-runs only failed jobs', () => {
     const result = mergeFixture(allKilled(), structuredClone(inventoryFixture), 2);
     expect(result.status).toBe(0);
-    expect(result.output).toContain('14/14 mutants, complete');
+    expect(result.output).toContain('38/38 mutants, complete');
   });
 
   it('fails closed when the independent full inventory loses its actual file selection', () => {
@@ -1046,18 +1098,19 @@ describe('merged mutation reports', () => {
 
   it('saves a stopped partial cache but fails the job and never marks it complete', () => {
     const bundles = allKilled();
-    bundles[1].state = 'stopped';
-    bundles[1].report.files['src/parseMeasurement.ts'].mutants.pop();
-    delete bundles[1].report.filesRead;
+    const stopped = shard(bundles, '11');
+    stopped.state = 'stopped';
+    stopped.report.files['src/parseMeasurement.ts'].mutants.pop();
+    delete stopped.report.filesRead;
     const result = mergeFixture(bundles);
     expect(result.status).toBe(1);
-    expect(result.output).toContain('13/14 mutants, stopped');
+    expect(result.output).toContain('37/38 mutants, stopped');
     expect(existsSync(join(result.directory, 'reports/mutation/mutation.json'))).toBe(false);
     const cached = JSON.parse(
       readFileSync(join(result.directory, 'reports/stryker-incremental.json'), 'utf8')
     ) as Report;
     expect(cached.filesRead).toBeUndefined();
-    expect(Object.values(cached.files).flatMap(file => file.mutants)).toHaveLength(13);
+    expect(Object.values(cached.files).flatMap(file => file.mutants)).toHaveLength(37);
     expect(readFileSync(join(result.directory, 'output'), 'utf8')).toBe(
       'valid=true\nstopped=true\n'
     );
@@ -1077,25 +1130,36 @@ describe('merged mutation reports', () => {
 
 describe('mutation shard selection', () => {
   it.each([
-    ['parse-start', 'src/parseMeasurement.ts:1-341', 3],
-    ['parse-end', 'src/parseMeasurement.ts:342-343', 5],
-    ['tokenize', 'src/tokenize.ts', 2],
-    ['rest', 'src/**/!(*.spec|*.test).ts,!src/parseMeasurement.ts,!src/tokenize.ts', 4],
-  ])('selects %s and trims its restored cache', (shard, patterns, count) => {
+    ['1', 'src/tokenize.ts:1-1', 2],
+    ['2', 'src/tokenize.ts:2-2', 2],
+    ['3', 'src/tokenize.ts:4-4', 2],
+    ['4', 'src/parseMeasurement.ts:1-341,src/tokenize.ts:3-3', 5],
+    [
+      '5',
+      'src/**/!(*.spec|*.test).ts,!src/tokenize.ts,!src/parseMeasurement.ts,!src/vocab.ts,!src/units.ts,!src/numberSpan.ts,!src/wordsToNumber.ts,src/tokenize.ts:5-7',
+      6,
+    ],
+    ['6', 'src/units.ts', 2],
+    ['7', 'src/vocab.ts:1-1', 2],
+    ['8', 'src/vocab.ts:2-3', 2],
+    ['9', 'src/numberSpan.ts,src/wordsToNumber.ts', 4],
+    ['10', 'src/parseMeasurement.ts:342-342', 2],
+    ['11', 'src/parseMeasurement.ts:343-344', 7],
+    ['12', 'src/parseMeasurement.ts:345-347', 2],
+  ])('selects shard %s and trims its restored cache', (name, patterns, count) => {
     const merged = mergeFixture(allKilled());
     const directory = merged.directory;
     const cached = readFileSync(join(directory, 'reports/stryker-incremental.json'));
     writeFileSync(join(directory, 'reports/mutation-inputs/incremental.json'), cached);
     const output = join(directory, 'prepare-output');
-    const prepared = spawnSync('node', [shardScript, 'prepare', shard], {
+    const prepared = spawnSync('node', [shardScript, 'prepare', name], {
       cwd: directory,
-      env: {
-        ...env,
+      env: shardEnv({
         GITHUB_RUN_ID: 'fixture',
         GITHUB_RUN_ATTEMPT: '1',
         GITHUB_SHA: 'head',
         GITHUB_OUTPUT: output,
-      },
+      }),
       encoding: 'utf8',
     });
     expect(prepared.status).toBe(0);
@@ -1104,20 +1168,19 @@ describe('mutation shard selection', () => {
       readFileSync(join(directory, 'reports/stryker-incremental.json'), 'utf8')
     ) as Report;
     expect(Object.values(report.files).flatMap(file => file.mutants)).toHaveLength(count);
-    expect(report.testFiles).toEqual(JSON.parse(cached.toString()).testFiles);
+    expect(report.testFiles).toEqual((JSON.parse(cached.toString()) as Report).testFiles);
   });
 
   it('discards a leftover cache when the shared input has none', () => {
     const merged = mergeFixture(allKilled());
-    const prepared = spawnSync('node', [shardScript, 'prepare', 'rest'], {
+    const prepared = spawnSync('node', [shardScript, 'prepare', '5'], {
       cwd: merged.directory,
-      env: {
-        ...env,
+      env: shardEnv({
         GITHUB_RUN_ID: 'fixture',
         GITHUB_RUN_ATTEMPT: '1',
         GITHUB_SHA: 'head',
         GITHUB_OUTPUT: join(merged.directory, 'prepare-output'),
-      },
+      }),
       encoding: 'utf8',
     });
     expect(prepared.status).toBe(0);
@@ -1132,15 +1195,14 @@ describe('repeated mutation attempts', () => {
       join(merged.directory, 'reports/mutation-inputs/incremental.json'),
       readFileSync(join(merged.directory, 'reports/stryker-incremental.json'))
     );
-    const prepared = spawnSync('node', [shardScript, 'prepare', 'rest'], {
+    const prepared = spawnSync('node', [shardScript, 'prepare', '5'], {
       cwd: merged.directory,
-      env: {
-        ...env,
+      env: shardEnv({
         GITHUB_RUN_ID: 'fixture',
         GITHUB_RUN_ATTEMPT: '2',
         GITHUB_SHA: 'head',
         GITHUB_OUTPUT: join(merged.directory, 'prepare-output'),
-      },
+      }),
       encoding: 'utf8',
     });
     expect(prepared.status).toBe(0);

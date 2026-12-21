@@ -27,12 +27,12 @@ describe('release documentation workflow', () => {
     const promotion = workflow.indexOf('run: node .github/scripts/docs-promote.mjs');
     expect(verification).toBeGreaterThan(0);
     expect(promotion).toBeGreaterThan(verification);
-    expect(workflow.indexOf('uses: actions/upload-pages-artifact@v3')).toBeGreaterThan(promotion);
-    expect(workflow.indexOf('uses: actions/deploy-pages@v4')).toBeGreaterThan(
-      workflow.indexOf('uses: actions/upload-pages-artifact@v3')
+    expect(workflow.indexOf('uses: actions/upload-pages-artifact@')).toBeGreaterThan(promotion);
+    expect(workflow.indexOf('uses: actions/deploy-pages@')).toBeGreaterThan(
+      workflow.indexOf('uses: actions/upload-pages-artifact@')
     );
     expect(workflow.indexOf('node .github/scripts/docs-verify-public.mjs')).toBeGreaterThan(
-      workflow.indexOf('uses: actions/download-artifact@v4')
+      workflow.indexOf('uses: actions/download-artifact@')
     );
   });
 });

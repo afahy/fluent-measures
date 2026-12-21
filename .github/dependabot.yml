@@ -8,3 +8,23 @@ updates:
     commit-message:
       prefix: chore(deps)
       prefix-development: chore(deps)
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/*
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      minor:
+        update-types:
+          - minor
+          - patch
+      major:
+        update-types:
+          - major
+    ignore:
+      - dependency-name: anthropics/claude-code-action
+    commit-message:
+      prefix: ci

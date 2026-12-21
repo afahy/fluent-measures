@@ -17,10 +17,17 @@ const jobIf = (name: string): string | undefined => /^ {4}if: (.*)$/m.exec(job(n
 const okStep = job('ci-ok');
 const script = (/^ {8}run: \|\n((?: {10}.*\n?)+)/m.exec(okStep)?.[1] ?? '').replace(/^ {10}/gm, '');
 
-const ciOkOnPush = (test: string, pkg: string): number | null => {
+const passed = { subprocess: 'passed', 'git-isolation': 'passed' };
+const ciOkOnPush = (
+  test: string,
+  pkg: string,
+  tooling = 'success',
+  groups: Record<string, string> = passed
+): number | null => {
   const needs = {
     changes: { result: 'success', outputs: { mutation: 'false', docs: 'false' } },
     test: { result: test, outputs: {} },
+    tooling: { result: tooling, outputs: groups },
     package: { result: pkg, outputs: {} },
     'mutation-inventory': { result: 'skipped', outputs: {} },
     mutation: { result: 'skipped', outputs: {} },
@@ -55,21 +62,23 @@ describe('CI on a push to main', () => {
     );
   });
 
-  it.each(['test', 'package'])('runs %s on every event', name => {
+  it.each(['test', 'tooling', 'package'])('runs %s on every event', name => {
     expect(jobIf(name)).toBeUndefined();
+    expect(job(name)).not.toMatch(/^ {4}needs:/m);
   });
 
   it('runs full tests on Node 24, adds Node 22 in Nightly and always checks both packages', () => {
-    expect(job('test')).toContain(
-      "node-version: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '[22,24]' || '[24]') }}"
-    );
+    const versions =
+      "node-version: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '[22,24]' || '[24]') }}";
+    expect(job('test')).toContain(versions);
+    expect(job('tooling')).toContain(versions);
     expect(job('package')).toContain('node-version: [22, 24]');
   });
 
   it('requires every job through ci-ok, which reads each result', () => {
     expect(jobIf('ci-ok')).toBe('always()');
     expect(okStep).toContain(
-      'needs: [changes, test, package, mutation-inventory, mutation, mutation-report, docs]'
+      'needs: [changes, test, tooling, package, mutation-inventory, mutation, mutation-report, docs]'
     );
     expect(okStep).toContain('NEEDS: ${{ toJSON(needs) }}');
     expect(okStep).not.toContain('RESULTS:');
@@ -82,6 +91,25 @@ describe('CI on a push to main', () => {
   ])('on a push where %s, ci-ok exits with %i', (_name, test, pkg, status) => {
     expect(ciOkOnPush(test, pkg)).toBe(status);
   });
+
+  it.each(['failure', 'cancelled', 'skipped'])(
+    'on a push where the tests that start child processes end as %s, ci-ok exits with 1',
+    result => {
+      expect(ciOkOnPush('success', 'success', result)).toBe(1);
+    }
+  );
+
+  it.each([
+    ['the Git isolation group', { subprocess: 'passed' }],
+    ['the subprocess group', { 'git-isolation': 'passed' }],
+    ['the subprocess group, with an empty output', { subprocess: '', 'git-isolation': 'passed' }],
+    ['both groups', {}],
+  ])(
+    'on a push where the matrix result is success with no record of %s, ci-ok exits with 1',
+    (_name, groups) => {
+      expect(ciOkOnPush('success', 'success', 'success', groups)).toBe(1);
+    }
+  );
 });
 
 describe('the nightly workflow', () => {
@@ -96,5 +124,13 @@ describe('the nightly workflow', () => {
       /^jobs:\n {2}ci:\n(?: {4}#.*\n)* {4}if: github\.ref == 'refs\/heads\/main'\n {4}uses: \.\/\.github\/workflows\/ci\.yml\n$/m
     );
     expect(nightly).toMatch(/^permissions:\n {2}contents: read\n\n/m);
+  });
+
+  it('runs the Unicode fuzz test on main only, with more runs and a new seed each night', () => {
+    const fuzz = nightly.slice(nightly.indexOf('\n  fuzz:\n'));
+    expect(fuzz).toMatch(/^ {4}if: github\.ref == 'refs\/heads\/main'$/m);
+    expect(Number(/^ {10}FUZZ_RUNS: (\d+)$/m.exec(fuzz)?.[1])).toBeGreaterThan(2000);
+    expect(fuzz).toMatch(/^ {10}FUZZ_SEED: \$\{\{ github\.run_number \}\}$/m);
+    expect(fuzz).toMatch(/^ {8}run: pnpm test:unit tests\/unicodeFuzz\.test\.ts$/m);
   });
 });

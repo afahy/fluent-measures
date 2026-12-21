@@ -58,6 +58,8 @@ describe('approved complete-entry contract', () => {
     '5 ft and −11 in',
     'about (around 70 kg)',
     'height (height 180 cm)',
+    'my 180 lbs',
+    'ft 5-10 in',
     '5 ft in: and 70 kg',
     '1 m cm: and 70 kg',
   ])('rejects the invalid join or incomplete wrapped expression in %s', raw => {
@@ -84,6 +86,8 @@ describe('approved complete-entry contract', () => {
   it.each([
     ['ft: 5,−11 in', 71, 'in', 5, 'ft', 11],
     ['m: 1,−80 cm', 180, 'cm', 1, 'm', 80],
+    ['ft 5-ten in', 70, 'in', 5, 'ft', 10],
+    ['m: 1-eighty cm', 180, 'cm', 1, 'm', 80],
   ] as const)(
     'retains the specifically allowed comma and Unicode height join in %s',
     (raw, value, unit, larger, largerUnit, smaller) => {
@@ -571,7 +575,7 @@ describe('complete-entry selection symmetry', () => {
     expect.hasAssertions();
     for (const raw of ['5 ft 11 in; 180 lbs', '180 lbs; 5 ft 11 in']) {
       expect(parseMeasurement(raw, options)).toMatchObject({
-        value: expect.closeTo(value, 10),
+        value: expect.closeTo(value, 10) as number,
         unit,
       });
     }
@@ -837,7 +841,33 @@ describe('current-main connector and metric selector controls', () => {
     ['(m.) 1, ﹣80 kg', {}],
     ['kg: 70, −4 lb', {}],
     ['12 st, −4 lb', {}],
+    ['1hundred”', {}],
+    ['5hundred’', {}],
+    ['1.5hundred’', {}],
+    ['17seventeen’', {}],
+    ['ft 5ten”', {}],
+    ['1hundred and a half”', {}],
+    ['point 5five’', {}],
+    ['5↉ and a half’', {}],
+    ['4↉ and a half”', {}],
+    ['kg 5-.', {}],
   ] as const)('rejects ineligible joins in %s', (raw, options) => {
     expect(parseMeasurement(raw, options)).toBeNull();
+  });
+
+  it.each([
+    ['½hundred’', 50, 'ft', 'height'],
+    ['5.hundred’', 500, 'ft', 'height'],
+    ['kg five-.', 5, 'kg', 'weight'],
+    ['kg two-.', 2, 'kg', 'weight'],
+    ['5 ft ten-.', 70, 'in', 'height'],
+    ['1 m eighty-.', 180, 'cm', 'height'],
+    ['ft five eleven-.', 71, 'in', 'height'],
+    ['5 1↉/2 ft', 5.5, 'ft', 'height'],
+    ['five point 001,000 kg', 5.001, 'kg', 'weight'],
+    ['five point 1,000 kg', 5.1, 'kg', 'weight'],
+    ['99999999999999,9 kg', 99999999999999.9, 'kg', 'weight'],
+  ] as const)('preserves edge-case parity in %s', (raw, value, unit, type) => {
+    expect(parseMeasurement(raw)).toMatchObject({ value, unit, type, raw });
   });
 });

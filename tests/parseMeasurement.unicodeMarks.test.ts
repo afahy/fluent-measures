@@ -11,6 +11,7 @@ describe('Unicode quote marks and forms', () => {
     ['5’11’’', {}, 71, 'in'],
     ['5′11″', {}, 71, 'in'],
     ['5′ 11″', {}, 71, 'in'],
+    ['5′ 11″', { fuzzy: true }, 71, 'in'],
     ['6′', {}, 6, 'ft'],
     ['72″', {}, 72, 'in'],
     ['5´11´´', {}, 71, 'in'],
@@ -23,7 +24,7 @@ describe('Unicode quote marks and forms', () => {
 
   it('converts 5’11” to 180.34 cm', () => {
     expect(parseMeasurement('5’11”', { type: 'height', normalizedUnit: 'cm' })).toMatchObject({
-      value: expect.closeTo(180.34, 2),
+      value: expect.closeTo(180.34, 2) as number,
       unit: 'cm',
     });
   });

@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "allowJs": true, "noEmit": true },
+  "include": [
+    "*.config.ts",
+    "*.config.js",
+    "eslint-rules/*.js",
+    ".github/scripts/**/*.mjs",
+    "tests/**/*.mjs"
+  ],
+  "exclude": ["node_modules", "dist", "**/*.d.mts"]
+}

@@ -18,7 +18,7 @@ import { git, withoutGitRepository } from './gitEnvironment';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const readText = (relativePath: string): string => readFileSync(join(root, relativePath), 'utf8');
-const readJson = <T>(relativePath: string): T => JSON.parse(readText(relativePath)) as T;
+const readJson = (relativePath: string): unknown => JSON.parse(readText(relativePath));
 
 const IGNORED_DIRS = new Set([
   '.changeset',
@@ -72,8 +72,8 @@ const markdownFiles = repoFiles.filter(file => file.endsWith('.md'));
 const agentDocFiles = markdownFiles.filter(
   file =>
     file === 'AGENTS.md' ||
-    file === 'CONTRIBUTING.md' ||
     file === 'RELEASING.md' ||
+    file === 'SECURITY.md' ||
     file.startsWith('.github/')
 );
 
@@ -117,12 +117,12 @@ describe('the repository file list', () => {
 });
 
 describe('spellcheck and config coverage', () => {
-  const cspell = readJson<{
+  const cspell = readJson('cspell.json') as {
     files: string[];
     ignorePaths: string[];
     words: string[];
-  }>('cspell.json');
-  const lintStaged = readJson<Record<string, string[]>>('.lintstagedrc');
+  };
+  const lintStaged = readJson('.lintstagedrc') as Record<string, string[]>;
 
   const NOT_SPELLCHECKED = ['tests/fixtures/mutation/README.md'];
   const isSpellchecked = (file: string): boolean =>
@@ -214,7 +214,7 @@ describe('spellcheck and config coverage', () => {
   });
 
   it('references only existing directories in tsconfig.json include and cspell.json ignorePaths', () => {
-    const tsconfig = readJson<{ include: string[] }>('tsconfig.json');
+    const tsconfig = readJson('tsconfig.json') as { include: string[] };
     const generated = new Set(['coverage', 'dist', 'build', 'reports', '.claude/worktrees']);
     const missingTs = tsconfig.include
       .map(glob => glob.split('/')[0])
@@ -227,27 +227,8 @@ describe('spellcheck and config coverage', () => {
   });
 });
 
-describe('CONTRIBUTING.md budgets', () => {
-  const contributing = readText('CONTRIBUTING.md');
-
-  it('matches the ESM and CJS size budgets in .size-limit.cjs', () => {
-    const limits = createRequire(import.meta.url)('../.size-limit.cjs') as {
-      path: string;
-      limit: string;
-    }[];
-    const esm = limits.find(entry => entry.path === 'dist/index.js')?.limit;
-    const cjs = limits.find(entry => entry.path === 'dist/index.cjs')?.limit;
-    const match =
-      /budgets\s+are\s+(\d+(?:\.\d+)? kB)\s+for\s+`dist\/index\.js`\s+and\s+(\d+(?:\.\d+)? kB)\s+for\s+`dist\/index\.cjs`/.exec(
-        contributing
-      );
-    expect(match?.[1]).toBe(esm);
-    expect(match?.[2]).toBe(cjs);
-  });
-});
-
-describe('agent-facing and contributor doc references', () => {
-  const pkg = readJson<{ scripts: Record<string, string> }>('package.json');
+describe('agent-facing doc references', () => {
+  const pkg = readJson('package.json') as { scripts: Record<string, string> };
   const validCommands = new Set([
     ...Object.keys(pkg.scripts),
     'add',
@@ -270,6 +251,18 @@ describe('agent-facing and contributor doc references', () => {
       .map(match => match[1].replace(/\/$/, ''))
       .filter(ref => !existsSync(join(root, ref)));
     expect(missing).toEqual([]);
+  });
+
+  it('names only existing root and workflow files in SECURITY.md', () => {
+    const names = [
+      ...readText('SECURITY.md').matchAll(/`([\w.-]+\.(?:json|md|mjs|ts|ya?ml))`/g),
+    ].map(match => match[1]);
+    expect(names).toContain('package.json');
+    expect(
+      names.filter(
+        name => !['', '.github/workflows'].some(dir => existsSync(join(root, dir, name)))
+      )
+    ).toEqual([]);
   });
 
   it.each(agentDocFiles)('references only valid pnpm scripts in %s', file => {

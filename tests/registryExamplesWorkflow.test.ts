@@ -70,7 +70,7 @@ function run(
       timeout: 10_000,
       env: {
         ...process.env,
-        PATH: `${bin}${delimiter}${process.env.PATH}`,
+        PATH: `${bin}${delimiter}${process.env.PATH ?? ''}`,
         RUNNER_TEMP: runnerTemp,
         GITHUB_SHA: '1111111111111111111111111111111111111111',
       },

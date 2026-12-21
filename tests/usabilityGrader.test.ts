@@ -47,6 +47,14 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
+type T5Grade = {
+  correct: boolean;
+  checks: { call: string };
+  comprehension: { predict1_8Right: boolean };
+};
+const readGrade = (from = dir): { tasks: Record<string, unknown> } =>
+  JSON.parse(readFileSync(join(from, 'grade.json'), 'utf8')) as { tasks: Record<string, unknown> };
+
 describe('T5 grader key migration', () => {
   it.each(['selfcheck', 'reviewer'])('stops %s clearly for the old key', mode => {
     writeKey({ withAllowUnqualified: { value: 1.8, unit: 'm' } });
@@ -88,8 +96,8 @@ describe('T5 grader key migration', () => {
       })
     );
     expect(run().status).toBe(0);
-    const grade = JSON.parse(readFileSync(join(dir, 'grade.json'), 'utf8'));
-    expect(grade.tasks.T5.comprehension.predict1_8Right).toBe(right);
+    const grade = readGrade();
+    expect((grade.tasks.T5 as T5Grade).comprehension.predict1_8Right).toBe(right);
   });
 
   it('does not accept a null source default or crash while grading it', () => {
@@ -108,9 +116,10 @@ describe('T5 grader key migration', () => {
       })
     );
     expect(run().status).toBe(0);
-    const grade = JSON.parse(readFileSync(join(dir, 'grade.json'), 'utf8'));
-    expect(grade.tasks.T5.correct).toBe(false);
-    expect(grade.tasks.T5.checks.call).toMatch(/^THROWS .*defaultUnit/);
+    const grade = readGrade();
+    const t5 = grade.tasks.T5 as T5Grade;
+    expect(t5.correct).toBe(false);
+    expect(t5.checks.call).toMatch(/^THROWS .*defaultUnit/);
   });
 });
 
@@ -164,7 +173,7 @@ describe('T7 no-options prediction', () => {
     expect(result.status).toBe(0);
     return {
       stdout: result.stdout,
-      t7: JSON.parse(readFileSync(join(reviewer, 'grade.json'), 'utf8')).tasks.T7,
+      t7: readGrade(reviewer).tasks.T7 as T7Grade,
     };
   };
 
@@ -255,9 +264,12 @@ describe('T7 no-options prediction', () => {
       { encoding: 'utf8' }
     );
     expect(result.status).toBe(0);
-    const metrics = JSON.parse(readFileSync(join(round, 'metrics.json'), 'utf8'));
+    const metrics = JSON.parse(readFileSync(join(round, 'metrics.json'), 'utf8')) as {
+      noOptionsPrediction: unknown;
+      perTask: { id: string; correct: number }[];
+    };
     expect(metrics.noOptionsPrediction).toEqual({ n: 4, wrong: 3, wrongCitingNpm: 2 });
-    expect(metrics.perTask.find((t: { id: string }) => t.id === 'T7').correct).toBe(1);
+    expect(metrics.perTask.find(t => t.id === 'T7')?.correct).toBe(1);
     expect(readFileSync(join(round, 'metrics.md'), 'utf8')).toContain(
       'T7 no-options prediction: 3/4 wrong, 2 of them citing npm or the 0.2.0 README.'
     );
@@ -292,7 +304,7 @@ describe('T6 fuzzy setting', () => {
     writeFileSync(join(dir, 'answers.json'), JSON.stringify({ tasks: { T6: answer } }));
     const result = run();
     expect(result.status).toBe(0);
-    return JSON.parse(readFileSync(join(dir, 'grade.json'), 'utf8')).tasks.T6;
+    return readGrade().tasks.T6 as T6Grade;
   };
   const right = {
     input: '5 fet 11 inchs',

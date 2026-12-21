@@ -1,0 +1,12 @@
+[
+  {
+    "advisory": "GHSA-g3hv-75wg-m249",
+    "package": "minimatch@10.2.6",
+    "reason": "Development-only: the published package has no dependencies, and `pnpm audit --prod` reports 0. `minimatch@10.2.6` gets patterns and paths only from this repository's ESLint, typescript-eslint and Stryker configuration and files. CI runs these tools with `contents: read` and no secrets. No fixed 10.x release exists, and each parent requires 10.x (AFA-196)."
+  },
+  {
+    "advisory": "GHSA-c859-jr93-m5j4",
+    "package": "minimatch@10.2.6",
+    "reason": "Development-only: the published package has no dependencies, and `pnpm audit --prod` reports 0. `minimatch@10.2.6` gets patterns and paths only from this repository's ESLint, typescript-eslint and Stryker configuration and files. CI runs these tools with `contents: read` and no secrets. No fixed 10.x release exists, and each parent requires 10.x (AFA-196)."
+  }
+]

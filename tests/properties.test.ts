@@ -238,7 +238,7 @@ describe('generated single measurements', () => {
         found: fc.constantFrom(...LONG_NAMES),
         edit: fc.constantFrom('change', 'add', 'remove'),
         at: fc.nat(),
-        letter: fc.constantFrom(...'abcdefghijklmnopqrstuvwxyz'),
+        letter: fc.constantFrom(...'abcdefghijklmnopqrstuvwxyz'.split('')),
       })
       .map(({ found, edit, at, letter }) => {
         const position = 1 + (at % (found.name.length - (edit === 'add' ? 0 : 1)));

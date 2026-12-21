@@ -13,7 +13,9 @@ import {
   type Finding,
 } from '../.github/scripts/late-bot-findings.mjs';
 
-const bot = JSON.parse(readFileSync('tests/fixtures/late-bot-findings/comments.json', 'utf8'));
+const bot = JSON.parse(
+  readFileSync('tests/fixtures/late-bot-findings/comments.json', 'utf8')
+) as Record<string, { body: string; [field: string]: unknown }>;
 
 const claude = { login: 'claude[bot]', type: 'Bot' };
 const claudeReview = {
@@ -59,7 +61,7 @@ describe('lateFinding', () => {
       author: 'chatgpt-codex-connector[bot]',
       url: 'https://github.com/afahy/fluent-measures/pull/43#discussion_r4187006557',
       summary: 'a review comment on `src/parseMeasurement.ts`',
-      excerpt: expect.stringContaining('Reject unsupported units after a labeled value'),
+      excerpt: expect.stringContaining('Reject unsupported units after a labeled value') as unknown,
     });
   });
 
@@ -710,6 +712,9 @@ describe('records', () => {
     return { calls, fetch: fetch as unknown as typeof globalThis.fetch };
   }
 
+  const sentBody = ({ init }: Call): { query: string; variables: unknown } =>
+    JSON.parse(init.body ?? '') as { query: string; variables: unknown };
+
   it("opens a labeled GitHub issue when the PR has none, and comments on the PR's open one", async () => {
     const ours = {
       number: 8,
@@ -742,7 +747,7 @@ describe('records', () => {
       'X-GitHub-Api-Version': '2022-11-28',
       'Content-Type': 'application/json',
     });
-    expect(JSON.parse(created.calls[1].init.body ?? '')).toMatchObject({
+    expect(sentBody(created.calls[1])).toMatchObject({
       name: 'late-bot-finding',
     });
     expect(JSON.parse(created.calls[2].init.body ?? '')).toEqual({
@@ -770,7 +775,7 @@ describe('records', () => {
       })
     ).resolves.toBe('https://github.com/o/r/issues/9');
     expect(commented.calls[1].url).toBe('https://api.test/repos/o/r/issues/9/comments');
-    expect(JSON.parse(commented.calls[1].init.body ?? '')).toEqual({ body: recordEntry(finding) });
+    expect(sentBody(commented.calls[1])).toEqual({ body: recordEntry(finding) });
   });
 
   it('moves its finding to an older record that another run opened at the same time', async () => {
@@ -790,7 +795,7 @@ describe('records', () => {
     await expect(
       fileOnGitHub(finding, { repo: 'o/r', token: 't', apiUrl: 'https://api.test', fetch })
     ).resolves.toBe('https://github.com/o/r/issues/7');
-    expect(calls.slice(4).map(c => `${c.init.method} ${c.url}`)).toEqual([
+    expect(calls.slice(4).map(c => `${String(c.init.method)} ${c.url}`)).toEqual([
       'POST https://api.test/repos/o/r/issues/7/comments',
       'PATCH https://api.test/repos/o/r/issues/8',
     ]);
@@ -869,14 +874,14 @@ describe('records', () => {
       Authorization: 'k',
       'Content-Type': 'application/json',
     });
-    expect(JSON.parse(created.calls[0].init.body ?? '').query).toContain(
+    expect(sentBody(created.calls[0]).query).toContain(
       'state: { type: { nin: ["completed", "canceled"] } }'
     );
-    expect(JSON.parse(created.calls[0].init.body ?? '').variables).toEqual({
+    expect(sentBody(created.calls[0]).variables).toEqual({
       title: 'Bot findings after #43 merged',
       projectId: 'project',
     });
-    expect(JSON.parse(created.calls[1].init.body ?? '').variables).toEqual({
+    expect(sentBody(created.calls[1]).variables).toEqual({
       input: {
         teamId: 'team',
         projectId: 'project',
@@ -897,7 +902,7 @@ describe('records', () => {
         fetch: commented.fetch,
       })
     ).resolves.toBe('https://linear.app/i/2');
-    expect(JSON.parse(commented.calls[1].init.body ?? '').variables).toEqual({
+    expect(sentBody(commented.calls[1]).variables).toEqual({
       input: { issueId: 'abc', body: recordEntry(finding) },
     });
   });
@@ -915,12 +920,12 @@ describe('records', () => {
     await expect(
       fileOnLinear(finding, { apiKey: 'k', teamId: 'team', projectId: 'project', fetch })
     ).resolves.toBe('https://linear.app/i/0');
-    expect(JSON.parse(calls[3].init.body ?? '').query).toContain('commentCreate(input: $input)');
-    expect(JSON.parse(calls[3].init.body ?? '').variables).toEqual({
+    expect(sentBody(calls[3]).query).toContain('commentCreate(input: $input)');
+    expect(sentBody(calls[3]).variables).toEqual({
       input: { issueId: 'old', body: recordEntry(finding) },
     });
-    expect(JSON.parse(calls[4].init.body ?? '').query).toContain('issueDelete(id: $id)');
-    expect(JSON.parse(calls[4].init.body ?? '').variables).toEqual({ id: 'new' });
+    expect(sentBody(calls[4]).query).toContain('issueDelete(id: $id)');
+    expect(sentBody(calls[4]).variables).toEqual({ id: 'new' });
   });
 
   it('fails when Linear answers that a comment or issue was not created', async () => {
@@ -938,7 +943,7 @@ describe('records', () => {
     await expect(
       fileOnLinear(finding, { apiKey: 'k', teamId: 't', projectId: 'p', fetch: issue.fetch })
     ).rejects.toThrow('Linear: issueCreate did not succeed');
-    expect(JSON.parse(issue.calls[1].init.body ?? '').query).toContain('success');
+    expect(sentBody(issue.calls[1]).query).toContain('success');
   });
 
   it("fails with Linear's error message", async () => {

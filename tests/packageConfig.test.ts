@@ -50,7 +50,10 @@ describe('package test configuration', () => {
       }
     );
     expect(result.status, result.stderr).toBe(0);
-    const projects = JSON.parse(result.stdout);
+    const projects = JSON.parse(result.stdout) as {
+      resolve: { alias: { replacement: string }[] };
+      test: { env: Record<string, string> };
+    }[];
     expect(projects[0].resolve.alias[0].replacement).toBe(join(packageRoot, fixture.entry));
     expect(projects[1].test.env.FLUENT_MEASURES_FROM).toBe(join(project, 'package.json'));
   });

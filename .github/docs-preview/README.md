@@ -25,4 +25,5 @@ directory. This is adoption, not another design-judging round.
 palette values, independent preferences and failure paths. The browser audit is
 `pnpm exec node .github/scripts/docs-palettes.mjs`; it regenerates the preview, checks all
 twelve choices in both themes, and verifies production and no-script Braun Caliper separately.
-It needs the same Chrome setup as the other docs tools.
+It needs the same Chrome setup as the other docs tools. AFA-243 and AFA-245 remain separate
+baseline issues.

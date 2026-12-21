@@ -17,7 +17,7 @@ jobs:
       mutation: ${{ steps.changes.outputs.mutation }}
       docs: ${{ steps.changes.outputs.docs }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'pull_request'
         with:
           fetch-depth: 2
@@ -74,7 +74,7 @@ jobs:
       matrix:
         node-version: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '[22,24]' || '[24]') }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: ./.github/actions/setup
         with:
@@ -84,7 +84,7 @@ jobs:
         run: pnpm lint
 
       - name: Unit tests with coverage
-        run: pnpm test:unit:coverage
+        run: pnpm test:group unit --coverage
 
       - name: Type check
         run: pnpm test:types
@@ -98,6 +98,40 @@ jobs:
       - name: Check the exported types
         run: pnpm check:api
 
+  tooling:
+    # The test files that start child processes are slow, and Vitest runs the files one at a
+    # time. Each group thus has its own job. `.github/scripts/test-groups.mjs` puts each test
+    # file in exactly one group, and the `test` job runs the `unit` group.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # `ci-ok` reads one output for each group. The result of a matrix job can be `success` when
+    # one of its jobs never started.
+    outputs:
+      subprocess: ${{ steps.passed.outputs.subprocess }}
+      git-isolation: ${{ steps.passed.outputs.git-isolation }}
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [subprocess, git-isolation]
+        node-version: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '[22,24]' || '[24]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ matrix.node-version }}
+
+      - name: Tests that start child processes
+        run: pnpm test:group ${{ matrix.group }}
+
+      - name: Record that the group passed
+        id: passed
+        env:
+          GROUP: ${{ matrix.group }}
+        run: echo "$GROUP=passed" >> "$GITHUB_OUTPUT"
+
   package:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -106,7 +140,7 @@ jobs:
       matrix:
         node-version: [22, 24]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -149,7 +183,9 @@ jobs:
           for (const link of [homepage, `${homepage}README.md`, `${homepage}llms.txt`]) {
             assert.ok(readme.includes(`](${link})`), `Packed README is missing ${link}`);
           }
-          assert.ok(readme.includes('## Documentation for your version'));
+          assert.ok(readme.includes(`](${homepage}#versions)`));
+          assert.ok(readme.includes('## Installation'));
+          assert.ok(readme.includes('## Usage'));
           EOF
 
       - name: Require the package from CJS
@@ -198,7 +234,7 @@ jobs:
       tools: ${{ steps.inputs.outputs.tools }}
       resumed: ${{ endsWith(steps.main.outputs.cache-matched-key, '-stopped') }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
 
@@ -216,7 +252,7 @@ jobs:
           echo "hash=${{ hashFiles('reports/mutation-cache/package.json', 'pnpm-lock.yaml', 'tsconfig.json', 'stryker.config.json', 'vitest.config.ts', '.github/scripts/mutation-*.mjs', '.github/scripts/stryker-shard.config.mjs', '.github/scripts/changed-lines.mjs', '.github/scripts/workflow-commands.mjs', 'reports/mutation-cache/ci.yml', '.github/actions/setup/action.yml', 'README.md', 'PARSING.md', 'docs/index.html', 'tests/**', '!tests/**/*.test.ts', '!tests/fixtures/pr-status/**', '!tests/fixtures/late-bot-findings/**', '!tests/fixtures/mutation/**') }}" >> "$GITHUB_OUTPUT"
           echo "tools=${{ hashFiles('reports/mutation-cache/package.json', 'pnpm-lock.yaml', 'tsconfig.json', 'stryker.config.json', 'vitest.config.ts') }}" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.event_name == 'pull_request' && github.run_attempt == 1
         with:
           path: reports/stryker-incremental.json
@@ -224,7 +260,7 @@ jobs:
           restore-keys: stryker-incremental-${{ steps.inputs.outputs.hash }}-
 
       - id: main
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.event_name != 'pull_request' && github.run_attempt == 1
         with:
           path: reports/stryker-incremental.json
@@ -242,7 +278,7 @@ jobs:
       - name: Full mutant inventory and shared cache inputs
         run: node .github/scripts/mutation-shards.mjs inventory
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mutation-inputs
           path: reports/mutation-inputs/
@@ -256,15 +292,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [parse-start, parse-end, tokenize, rest]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: ./.github/actions/setup
         with:
           node-version: 22
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: mutation-inputs
           path: reports/mutation-inputs/
@@ -293,7 +329,7 @@ jobs:
           node .github/scripts/mutation-shards.mjs pack "$MUTATION_SHARD" "$status"
           exit "$status"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() && (steps.mutation.outcome == 'success' || steps.mutation.outcome == 'failure') }}
         with:
           name: mutation-shard-${{ matrix.shard }}
@@ -307,7 +343,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
 
@@ -315,20 +351,20 @@ jobs:
         with:
           node-version: 22
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: mutation-inputs
           path: reports/mutation-inputs/
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: mutation-shard-*
           path: reports/downloads/
 
-      - name: Collect the four shard artifacts
+      - name: Collect the shard artifacts
         run: |
           mkdir -p reports/shards
-          for shard in parse-start parse-end tokenize rest; do
+          for shard in 1 2 3 4 5 6 7 8 9 10 11 12; do
             mkdir -p "reports/shards/$shard"
             cp "reports/downloads/mutation-shard-$shard/mutation-shard.json" "reports/shards/$shard/"
           done
@@ -341,7 +377,7 @@ jobs:
         if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.aggregate.outputs.valid == 'true' && steps.aggregate.outputs.stopped == 'false' }}
         run: node .github/scripts/mutation-check.mjs --report reports/mutation/mutation.json
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() && steps.aggregate.outputs.valid == 'true' }}
         with:
           name: mutation-report
@@ -351,13 +387,13 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: ${{ !cancelled() && steps.aggregate.outputs.valid == 'true' && needs.mutation-inventory.outputs.resumed != 'true' }}
         with:
           path: reports/stryker-incremental.json
           key: stryker-incremental-${{ needs.mutation-inventory.outputs.hash }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
 
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: ${{ !cancelled() && steps.aggregate.outputs.valid == 'true' && github.event_name != 'pull_request' }}
         with:
           path: reports/stryker-incremental.json
@@ -369,7 +405,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
         with:
           node-version: 24
@@ -377,7 +413,7 @@ jobs:
         run: pnpm docs:audit
       - name: Docs layout and keyboard checks
         run: pnpm docs:sweep build/docs/index.html
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: docs-audit
@@ -386,7 +422,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [changes, test, package, mutation-inventory, mutation, mutation-report, docs]
+    needs: [changes, test, tooling, package, mutation-inventory, mutation, mutation-report, docs]
     runs-on: ubuntu-latest
     steps:
       - name: Check all CI jobs passed
@@ -400,6 +436,10 @@ jobs:
             const gate = job.startsWith('mutation') ? ran.mutation : job === 'docs' ? ran.docs : '';
             return result !== (gate === 'false' ? 'skipped' : 'success');
           });
+          for (const group of ['subprocess', 'git-isolation']) {
+            if (needs.tooling?.outputs?.[group] === 'passed') continue;
+            failed.push([`tooling (${group})`, { result: 'did not pass' }]);
+          }
           for (const [job, { result }] of failed) console.log(`${job}: ${result}`);
           process.exitCode = failed.length ? 1 : 0;
           EOF

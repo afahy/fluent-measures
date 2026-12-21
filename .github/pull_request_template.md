@@ -1,14 +1,14 @@
 # Description
 
-<!-- What changed and why? -->
+<!-- What changed, why, and what decisions did you make? -->
 
-Fixes #
-
-<!-- Use Fixes AFA-n for a Linear ticket, Part of AFA-n for partial work, or Fixes #n for a GitHub issue. -->
+<!-- Optional reference: "Fixes #n" for a GitHub issue, "Fixes AFA-n" for a Linear ticket,
+or "Part of AFA-n" for partial work. Omit the line when there is no issue or ticket. -->
 
 ## Changed results
 
-<!-- Replace this comment with a list of changes in parser output, including any outside the ticket. Remove this section if none changed. -->
+<!-- List parser results that changed outside the request and confirm the rest were requested.
+Remove this section if no results changed. -->
 
 ## Testing
 

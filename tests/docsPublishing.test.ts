@@ -125,11 +125,10 @@ describe('published documentation', () => {
 
   it('exposes version guidance without rewriting verified release links to main', () => {
     const output = build(fixture());
-    const readme = read(output, 'README.md');
     const index = read(output, 'llms.txt');
-    expect(readme).toContain('npm ls @afahy/fluent-measures');
-    expect(readme).toContain('https://github.com/afahy/fluent-measures/blob/v0.2.0/README.md');
-    expect(readme).toContain('https://github.com/afahy/fluent-measures/blob/v0.2.0/PARSING.md');
+    expect(index).toContain('npm ls @afahy/fluent-measures');
+    expect(index).toContain('https://github.com/afahy/fluent-measures/blob/v0.2.0/README.md');
+    expect(index).toContain('https://github.com/afahy/fluent-measures/blob/v0.2.0/PARSING.md');
     expect(index).toContain(
       'https://raw.githubusercontent.com/afahy/fluent-measures/v0.2.0/README.md'
     );
@@ -137,7 +136,7 @@ describe('published documentation', () => {
       'https://raw.githubusercontent.com/afahy/fluent-measures/v0.2.0/PARSING.md'
     );
     expect(index).toContain('Older tags v0.1.0 and v0.1.1 have no PARSING.md');
-    expect(index).toContain(`${site}README.md#documentation-for-your-version`);
+    expect(index).toContain(`${site}#versions`);
     expect(read(output, 'index.html')).toContain('<a href="#versions">Docs for your version</a>');
     expect(read(output, 'index.html')).toContain('<h3 id="versions">');
   });
@@ -166,12 +165,12 @@ describe('published documentation', () => {
     const directory = fixture();
     writeFileSync(
       join(directory, 'README.md'),
-      '# Links\n\n[Rules](./PARSING.md#labels)\n[Contribute](CONTRIBUTING.md)\n[External](https://example.com/a?q=b#c)\n'
+      '# Links\n\n[Rules](./PARSING.md#labels)\n[Releases](RELEASING.md)\n[External](https://example.com/a?q=b#c)\n'
     );
     const revision = git(directory, 'rev-parse', 'HEAD').trim();
     const markdown = read(build(directory), 'README.md');
     expect(markdown).toContain(`[Rules](${site}PARSING.md#labels)`);
-    expect(markdown).toContain(`[Contribute](${repositoryUrl}/blob/${revision}/CONTRIBUTING.md)`);
+    expect(markdown).toContain(`[Releases](${repositoryUrl}/blob/${revision}/RELEASING.md)`);
     expect(markdown).toContain('[External](https://example.com/a?q=b#c)');
   });
 
@@ -203,12 +202,9 @@ describe('published documentation', () => {
       const urls = [...index.matchAll(/\]\((https:\/\/afahy\.github\.io\/[^)]+)\)/g)].map(
         ([, url]) => url
       );
-      expect(urls).toEqual([
-        `${site}README.md`,
-        `${site}PARSING.md`,
-        `${site}README.md#documentation-for-your-version`,
-      ]);
-      for (const url of urls) {
+      expect(urls).toEqual([`${site}README.md`, `${site}PARSING.md`, `${site}#versions`]);
+      expect(html).toContain('<h3 id="versions">');
+      for (const url of urls.slice(0, 2)) {
         const response = await fetch(new URL(new URL(url).pathname, base));
         expect(response.status).toBe(200);
         expect(response.headers.get('content-type')).toBe('text/plain');
@@ -248,7 +244,7 @@ describe('public documentation verification', () => {
       output,
       artifact,
       fetchImpl: vi.fn<typeof fetch>(async input => {
-        const file = new URL(String(input)).pathname.split('/').pop() || 'index.html';
+        const file = new URL(input as string | URL).pathname.split('/').pop() || 'index.html';
         return new Response(read(output, file));
       }),
       sleepImpl: vi.fn(async () => {}),
@@ -259,7 +255,7 @@ describe('public documentation verification', () => {
   it('checks all four public subpath URLs against the actual artifact revision', async () => {
     const { artifact, ...options } = setup();
     await verifyPublicDocs(artifact, options);
-    expect(options.fetchImpl.mock.calls.map(([url]) => String(url))).toEqual(
+    expect(options.fetchImpl.mock.calls.map(([url]) => String(url as string | URL))).toEqual(
       ['', 'README.md', 'PARSING.md', 'llms.txt'].map(
         file => `${site}${file}?revision=${artifact.revision}`
       )
@@ -324,7 +320,7 @@ describe('public documentation verification', () => {
     options.fetchImpl.mockImplementation(
       async (_url, init) =>
         await new Promise<Response>((_resolve, reject) => {
-          init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason));
+          init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason as Error));
         })
     );
     await expect(
