@@ -1,151 +1,192 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { basename } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+import { parseWorkflow, runScripts, shellCommands, workflowFiles } from './workflowSteps';
 
-const WORKFLOW_DIR = '.github/workflows';
-const SETUP_ACTION = '.github/actions/setup/action.yml';
-const DEPENDABOT = '.github/dependabot.yml';
-
-const EXTRA_TOP_LEVEL: Record<string, string[]> = {
-  'release-candidate.yml': ['actions: read'],
-  'release-docs.yml': ['actions: write'],
+const SETUP = '.github/actions/setup/action.yml';
+const EXTRA_PERMISSIONS: Record<string, string> = {
+  'release-candidate.yml': 'read',
+  'release-docs.yml': 'write',
 };
 
-function workflowFiles(): string[] {
-  return readdirSync(WORKFLOW_DIR)
-    .filter(name => /\.ya?ml$/.test(name))
-    .map(name => `${WORKFLOW_DIR}/${name}`);
+function workflowProblems(file: string, text: string): string[] {
+  const { on, permissions } = parseWorkflow(text);
+  const actions = EXTRA_PERMISSIONS[basename(file)];
+  const expected = actions ? { contents: 'read', actions } : { contents: 'read' };
+  const problems: string[] = [];
+  if (!isDeepStrictEqual(permissions, expected)) {
+    problems.push(
+      `${file}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(permissions)}`
+    );
+  }
+  const events = typeof on === 'string' ? [on] : Array.isArray(on) ? on : Object.keys(on ?? {});
+  if (events.includes('pull_request_target')) problems.push(file + ': pull_request_target');
+  return problems;
 }
 
-function topLevelPermissions(text: string): string[] | undefined {
-  const match = /^permissions:\n((?: {2}\S.*\n)+)/m.exec(text);
-  if (!match) return undefined;
-  return match[1]
-    .split('\n')
-    .map(line => line.trim())
-    .filter(Boolean);
+function pnpmInstalls(script: string): string[][] {
+  return shellCommands(script).filter(([tool, ...args]) => {
+    if (tool !== 'pnpm') return false;
+    for (let i = 0; i < args.length; i++) {
+      if (['--dir', '-C', '--filter', '-F'].includes(args[i])) i++;
+      else if (!args[i].startsWith('-')) return ['install', 'i', 'add'].includes(args[i]);
+    }
+    return false;
+  });
 }
 
-function missingDefaultPermissions(file: string, text: string): string[] {
-  const name = file.slice(Math.max(file.lastIndexOf('/') + 1, 0));
-  const expected = ['contents: read', ...(EXTRA_TOP_LEVEL[name] ?? [])];
-  const actual = topLevelPermissions(text);
-  if (actual === undefined) return [`${file}: missing top-level permissions`];
-  if (actual.join('\n') === expected.join('\n')) return [];
-  return [`${file}: expected ${expected.join(', ')}; got ${actual.join(', ')}`];
+function frozen(command: string[]): boolean {
+  const end = command.indexOf('--');
+  const args = end === -1 ? command : command.slice(0, end);
+  return (
+    !args.includes('add') &&
+    args.some(arg => /^--frozen-lockfile(?:=true)?$/.test(arg)) &&
+    !args.some(
+      (arg, i) =>
+        /^--(?:no-(?:frozen-)?lockfile|(?:frozen-)?lockfile=false)$/.test(arg) ||
+        (arg === '--frozen-lockfile' && args[i + 1] === 'false')
+    )
+  );
 }
 
-function pullRequestTargetTriggers(text: string): string[] {
-  return [...text.matchAll(/^\s*pull_request_target\s*:/gm)].map(([match]) => match.trim());
-}
-
-function unlockedPnpmInstalls(text: string): string[] {
-  return [...text.matchAll(/^\s*.*\bpnpm\s+install\b.*$/gm)]
-    .map(([line]) => line.trim())
-    .filter(line => !line.includes('--frozen-lockfile'));
-}
+type Update = {
+  'package-ecosystem': string;
+  'open-pull-requests-limit'?: number;
+  cooldown?: Record<string, unknown>;
+  ignore?: Record<string, unknown>[];
+};
 
 function dependabotProblems(text: string): string[] {
+  const { version, updates } = parse(text) as { version: number; updates: Update[] };
   const problems: string[] = [];
-  if (!/^version:\s*2\s*$/m.test(text)) problems.push('missing version: 2');
-
-  const npm = /package-ecosystem:\s*npm\b[\s\S]*?(?=\n {2}- package-ecosystem:|\n*$)/.exec(
-    text
-  )?.[0];
-  if (!npm) problems.push('missing npm ecosystem');
-  else if (!/open-pull-requests-limit:\s*0\b/.test(npm)) {
-    problems.push('npm open-pull-requests-limit is not 0');
+  if (version !== 2) problems.push('missing version: 2');
+  const npm = updates.filter(entry => entry['package-ecosystem'] === 'npm');
+  const actions = updates.filter(entry => entry['package-ecosystem'] === 'github-actions');
+  if (!npm.length) problems.push('missing npm ecosystem');
+  if (!actions.length) problems.push('missing github-actions ecosystem');
+  for (const entry of npm) {
+    if (entry['open-pull-requests-limit'] !== 0)
+      problems.push('npm open-pull-requests-limit is not 0');
   }
-
-  const actions =
-    /package-ecosystem:\s*github-actions\b[\s\S]*?(?=\n {2}- package-ecosystem:|\n*$)/.exec(
-      text
-    )?.[0];
-  if (!actions) {
-    problems.push('missing github-actions ecosystem');
-    return problems;
-  }
-  if (!/cooldown:\n {6}default-days:\s*7\b/.test(actions)) {
-    problems.push('github-actions cooldown default-days is not 7');
-  }
-  if (!/dependency-name:\s*anthropics\/claude-code-action\b/.test(actions)) {
-    problems.push('github-actions ignore is missing anthropics/claude-code-action');
+  for (const { cooldown, ignore } of actions) {
+    if (
+      cooldown?.['default-days'] !== 7 ||
+      Object.entries(cooldown).some(
+        ([key, days]) =>
+          key !== 'default-days' &&
+          (!/^semver-(major|minor|patch)-days$/.test(key) || typeof days !== 'number' || days < 7)
+      )
+    ) {
+      problems.push('github-actions needs a 7-day cooldown without exceptions');
+    }
+    if (
+      !ignore?.some(rule =>
+        isDeepStrictEqual(rule, { 'dependency-name': 'anthropics/claude-code-action' })
+      )
+    ) {
+      problems.push('github-actions must ignore all versions of anthropics/claude-code-action');
+    }
   }
   return problems;
 }
 
 describe('workflow security and Dependabot invariants', () => {
-  it('keeps each workflow on contents: read, with no pull_request_target', () => {
-    expect(workflowFiles()).toContain('.github/workflows/ci.yml');
-    expect(
-      workflowFiles().flatMap(file => missingDefaultPermissions(file, readFileSync(file, 'utf8')))
-    ).toEqual([]);
-    expect(
-      workflowFiles().flatMap(file =>
-        pullRequestTargetTriggers(readFileSync(file, 'utf8')).map(trigger => `${file}: ${trigger}`)
-      )
-    ).toEqual([]);
-  });
+  const files = workflowFiles();
 
-  it('installs with --frozen-lockfile in setup and every workflow install', () => {
-    const files = [SETUP_ACTION, ...workflowFiles()];
-    expect(readFileSync(SETUP_ACTION, 'utf8')).toContain('pnpm install --frozen-lockfile');
-    expect(
-      files.flatMap(file =>
-        unlockedPnpmInstalls(readFileSync(file, 'utf8')).map(line => `${file}: ${line}`)
-      )
-    ).toEqual([]);
-  });
-
-  it('keeps Dependabot npm closed and actions on a 7-day wait with the Claude ignore', () => {
-    expect(dependabotProblems(readFileSync(DEPENDABOT, 'utf8'))).toEqual([]);
-  });
-
-  it('reports a missing permissions block, a write default and pull_request_target', () => {
-    expect(missingDefaultPermissions('ci.yml', 'on:\n  push:\n')).toEqual([
-      'ci.yml: missing top-level permissions',
-    ]);
-    expect(
-      missingDefaultPermissions(
-        '.github/workflows/ci.yml',
-        'permissions:\n  contents: write\n\njobs:\n'
-      )
-    ).toEqual(['.github/workflows/ci.yml: expected contents: read; got contents: write']);
-    expect(
-      missingDefaultPermissions(
-        '.github/workflows/release-candidate.yml',
-        'permissions:\n  contents: read\n\njobs:\n'
-      )
-    ).toEqual([
-      '.github/workflows/release-candidate.yml: expected contents: read, actions: read; got contents: read',
-    ]);
-    expect(pullRequestTargetTriggers('on:\n  pull_request_target:\n    types: [opened]\n')).toEqual(
-      ['pull_request_target:']
+  it('keeps the documented default token permissions and triggers', () => {
+    const workflows = files.filter(file => file.startsWith('.github/workflows/'));
+    expect(workflows).toContain('.github/workflows/ci.yml');
+    expect(workflows.flatMap(file => workflowProblems(file, readFileSync(file, 'utf8')))).toEqual(
+      []
     );
   });
 
-  it('reports a pnpm install without --frozen-lockfile', () => {
-    expect(
-      unlockedPnpmInstalls('run: pnpm install\nrun: pnpm install --frozen-lockfile\n')
-    ).toEqual(['run: pnpm install']);
+  it('requires a frozen setup install and checks installs in every workflow and action', () => {
+    const installs = files.flatMap(file =>
+      runScripts(file)
+        .flatMap(pnpmInstalls)
+        .map(command => ({ file, command }))
+    );
+    expect(installs.map(({ file }) => file)).toContain(SETUP);
+    expect(installs.filter(({ command }) => !frozen(command))).toEqual([]);
   });
 
-  it('reports the pre-#315 Dependabot config without a cooldown', () => {
-    const past = [
-      'version: 2',
-      'updates:',
-      '  - package-ecosystem: npm',
-      '    directory: /',
-      '    schedule:',
-      '      interval: weekly',
-      '    open-pull-requests-limit: 0',
-      '  - package-ecosystem: github-actions',
-      '    directories:',
-      '      - /',
-      '    schedule:',
-      '      interval: monthly',
-      '    ignore:',
-      '      - dependency-name: anthropics/claude-code-action',
-    ].join('\n');
-    expect(dependabotProblems(past)).toEqual(['github-actions cooldown default-days is not 7']);
+  it('checks the repository Dependabot settings', () => {
+    expect(dependabotProblems(readFileSync('.github/dependabot.yml', 'utf8'))).toEqual([]);
+  });
+
+  it('compares the entire permissions mapping regardless of order or layout', () => {
+    expect(workflowProblems('ci.yml', 'on: push')).toHaveLength(1);
+    expect(workflowProblems('ci.yml', 'permissions: {contents: write}')).toHaveLength(1);
+    expect(
+      workflowProblems('ci.yml', 'permissions:\n  contents: read\n\n  issues: write')
+    ).toHaveLength(1);
+    expect(workflowProblems('release-candidate.yml', 'permissions: {contents: read}')).toHaveLength(
+      1
+    );
+    expect(
+      workflowProblems(
+        'release-docs.yml',
+        'permissions:\r\n  actions: write\r\n  contents: read # default'
+      )
+    ).toEqual([]);
+  });
+
+  it.each([
+    'pull_request_target',
+    '[push, pull_request_target]',
+    '\n  - pull_request_target',
+    '\n  pull_request_target:\n    types: [opened]',
+    '{"pull_request_target": {}}',
+  ])('rejects the privileged event in on: %s', trigger => {
+    expect(workflowProblems('ci.yml', 'permissions: {contents: read}\non: ' + trigger)).toEqual([
+      'ci.yml: pull_request_target',
+    ]);
+  });
+
+  it.each([
+    ['# pnpm install', []],
+    ['echo "pnpm install"', []],
+    ['pnpm --dir docs install # --frozen-lockfile', [false]],
+    ['pnpm i --frozen-lockfile=false', [false]],
+    ['pnpm add -D example', [false]],
+    ['pnpm install --frozen-lockfile --no-frozen-lockfile', [false]],
+    ['pnpm install --frozen-lockfile && pnpm install', [true, false]],
+    ['pnpm install --ignore-scripts \\\n  --frozen-lockfile=true', [true]],
+  ] as const)('checks each install in %s', (script, expected) => {
+    expect(pnpmInstalls(script).map(frozen)).toEqual(expected);
+  });
+
+  const npm = '  - package-ecosystem: "npm"\n    open-pull-requests-limit: 0';
+  const actions = [
+    '  - package-ecosystem: github-actions',
+    '    cooldown:',
+    '      default-days: 7',
+    '    ignore:',
+    '      - dependency-name: "anthropics/claude-code-action"',
+  ].join('\n');
+  const config = ['version: 2', 'updates:', npm, actions].join('\n');
+
+  it('reports a missing cooldown as before #315 and weaker settings on any entry', () => {
+    expect(dependabotProblems(config)).toEqual([]);
+    expect(
+      dependabotProblems(config.replace('    cooldown:\n      default-days: 7\n', ''))
+    ).toEqual(['github-actions needs a 7-day cooldown without exceptions']);
+    expect(dependabotProblems(config.replace('open-pull', '# open-pull'))).toHaveLength(1);
+    expect(dependabotProblems(config.replace('ignore:', 'allow:'))).toHaveLength(1);
+    expect(dependabotProblems(config + '\n        versions: ["1.0.0"]')).toHaveLength(1);
+    expect(dependabotProblems(config + '\n' + npm.replace('limit: 0', 'limit: 1'))).toHaveLength(1);
+    expect(
+      dependabotProblems(
+        config + '\n' + actions.replace('days: 7', 'days: 7\n      exclude: ["*"]')
+      )
+    ).toHaveLength(1);
+    expect(
+      dependabotProblems(
+        config.replace('default-days:', 'semver-minor-days: 1\n      default-days:')
+      )
+    ).toHaveLength(1);
   });
 });
