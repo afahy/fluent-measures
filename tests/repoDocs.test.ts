@@ -69,13 +69,6 @@ function listRepositoryFiles(base: string): string[] {
 
 const repoFiles = listRepositoryFiles(root);
 const markdownFiles = repoFiles.filter(file => file.endsWith('.md'));
-const agentDocFiles = markdownFiles.filter(
-  file =>
-    file === 'AGENTS.md' ||
-    file === 'RELEASING.md' ||
-    file === 'SECURITY.md' ||
-    file.startsWith('.claude/skills/')
-);
 
 describe('the repository file list', () => {
   it('lists tracked files only in a git repository', () => {
@@ -227,10 +220,21 @@ describe('spellcheck and config coverage', () => {
   });
 });
 
-describe('agent-facing doc references', () => {
+describe('repository references in docs and tooling', () => {
+  // Historical entries and test fixtures can deliberately refer to files that no longer exist.
+  const docs = markdownFiles.filter(file => file !== 'CHANGELOG.md' && !file.startsWith('tests/'));
+  const tooling = repoFiles.filter(file =>
+    [
+      '.github/workflows/*.{yml,yaml}',
+      '.github/actions/**/action.{yml,yaml}',
+      '.github/scripts/**/*.mjs',
+      'eslint-rules/**/*.js',
+      'eslint.config.js',
+    ].some(glob => matchesGlob(file, glob))
+  );
   const pkg = readJson('package.json') as { scripts: Record<string, string> };
-  const validCommands = new Set([
-    ...Object.keys(pkg.scripts),
+  const scripts = new Set(Object.keys(pkg.scripts));
+  const otherCommands = new Set([
     'add',
     'changeset',
     'dlx',
@@ -241,35 +245,81 @@ describe('agent-facing doc references', () => {
     'test',
     'update',
   ]);
-  const repoPathPattern =
-    /`((?:src|tests|\.github|\.claude|docs|features|eslint-rules|\.husky)\/[A-Za-z0-9._/-]+)`/g;
-  const pnpmCommandPattern = /`pnpm ([a-z][a-z0-9:_-]*)(?:\s|`)/g;
 
-  it.each(agentDocFiles)('references only existing repository paths in %s', file => {
-    const text = readText(file);
-    const missing = [...text.matchAll(repoPathPattern)]
-      .map(match => match[1].replace(/\/$/, ''))
-      .filter(ref => !existsSync(join(root, ref)));
-    expect(missing).toEqual([]);
+  function missingPaths(text: string, files: string[]): string[] {
+    // Match whole literal paths, leaving globs and interpolated names alone.
+    const path =
+      /(?:^|[\s`"'(=,:])(?:\.\/)?((?:src|tests|bench|\.github|\.claude|docs|features|eslint-rules|\.husky)\/[\w./-]*)(?=$|[\s`"'),;:])/g;
+    return [...text.matchAll(path)]
+      .map(([, ref]) => ref.replace(/\.$/, '').replace(/\/$/, ''))
+      .filter(ref => !files.some(file => file === ref || file.startsWith(`${ref}/`)));
+  }
+
+  function unknownCommands(markdown: string, scriptNames: Set<string>): string[] {
+    // Look inside inline code and fenced examples, including indented shell commands.
+    const code = [...markdown.matchAll(/(```|~~~|`)([\s\S]*?)\1/g)].map(([, , block]) => block);
+    const command = /(?:^|[\s;&|])(pnpm[ \t]+(run[ \t]+)?(\w[\w:.-]*))(?=$|[\s;&|])/g;
+    return code.flatMap(block =>
+      [...block.matchAll(command)]
+        .filter(([, , run, name]) => !scriptNames.has(name) && (run || !otherCommands.has(name)))
+        .map(([, invocation]) => invocation)
+    );
+  }
+
+  it.each([...docs, ...tooling])('references only tracked repository paths in %s', file => {
+    expect(missingPaths(readText(file), repoFiles)).toEqual([]);
+  });
+
+  it('checks paths in tooling even when the referenced directory is gone', () => {
+    const text = [
+      'uses: ./.github/actions/setup',
+      'uses: ./.github/actions/old-setup',
+      'See .claude/skills/old-request/SKILL.md.',
+      'node .github/scripts/old.mjs',
+      'Open `docs/index.html`.',
+      "ignores: ['.github/scripts/*.mjs', '.claude/worktrees/**']",
+      'const path = `.github/scripts/${name}.mjs`;',
+    ].join('\n');
+    expect(missingPaths(text, ['.github/actions/setup/action.yml'])).toEqual([
+      '.github/actions/old-setup',
+      '.claude/skills/old-request/SKILL.md',
+      '.github/scripts/old.mjs',
+      'docs/index.html',
+    ]);
+  });
+
+  const rootFile = /`([\w.-]+\.(?:json|md|[cm]?js|ts|ya?ml))`/g;
+  it.each(['AGENTS.md', 'features/README.md'])('names only tracked root files in %s', file => {
+    const names = [...readText(file).matchAll(rootFile)].map(([, name]) => name);
+    expect(names.filter(name => !repoFiles.includes(name))).toEqual([]);
   });
 
   it('names only existing root and workflow files in SECURITY.md', () => {
-    const names = [
-      ...readText('SECURITY.md').matchAll(/`([\w.-]+\.(?:json|md|mjs|ts|ya?ml))`/g),
-    ].map(match => match[1]);
+    const names = [...readText('SECURITY.md').matchAll(rootFile)].map(([, name]) => name);
     expect(names).toContain('package.json');
     expect(
       names.filter(
-        name => !['', '.github/workflows'].some(dir => existsSync(join(root, dir, name)))
+        name => !repoFiles.includes(name) && !repoFiles.includes(`.github/workflows/${name}`)
       )
     ).toEqual([]);
   });
 
-  it.each(agentDocFiles)('references only valid pnpm scripts in %s', file => {
-    const text = readText(file);
-    const unknown = [...text.matchAll(pnpmCommandPattern)]
-      .map(match => match[1])
-      .filter(command => !validCommands.has(command));
-    expect(unknown).toEqual([]);
+  it.each(docs)('references only valid pnpm scripts in %s', file => {
+    expect(unknownCommands(readText(file), scripts)).toEqual([]);
+  });
+
+  it('checks chained commands and requires a package script after pnpm run', () => {
+    const text = [
+      'Use `pnpm install` and `pnpm run install`.',
+      '   ```bash',
+      '   pnpm run lint && pnpm removed',
+      '   pnpm run release:removed --flag',
+      '   ```',
+    ].join('\n');
+    expect(unknownCommands(text, new Set(['lint']))).toEqual([
+      'pnpm run install',
+      'pnpm removed',
+      'pnpm run release:removed',
+    ]);
   });
 });
