@@ -59,7 +59,11 @@ function fixture(options: Options = {}): {
   initial: string;
   events: () => string[];
   validate: () => SpawnSyncReturns<string>;
-  stage: (destination: string, extraEnv?: Record<string, string>) => SpawnSyncReturns<string>;
+  stage: (
+    destination: string,
+    extraEnv?: Record<string, string>,
+    cwd?: string
+  ) => SpawnSyncReturns<string>;
   artifact: string;
   hostedArtifact: string;
   run: (script?: string, args?: string[]) => SpawnSyncReturns<string>;
@@ -141,7 +145,13 @@ const tool = ${JSON.stringify(tool)};
 const log = ${JSON.stringify(log)};
 const revision = ${JSON.stringify(revision)};
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
-appendFileSync(log, tool + ' ' + args.join(' ') + '\\n');
+const packageTarget =
+  tool === 'pnpm' && args[0] === 'test:package'
+    ? process.env.FLUENT_MEASURES_PACKAGE_DIR
+      ? ' [consumer]'
+      : ' [local]'
+    : '';
+appendFileSync(log, tool + ' ' + args.join(' ') + packageTarget + '\\n');
 const publishing = tool === 'npm' && args[0] === 'publish';
 if (options.fail === tool || (tool === 'pnpm' && options.fail === args[0]) || (publishing && options.fail === 'publish')) process.exit(37);
 if (tool === 'gh' && args[0] === 'api') console.log(JSON.stringify({
@@ -158,6 +168,7 @@ if (tool === 'pnpm' && args.includes('pack')) {
   writeFileSync(args.at(-1), JSON.stringify(entries));
 }
 if (tool === 'npm' && args[0] === 'install') {
+  writeFileSync(log + '-installed', '1');
   const bytes = readFileSync(args.at(-1));
   const name = 'node_modules/@afahy/fluent-measures';
   for (const [file, content] of JSON.parse(bytes)) {
@@ -169,10 +180,13 @@ if (tool === 'npm' && args[0] === 'install') {
   writeFileSync('package-lock.json', JSON.stringify(lock));
 }
 if (tool === 'pnpm' && args[0] === 'test:package') {
-  const target = process.env.FLUENT_MEASURES_PACKAGE_DIR
-    ? join(process.env.FLUENT_MEASURES_PACKAGE_DIR, 'node_modules/@afahy/fluent-measures/dist/index.js')
-    : 'dist/index.js';
-  if (!existsSync(target)) process.exit(42);
+  if (process.env.FLUENT_MEASURES_PACKAGE_DIR) {
+    const target = join(process.env.FLUENT_MEASURES_PACKAGE_DIR, 'node_modules/@afahy/fluent-measures/dist/index.js');
+    if (!existsSync(target)) process.exit(42);
+  } else {
+    if (existsSync(log + '-checked') || existsSync(log + '-installed')) process.exit(42);
+    if (!existsSync('dist/index.js')) process.exit(42);
+  }
 }
 if (tool === 'npm' && args[0] === 'view') {
   if (args[2] !== 'versions' && readFileSync(log, 'utf8').split('\\n').filter(line => line.startsWith('npm view @afahy/fluent-measures@')).length <= (options.pendingReads ?? 0)) {
@@ -186,6 +200,7 @@ if (tool === 'npm' && args[0] === 'view') {
   console.log(JSON.stringify(metadata));
 }
 if (tool === 'pnpm' && (args[0] === 'check' || args[0] === 'build')) {
+  if (args[0] === 'check') writeFileSync(log + '-checked', '1');
   if (options.changeDuringCheck === 'dirty') writeFileSync('unexpected', 'dirty');
   if (options.changeDuringCheck === 'head') git('commit', '--allow-empty', '-m', 'chore: changed');
 }
@@ -224,13 +239,14 @@ if (publishing) {
     });
   const stage = (
     destination: string,
-    extraEnv: Record<string, string> = { GITHUB_ACTIONS: 'true' }
+    extraEnv: Record<string, string> = { GITHUB_ACTIONS: 'true' },
+    cwd = repository
   ): SpawnSyncReturns<string> =>
     spawnSync(
       process.execPath,
       ['.github/scripts/release.mjs', 'stage', '9.9.9', revision, destination],
       {
-        cwd: repository,
+        cwd,
         encoding: 'utf8',
         env: {
           ...env,
@@ -312,6 +328,7 @@ describe('guarded release commands', () => {
     const result = test.run(script, ['9.9.9', test.revision]);
     expect(result.status, result.stdout + result.stderr).toBe(0);
     expect(test.events()).toContain('pnpm check');
+    expect(test.events()).toContain('pnpm test:package [consumer]');
     expectNoPublication(test);
   });
 
@@ -654,6 +671,30 @@ describe('guarded release commands', () => {
       'inside the release checkout',
       (test: ReturnType<typeof fixture>): string => resolve(test.repository, 'candidate'),
     ],
+    [
+      'inside the release checkout under a double-dot child name',
+      (test: ReturnType<typeof fixture>): string => resolve(test.repository, '..candidate'),
+    ],
+    [
+      'inside the Git directory under a double-dot child name',
+      (test: ReturnType<typeof fixture>): string => resolve(test.repository, '.git/..candidate'),
+    ],
+    [
+      'through a symlinked parent pointing into the release checkout',
+      (test: ReturnType<typeof fixture>): string => {
+        const alias = resolve(directory(), 'repo-link');
+        symlinkSync(test.repository, alias);
+        return resolve(alias, 'nested', 'candidate');
+      },
+    ],
+    [
+      'through a symlinked parent pointing into the Git directory',
+      (test: ReturnType<typeof fixture>): string => {
+        const alias = resolve(directory(), 'git-link');
+        symlinkSync(resolve(test.repository, '.git'), alias);
+        return resolve(alias, 'release-artifacts', test.revision);
+      },
+    ],
   ])('refuses stage when the destination lies %s', (_where, destinationOf) => {
     const test = fixture();
     const destination = destinationOf(test);
@@ -664,7 +705,18 @@ describe('guarded release commands', () => {
     expect(test.events().join('\n')).not.toMatch(/pnpm build|pnpm pack|npm publish/);
   });
 
-  it('refuses stage when the destination already exists or is a dangling symlink', () => {
+  it('refuses stage into the shared Git common directory from a linked worktree', () => {
+    const test = fixture();
+    const worktree = resolve(directory(), 'linked-worktree');
+    git(test.repository, 'worktree', 'add', '--detach', worktree, test.revision);
+    const result = test.stage(test.artifact, { GITHUB_ACTIONS: 'true' }, worktree);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('outside the repository and Git directory');
+    expect(existsSync(test.artifact)).toBe(false);
+    expect(test.events().join('\n')).not.toMatch(/pnpm build|pnpm pack|npm publish/);
+  });
+
+  it('refuses stage when the destination exists or crosses a dangling symlink', () => {
     const test = fixture();
     const existing = directory();
     const result = test.stage(existing);
@@ -676,6 +728,12 @@ describe('guarded release commands', () => {
     const linked = test.stage(link);
     expect(linked.status).not.toBe(0);
     expect(linked.stderr).toContain('already exists');
+
+    const danglingParent = resolve(directory(), 'dangling-parent');
+    symlinkSync(resolve(test.repository, '.git/release-artifacts'), danglingParent);
+    const nested = test.stage(resolve(danglingParent, 'candidate'));
+    expect(nested.status).not.toBe(0);
+    expect(nested.stderr).toContain('dangling symlink');
     expect(test.events().join('\n')).not.toMatch(/pnpm build|pnpm pack/);
   });
 
@@ -692,12 +750,12 @@ describe('guarded release commands', () => {
       'pnpm build',
       'pnpm check:size',
       'pnpm check:api',
-      'pnpm test:package',
+      'pnpm test:package [local]',
       expect.stringMatching(/^pnpm --config\.ignore-scripts=true pack --out .+package\.tgz$/),
       expect.stringMatching(
         /^npm install --ignore-scripts --no-audit --no-fund --package-lock=true --registry=https:\/\/registry\.npmjs\.org .+package\.tgz$/
       ),
-      'pnpm test:package',
+      'pnpm test:package [consumer]',
     ]);
     expect(existsSync(test.artifact)).toBe(false);
     expect(existsSync(resolve(test.repository, '.git/release-artifacts'))).toBe(false);

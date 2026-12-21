@@ -32,7 +32,7 @@ const splits = {
   ],
   [vocab]: [['7'], ['8', 'export const isHotMark =']],
 };
-// Files with enough static or total mutation cost to own a dedicated shard without line splits.
+// Whole files pinned to specific shards without line splits.
 const wholeFiles = {
   [units]: '6',
   [numberSpan]: '9',
@@ -49,7 +49,7 @@ const read = file => JSON.parse(readFileSync(file, 'utf8'));
 const write = (file, value) => writeFileSync(file, JSON.stringify(value));
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const run = () => {
-  const sha = process.env.MUTATION_SHA || process.env.GITHUB_SHA;
+  const sha = process.env.MUTATION_SHA ?? process.env.GITHUB_SHA;
   const values = [process.env.GITHUB_RUN_ID, sha];
   if (values.some(value => !value)) throw new Error('Missing CI run identity');
   return values.join('-');

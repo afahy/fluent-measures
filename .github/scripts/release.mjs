@@ -2,19 +2,22 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
-  cpSync,
+  constants,
+  copyFileSync,
   existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { verifyPackage } from './docs-release.mjs';
 
@@ -109,18 +112,58 @@ function realPathWithMissingTail(path) {
   const absolute = resolve(path);
   const missing = [];
   let current = absolute;
-  while (!existsSync(current)) {
+  while (lstatSync(current, { throwIfNoEntry: false }) === undefined) {
     const parent = dirname(current);
     if (parent === current) return absolute;
     missing.unshift(basename(current));
     current = parent;
   }
-  return join(realpathSync(current), ...missing);
+  assert.ok(existsSync(current), `Staged candidate parent path is a dangling symlink: ${current}`);
+  return join(realpathSync.native(current), ...missing);
 }
 
 function isInside(child, parent) {
   const rel = relative(parent, child);
-  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+}
+
+function sameEntry(a, b) {
+  return a.dev === b.dev && a.ino === b.ino;
+}
+
+function hasProtectedAncestor(path, protectedStats) {
+  let current = resolve(path);
+  for (;;) {
+    const entry = statSync(current, { throwIfNoEntry: false });
+    if (entry && protectedStats.some(root => sameEntry(entry, root))) return true;
+    const parent = dirname(current);
+    if (parent === current) return false;
+    current = parent;
+  }
+}
+
+function assertSafeStageDestination(destination, protectedRoots) {
+  const absolute = resolve(destination);
+  assert.equal(
+    lstatSync(absolute, { throwIfNoEntry: false }),
+    undefined,
+    'Staged candidate destination already exists'
+  );
+  const target = realPathWithMissingTail(absolute);
+  const canonicalRoots = protectedRoots.map(root => realpathSync.native(root));
+  const protectedStats = canonicalRoots.map(root => statSync(root));
+  assert.ok(
+    canonicalRoots.every(root => !isInside(target, root)) &&
+      !hasProtectedAncestor(absolute, protectedStats) &&
+      !hasProtectedAncestor(target, protectedStats),
+    'Staged candidate output must lie outside the repository and Git directory'
+  );
+  assert.equal(
+    lstatSync(target, { throwIfNoEntry: false }),
+    undefined,
+    'Staged candidate destination already exists'
+  );
+  return target;
 }
 
 function packAndVerifyCandidate(staging) {
@@ -178,24 +221,8 @@ function prepareArtifact(directory, staging) {
   );
 }
 
-function stageArtifact(destination, gitDir, staging) {
-  assert.equal(
-    lstatSync(resolve(destination), { throwIfNoEntry: false }),
-    undefined,
-    'Staged candidate destination already exists'
-  );
-  const target = realPathWithMissingTail(destination);
-  const gitRoot = realpathSync(gitDir);
-  const repoRoot = realpathSync(process.cwd());
-  assert.ok(
-    !isInside(target, gitRoot) && !isInside(target, repoRoot),
-    'Staged candidate output must lie outside the repository and Git directory'
-  );
-  assert.equal(
-    lstatSync(target, { throwIfNoEntry: false }),
-    undefined,
-    'Staged candidate destination already exists'
-  );
+function stageArtifact(destination, protectedRoots, staging) {
+  assertSafeStageDestination(destination, protectedRoots);
   run('pnpm', ['clean']);
   run('pnpm', ['install', '--frozen-lockfile']);
   run('pnpm', ['build']);
@@ -203,8 +230,12 @@ function stageArtifact(destination, gitDir, staging) {
   run('pnpm', ['check:api']);
   run('pnpm', ['test:package']);
   const { candidate, integrity } = packAndVerifyCandidate(staging);
+  const target = assertSafeStageDestination(destination, protectedRoots);
   mkdirSync(dirname(target), { recursive: true });
-  cpSync(candidate, target, { recursive: true });
+  mkdirSync(target);
+  for (const entry of readdirSync(candidate)) {
+    copyFileSync(join(candidate, entry), join(target, entry), constants.COPYFILE_EXCL);
+  }
   readValidatedArtifact(target);
   console.log(`Staged ${packageName}@${version} from ${revision}. Tarball integrity: ${integrity}`);
 }
@@ -375,8 +406,9 @@ try {
   if (mode === 'validate' || mode === 'stage' || mode === 'publish') unpublished();
   const gitDir = capture('git', ['rev-parse', '--absolute-git-dir']);
   if (mode === 'stage') {
+    const gitCommonDir = resolve(process.cwd(), capture('git', ['rev-parse', '--git-common-dir']));
     staging = mkdtempSync(join(tmpdir(), 'fluent-measures-release-stage-'));
-    stageArtifact(approval, gitDir, staging);
+    stageArtifact(approval, [process.cwd(), gitDir, gitCommonDir], staging);
   } else {
     const root = join(gitDir, 'release-artifacts');
     const directory = join(root, revision);

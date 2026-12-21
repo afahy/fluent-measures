@@ -141,11 +141,14 @@ The fetch checks the clean source, main ancestry, exact-SHA main CI and candidat
 It verifies the downloaded package name, version, commit and archive bytes against the digest,
 then saves the tarball and record together in the checkout's Git directory. Keep this checkout
 for publication. If the 14-day artifact expires, re-run the successful candidate workflow and
-check its digest against the release record. A failed candidate needs investigation before release.
+check its digest against the release record. A failed candidate needs investigation before release;
+intermediate mutation artifacts are kept for 7 days, so after 7 days use **Re-run all jobs** rather
+than **Re-run failed jobs**.
 
 For manual clean-checkout validation, run `pnpm release:validate "$release_version" "$release_sha"`.
 It performs the same checks and saves the same files. Record the output and digest on the ticket.
-Use this fallback for a version commit that predates the candidate workflow.
+Use this fallback for a version commit that predates the current parallel candidate workflow or
+shard layout (including `0.4.0`).
 
 For a reviewed version commit that predates artifact preparation (including 0.3.1), use the
 guard from a separate clean checkout of its reviewed, merged tooling commit. Run both commands

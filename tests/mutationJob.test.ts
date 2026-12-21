@@ -787,6 +787,12 @@ afterEach(() => {
     rmSync(directory, { recursive: true, force: true });
 });
 
+function shardEnv(overrides: Record<string, string>): NodeJS.ProcessEnv {
+  const next: NodeJS.ProcessEnv = { ...env };
+  delete next.MUTATION_SHA;
+  return { ...next, ...overrides };
+}
+
 function mergeFixture(
   bundles = structuredClone(bundleFixtures),
   inventory = structuredClone(inventoryFixture),
@@ -812,14 +818,13 @@ function mergeFixture(
   }
   const result = spawnSync('node', [shardScript, 'merge'], {
     cwd: directory,
-    env: {
-      ...env,
+    env: shardEnv({
       GITHUB_RUN_ID: 'fixture',
       GITHUB_RUN_ATTEMPT: String(attempt),
       GITHUB_SHA: 'head',
       GITHUB_OUTPUT: join(directory, 'output'),
       ...extraEnv,
-    },
+    }),
     encoding: 'utf8',
   });
   return { directory, status: result.status, output: result.stdout + result.stderr };
@@ -910,6 +915,12 @@ describe('merged mutation reports', () => {
     });
     expect(mismatched.status).toBe(1);
     expect(mismatched.output).toContain('Stale mutation inventory');
+    const empty = mergeFixture(allKilled(), structuredClone(inventoryFixture), 1, {
+      GITHUB_SHA: 'head',
+      MUTATION_SHA: '',
+    });
+    expect(empty.status).toBe(1);
+    expect(empty.output).toContain('Missing CI run identity');
   });
 
   it.each([
@@ -1143,13 +1154,12 @@ describe('mutation shard selection', () => {
     const output = join(directory, 'prepare-output');
     const prepared = spawnSync('node', [shardScript, 'prepare', name], {
       cwd: directory,
-      env: {
-        ...env,
+      env: shardEnv({
         GITHUB_RUN_ID: 'fixture',
         GITHUB_RUN_ATTEMPT: '1',
         GITHUB_SHA: 'head',
         GITHUB_OUTPUT: output,
-      },
+      }),
       encoding: 'utf8',
     });
     expect(prepared.status).toBe(0);
@@ -1165,13 +1175,12 @@ describe('mutation shard selection', () => {
     const merged = mergeFixture(allKilled());
     const prepared = spawnSync('node', [shardScript, 'prepare', '5'], {
       cwd: merged.directory,
-      env: {
-        ...env,
+      env: shardEnv({
         GITHUB_RUN_ID: 'fixture',
         GITHUB_RUN_ATTEMPT: '1',
         GITHUB_SHA: 'head',
         GITHUB_OUTPUT: join(merged.directory, 'prepare-output'),
-      },
+      }),
       encoding: 'utf8',
     });
     expect(prepared.status).toBe(0);
@@ -1188,13 +1197,12 @@ describe('repeated mutation attempts', () => {
     );
     const prepared = spawnSync('node', [shardScript, 'prepare', '5'], {
       cwd: merged.directory,
-      env: {
-        ...env,
+      env: shardEnv({
         GITHUB_RUN_ID: 'fixture',
         GITHUB_RUN_ATTEMPT: '2',
         GITHUB_SHA: 'head',
         GITHUB_OUTPUT: join(merged.directory, 'prepare-output'),
-      },
+      }),
       encoding: 'utf8',
     });
     expect(prepared.status).toBe(0);
