@@ -18,7 +18,7 @@ jobs:
     if: github.event.pull_request.state == 'open' && startsWith(github.event.pull_request.title, 'fix')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
 
@@ -45,7 +45,7 @@ jobs:
         if: steps.changes.outputs.changed
         run: node .github/scripts/regression-check.mjs
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.node22.outputs.result == 'not-caught'
         with:
           node-version: 24
@@ -60,10 +60,10 @@ jobs:
           steps.node22.outputs.result == 'no-tests' ||
           (steps.node22.outputs.result == 'not-caught' && steps.node24.outputs.result != 'caught')
         run: |
-          echo "::error::No test fails without this fix. Add a regression test built from the ticket's failure inputs."
+          echo "::error::No test fails without this fix. Add a regression test built from a failing input."
           exit 1
 
-      - name: Require a corpus entry from the ticket
+      - name: Require a new corpus entry for a parser fix
         if: ${{ !cancelled() && steps.changes.outputs.changed && steps.node22.outputs.result != 'unchanged' }}
         env:
           PR_BODY: ${{ github.event.pull_request.body }}

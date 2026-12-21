@@ -367,7 +367,7 @@ if [ "$1" = exec ]; then printf '%s' "$EVIDENCE_SIZE_OUTPUT"; exit "\${EVIDENCE_
         encoding: 'utf8',
         env: {
           ...withoutGitRepository(),
-          PATH: `${dirname(pnpm)}${delimiter}${process.env.PATH}`,
+          PATH: `${dirname(pnpm)}${delimiter}${process.env.PATH ?? ''}`,
           EVIDENCE_COMMANDS: log,
           EVIDENCE_FAIL_AT: failAt,
           EVIDENCE_SIZE_OUTPUT: output,
@@ -487,10 +487,10 @@ if [ "$1" = exec ]; then printf '%s' "$EVIDENCE_SIZE_OUTPUT"; exit "\${EVIDENCE_
     expect(isAbsolute(packageJsonFile)).toBe(false);
     const selected = join(root, packageJsonFile);
     expect(selected).toBe(join(runnerTemp, 'base/package.json'));
-    expect(JSON.parse(readFileSync(selected, 'utf8')).packageManager).toBe('pnpm@9.15.9');
-    expect(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).packageManager).toBe(
-      'pnpm@10.10.0'
-    );
+    const packageManager = (file: string): string =>
+      (JSON.parse(readFileSync(file, 'utf8')) as { packageManager: string }).packageManager;
+    expect(packageManager(selected)).toBe('pnpm@9.15.9');
+    expect(packageManager(join(root, 'package.json'))).toBe('pnpm@10.10.0');
   }, 15_000);
 
   it('sets up base pnpm from the base package before installing its lockfile', () => {

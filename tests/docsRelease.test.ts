@@ -352,12 +352,13 @@ describe('durable release promotion', () => {
     preparePromotion(candidate('2.0.0'), first, output);
     const artifact = readDocsArtifact(output);
     const fetchImpl = vi.fn<typeof fetch>(async input => {
-      const path = new URL(String(input)).pathname.replace('/fluent-measures/', '') || 'index.html';
+      const path =
+        new URL(input as string | URL).pathname.replace('/fluent-measures/', '') || 'index.html';
       return new Response(read(join(output, path)));
     });
     await verifyPublicDocs(artifact, { fetchImpl, report: vi.fn() });
     expect(fetchImpl).toHaveBeenCalledTimes(16);
-    expect(fetchImpl.mock.calls.map(([url]) => String(url))).toContain(
+    expect(fetchImpl.mock.calls.map(([url]) => String(url as string | URL))).toContain(
       `${site}versions/1.2.3/PARSING.md?revision=${revision}`
     );
     fetchImpl.mockResolvedValue(new Response('stale verified release'));

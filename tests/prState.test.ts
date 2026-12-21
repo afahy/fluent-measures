@@ -15,7 +15,7 @@ import {
 } from '../.github/scripts/pr-state.mjs';
 
 function fixture(name: string): Snapshot {
-  return JSON.parse(readFileSync(`tests/fixtures/pr-status/${name}.json`, 'utf8'));
+  return JSON.parse(readFileSync(`tests/fixtures/pr-status/${name}.json`, 'utf8')) as Snapshot;
 }
 
 const at = (time: string): number => Date.parse(time);
@@ -546,7 +546,7 @@ describe('createClient', () => {
     const { fetch } = fakeFetch({ [url]: [answer] });
     const api = createClient({ apiUrl: 'https://api.test', fetch });
     const before = Date.now();
-    const error = (await api.get('/pull').catch(e => e)) as { retryAt: number };
+    const error = (await api.get('/pull').catch((e: unknown) => e)) as { retryAt: number };
     expect(error).toMatchObject({ retryable: true, refused: false });
     expect(error.retryAt).toBeGreaterThanOrEqual(before + wait);
     expect(error.retryAt).toBeLessThanOrEqual(Date.now() + wait);
@@ -641,7 +641,7 @@ describe('createClient', () => {
       throw new TypeError('fetch failed', { cause });
     }) as unknown as typeof globalThis.fetch;
     const api = createClient({ apiUrl: 'https://api.test', fetch });
-    const error = (await api.get('/pull').catch(e => e)) as Error;
+    const error = (await api.get('/pull').catch((e: unknown) => e)) as Error;
     expect(error.message).toBe(
       "GitHub didn't answer for https://api.test/pull: fetch failed (read ECONNRESET)"
     );

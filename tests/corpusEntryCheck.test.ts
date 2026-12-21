@@ -98,12 +98,19 @@ describe('the corpus entry check for fix PRs', () => {
     expect(hasTicketEntry([{ source: other }], null, 42)).toBe(false);
   });
 
-  it('needs an entry from any ticket or issue of this repository when the body names neither', () => {
+  it('accepts handwritten entries only when the PR names no ticket or issue', () => {
+    const entries = [{ source: 'handwritten' }];
+    expect(hasTicketEntry(entries, null)).toBe(true);
+    expect(hasTicketEntry(entries, 'AFA-9')).toBe(false);
+    expect(hasTicketEntry(entries, null, 42)).toBe(false);
+  });
+
+  it('also accepts a ticket or repository issue when the PR names neither', () => {
     expect(hasTicketEntry([{ source: 'AFA-9' }], null)).toBe(true);
     const issue = 'https://github.com/afahy/fluent-measures/issues/42';
     expect(hasTicketEntry([{ source: issue }], null)).toBe(true);
     expect(hasTicketEntry([{ source: issue }], 'AFA-9')).toBe(false);
-    expect(hasTicketEntry([{ source: 'handwritten' }, { source: 'AFA-9x' }], null)).toBe(false);
+    expect(hasTicketEntry([{ source: 'AFA-9x' }], null)).toBe(false);
     const readme = 'https://github.com/afahy/fluent-measures/blob/main/README.md';
     expect(hasTicketEntry([{ source: readme }], null)).toBe(false);
     const other = 'https://github.com/someone/other-repo/issues/42';

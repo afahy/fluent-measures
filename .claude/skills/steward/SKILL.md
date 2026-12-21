@@ -89,8 +89,8 @@ status is `completed`, then read its conclusion. If the conclusion isn't `succes
 hasn't completed 45 minutes after the merge, read the commit's other check runs. A `ci-ok` that
 hasn't completed can be missing, or have a status such as `queued` or `in_progress`. Find the CI
 job that failed or was cancelled, or the one that no runner picked up. If you find none, report
-that CI on `main` is stuck, and stop. A push to `main` runs only CI's `test` and `package`
-jobs, so its `ci-ok` doesn't cover mutation testing or the docs audit. `nightly.yml` runs them
+that CI on `main` is stuck, and stop. A push to `main` runs only CI's `test`, `tooling` and
+`package` jobs, so its `ci-ok` doesn't cover mutation testing or the docs audit. `nightly.yml` runs them
 on `main` each night. Its check runs are named `ci / <job>`, so they don't match the `ci-ok`
 query, and they aren't part of watching a merge. Workflows other than CI, such as `pr-status.yml`,
 `late-bot-findings.yml` and `deploy-docs.yml`, add check runs to the merge commit too. Their
@@ -108,7 +108,7 @@ failure on `main` that no push showed, so it isn't caused by the PR that you mer
 - Before you report a PR ready to merge, or merge it, review its whole diff again as step 9 of
   "Build the PR" in the pull-request skill says, since fix commits change it. Fix the in-scope
   findings.
-- Report a PR ready only when each finding is fixed, filed as a ticket, or answered on its
+- Report a PR ready only when each finding is fixed, recorded for follow-up, or answered on its
   thread as not reproducible, not valid or not worth fixing, and these checks pass: `ci-ok`,
   `Validate commits and PR title`, `Regression test fails without the fix` and
   `Evidence of changed results`. A skipped check counts as passed.
@@ -131,15 +131,18 @@ failure on `main` that no push showed, so it isn't caused by the PR that you mer
 - Watch CI on `main` as "CI on main" says. If it fails for a reason other than a missing runner,
   report the failure and stop.
 
+When Linear is unavailable, record follow-ups in the PR or report instead of filing tickets.
+Include the finding and the proposed next step. Answer review threads as usual.
+
 ## Merging
 
 The maintainer merges PRs. Merge only a specific PR that the maintainer explicitly asks you to:
 
 1. Complete "Finish the PR", confirm `pnpm pr:status <pr>` reports `ready`, and resolve each
    "Stop and ask" decision (pull-request skill).
-2. Record each result change that the ticket doesn't ask for in the PR body and a ticket comment.
+2. Record each result change that outside the request in the PR body and on any linked ticket.
 3. Run `gh pr merge <number> --squash`. Never add `--admin` or `--auto`.
-4. Comment on the ticket with the PR link and each decision the maintainer may want to change.
+4. If there is a ticket, comment with the PR link and each decision the maintainer may want to change.
 
 To undo a merge, open a revert PR. If merging starts to publish the package, stop and tell the
 maintainer.

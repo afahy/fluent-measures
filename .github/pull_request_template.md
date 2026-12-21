@@ -2,9 +2,8 @@
 
 <!-- Summarize the change, the reason for it and each decision that you made. -->
 
-Fixes #
-
-<!-- On the line above, name the GitHub issue as "Fixes #n", or the Linear ticket as "Fixes AFA-n" with no "#". If the PR covers only part of a Linear ticket, write "Part of AFA-n", so that the ticket stays open. -->
+<!-- Optional reference: "Fixes #n" for a GitHub issue, "Fixes AFA-n" for a Linear ticket,
+or "Part of AFA-n" for partial work. Omit the line when there is no issue or ticket. -->
 
 ## Type of change
 

@@ -23,8 +23,8 @@ Use the map before you change a result:
   file that the map names but that doesn't exist.
 
 These tests check every feature, so no feature file lists them: `tests/corpus.test.ts`,
-`tests/readme.test.ts`, `tests/docsExamples.test.ts`, `tests/resultSnapshot.test.ts` and
-`tests/invariants.test.ts`.
+`tests/readme.test.ts`, `tests/docsExamples.test.ts`, `tests/resultSnapshot.test.ts`,
+`tests/invariants.test.ts` and `tests/unicodeFuzz.test.ts`.
 
 ## Features
 
@@ -37,3 +37,5 @@ These tests check every feature, so no feature file lists them: `tests/corpus.te
 - [Numbers with no unit](unqualified.md)
 - [Unit names with spelling errors](fuzzy-matching.md)
 - [Input type and length limits](input-limits.md)
+- [Batch and columnar parsing](batch-parsing.md)
+- [Reusable parsers and caching](reusable-parser.md)

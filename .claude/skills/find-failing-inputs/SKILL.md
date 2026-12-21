@@ -1,6 +1,6 @@
 ---
 name: find-failing-inputs
-description: Look for parseMeasurement inputs that a branch gets wrong. Use it in a new subagent for each PR that changes src/, with only the branch name and the ticket ID. It writes the expected result of each input first. Then it runs the inputs on the branch and on main, and reports each input whose result disagrees with the specification.
+description: Look for parseMeasurement inputs that a branch gets wrong. Use it in a new subagent for each PR that changes src/, with only the branch name and an optional ticket ID. It writes the expected result of each input first. Then it runs the inputs on the branch and on main, and reports each input whose result disagrees with the specification.
 ---
 
 # Find failing inputs
@@ -10,12 +10,12 @@ description: Look for parseMeasurement inputs that a branch gets wrong. Use it i
 Reviewers read the diff. This skill tests it: you write inputs that can break the change, and the
 corpus test runs them. Each finding is then an input and two results, not an opinion.
 
-You get only a branch name and a ticket ID. Don't read the PR body, its comments or other
+You get only a branch name and an optional ticket ID. Don't read the PR body, its comments or other
 reviews, so that you don't share their assumptions.
 
 ## 1. Find the features that the change touches
 
-1. Read the ticket.
+1. Read the ticket if supplied and accessible. Otherwise start with the diff.
 2. Run `git diff origin/main...<branch> -- src/`. Use the local branch, which can be ahead of its
    push, or not pushed yet.
 3. Open each file in `features/` whose "Source" line names a changed file.
@@ -50,7 +50,8 @@ or `PARSING.md` shows that combination. When only a combination would give the v
 input out. If you think the combination should work, list it in your report as a question, not
 as a failing input.
 
-Write each input as a corpus line, as "Measurement corpus" in `CONTRIBUTING.md` says. Give each
+Write each input as a corpus line, as in `tests/corpus/measurements.jsonl`. `checkEntry` and
+`CATEGORIES` in `tests/corpus.test.ts` give the fields and the categories. Give each
 one an `id` that starts with `probe-`, the category that fits, and `"source": "handwritten"`.
 Write the lines in a file in your scratchpad.
 

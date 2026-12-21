@@ -1,104 +1,516 @@
-import { matchUnit } from './matchUnit';
-import { tokenize } from './tokenize';
-import { MULTIPLIERS, NUMBER_WORDS, readNumberTokens, type NumberReading } from './wordsToNumber';
-import { LABEL_ALIASES, NEXT_PART, UNIT_TYPES, unitConversions } from './units';
-import { ParseOptions, ParsedValue, Match, MeasurementType, Unit } from './types';
+import { consumeFirstAndMark, readNumberSpan, spanFirstAndVal } from './numberSpan';
+import {
+  advance,
+  asciiLetter,
+  asciiSpace,
+  closeTokens,
+  curKind,
+  digit,
+  dropMark,
+  ensureTrie,
+  FUZZY_BUCKETS,
+  isAlpha,
+  isUnicodeFraction,
+  k0,
+  m0,
+  m1,
+  matchFuzzySpan,
+  normAscii,
+  openTokens,
+  peekKind,
+  prevKind,
+  prevMeta,
+  restoreMark,
+  saveMark,
+  skipSpaces,
+  T_AM,
+  T_AND,
+  T_DEC,
+  T_HEIGHT,
+  T_I,
+  T_IM,
+  T_INT,
+  T_IS,
+  T_MULT,
+  T_MY,
+  T_NUM_WORD,
+  T_POINT,
+  T_QUAL,
+  T_TALL,
+  T_TDOT_NUM,
+  T_UDASH,
+  T_UMINUS,
+  T_UNIT,
+  T_WEIGH,
+  T_WEIGHT,
+  TF_ADJ,
+  TF_DOT,
+  TF_MARK,
+  TF_NEEDS_LABEL,
+  trieFlags,
+  trieKind,
+  trieVal,
+  tv,
+  U_IN,
+  U_LB,
+  walkTrie,
+  WF_FUZZY_ONLY,
+  WF_FUZZY_OPEN,
+  WF_OPENING,
+} from './tokenize';
+import { CODE_TO_UNIT, TYPE_CODES, UNIT_CODES, UNIT_TYPES, type ValidUnitCode } from './units';
+import {
+  CreateMeasurementParserOptions,
+  Match,
+  MeasurementColumns,
+  MeasurementParser,
+  MeasurementType,
+  MeasurementTypeCode,
+  ParseOptions,
+  ParsedValue,
+  Unit,
+  UnitCode,
+} from './types';
 
-type QualifiedMatch = Match & { unit: NonNullable<Match['unit']> };
-type NumberRead = { value: number | null; end: number; invalidAt: number };
-type Part = QualifiedMatch & { end: number; suffix?: boolean };
-const closeOf = (word: string | undefined): string | undefined =>
-  word === '(' ? ')' : word === '[' ? ']' : undefined;
-const NUMBER_CONNECTORS = new Set(['and', 'a', 'an', 'half', 'point']);
-const QUALIFIERS = new Set(['about', 'around', 'roughly', 'approximately', 'approx.']);
-const PAIR_SEPARATORS = new Set([',', ';', '/', 'and', '(', '[']);
+let scanPos = 0;
+const fastVals = new Float64Array(4);
+let fastU1: ValidUnitCode = 1;
+let fastU2: ValidUnitCode = 2;
 
-function numberValue(words: string[]): NumberReading {
-  const length = words.length;
-  let offset = 0;
-  if (words[0] === 'a' || words[0] === 'an') {
-    if (!NUMBER_WORDS.has(words[1]) && !MULTIPLIERS.has(words[1]))
-      // Stryker disable next-line ObjectLiteral: {} yields undefined, which cannot pass compound bounds or produce a positive total (329deb9 mutant 99).
-      return { value: null, invalidAt: 0 };
-    words = words.slice(1);
-    offset = 1;
+function skipAsciiSpaces(input: string, i: number, len: number): number {
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: prevents out-of-bounds charCodeAt(len) deopts; asciiSpace(NaN) breaks immediately.
+  while (i < len) {
+    if (!asciiSpace(input.charCodeAt(i))) break;
+    i++;
   }
-  const fail = (invalidAt: number): NumberReading => ({
-    value: null,
-    invalidAt: invalidAt + offset,
-  });
-  const half = words.indexOf('half');
-  const whole = readNumberTokens(half < 0 ? words : words.slice(0, Math.max(0, half - 2)));
-  if (!words.length || words[0] === 'and') return fail(0);
-  if (whole.value === null) return fail(whole.invalidAt);
-  if (words[words.length - 1] === 'and') return fail(words.length - 1);
-  // Stryker disable next-line ArithmeticOperator: either adjacent-and member maps back to the same conjunction-run boundary in readNumber (329deb9 mutant 134).
-  const repeatedAnd = words.findIndex((word, i) => word === 'and' && words[i - 1] === 'and');
-  if (repeatedAnd >= 0) return fail(repeatedAnd);
-  if (half < 0) return { value: whole.value, invalidAt: length };
-  if (words[half - 1] !== 'a' || words[half - 2] !== 'and' || !Number.isInteger(whole.value))
-    return fail(0);
-  let value = whole.value + 0.5;
-  let previous = whole.value;
-  for (let at = half + 1; at < words.length; at++) {
-    const multiplier = MULTIPLIERS.get(words[at]);
-    if (!multiplier || multiplier <= previous) return fail(at);
-    value *= multiplier;
-    previous = multiplier;
-  }
-  return { value, invalidAt: length };
+  return i;
 }
 
-function total(parts: QualifiedMatch[], targetUnit: Unit): number {
-  let sum = 0;
-  for (const { value, unit } of parts) {
-    if (!value) continue;
-    if (unit === targetUnit) {
-      sum += value;
-      continue;
+function scanAsciiNumber(input: string, start: number, len: number, slot: 0 | 1): boolean {
+  let i = start;
+  let mantissa = 0;
+  let digits = 0;
+  let scale = 0;
+  while (i < len) {
+    const code = input.charCodeAt(i);
+    if (digit(code)) {
+      if (++digits > 15) return false;
+      mantissa = mantissa * 10 + (code - 48);
+      scale *= 10;
+      i++;
+    } else if (code === 46 && scale === 0) {
+      scale = 1;
+      i++;
+    } else break;
+  }
+  if (digits === 0 || scale === 1) return false;
+  scanPos = i;
+  fastVals[slot] = scale ? mantissa / scale : mantissa;
+  return true;
+}
+
+function matchAsciiUnit(input: string, start: number, len: number): ValidUnitCode | undefined {
+  if (len === 1) return (input.charCodeAt(start) | 32) === 109 ? 4 : undefined;
+  if (len === 2 || len === 3) {
+    const pair = ((input.charCodeAt(start) | 32) << 8) | (input.charCodeAt(start + 1) | 32);
+    if (len === 3 && (input.charCodeAt(start + 2) | 32) !== 115) return undefined;
+    if (pair === 0x6c62) return 5;
+    if (pair === 0x636d) return 3;
+    if (pair === 0x6b67) return 6;
+    if (len === 2) {
+      if (pair === 0x6674) return 1;
+      if (pair === 0x696e) return 2;
     }
-    const converter = unitConversions[unit][targetUnit]!;
-    sum += converter(value);
-  }
-  return sum;
-}
-
-function result(parts: QualifiedMatch[], input: string, normalizedUnit?: Unit): ParsedValue | null {
-  const unit = normalizedUnit || parts[parts.length - 1].unit;
-  const value = total(parts, unit);
-  return value > 0 && Number.isFinite(value)
-    ? { value, unit, type: UNIT_TYPES[parts[0].unit], raw: input, matches: parts }
-    : null;
-}
-
-function shorthand(
-  tokens: ReturnType<typeof tokenize>
-): [feet: number, inches: number] | undefined {
-  const [feet, dash, inches] = tokens;
-  if (
-    tokens.length !== 3 ||
-    dash.text !== '-' ||
-    feet.end !== dash.start ||
-    dash.end !== inches.start
-  )
     return undefined;
-  const words = NUMBER_WORDS.get(feet.text) ?? 0;
-  if (words > 2 && words < 9) {
-    const value = NUMBER_WORDS.get(inches.text);
-    return value === undefined ? undefined : [words, value];
   }
-  return /^\d+$/.test(feet.text) && /^(?:\d*\.)?\d+$/.test(inches.text)
-    ? [+feet.text, +inches.text]
+  ensureTrie();
+  const node = walkTrie(input, start, start + len);
+  return trieKind[node] === T_UNIT && !(trieFlags[node] & WF_FUZZY_ONLY)
+    ? (trieVal[node] as ValidUnitCode)
     : undefined;
+}
+
+function scanAsciiUnit(
+  input: string,
+  start: number,
+  len: number,
+  hadSpace: boolean
+): ValidUnitCode | undefined {
+  const code = input.charCodeAt(start);
+  if (code === 39) {
+    const next = start + 1;
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: prevents out-of-bounds charCodeAt(len) deopts; NaN === 39 is already false.
+    if (next < len && input.charCodeAt(next) === 39) {
+      if (hadSpace) return undefined;
+      scanPos = start + 2;
+      return 2;
+    }
+    scanPos = next;
+    return 1;
+  }
+  if (code === 34) {
+    scanPos = start + 1;
+    return 2;
+  }
+  if (code === 35) {
+    if (hadSpace) return undefined;
+    scanPos = start + 1;
+    return 5;
+  }
+  let end = start;
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: prevents out-of-bounds charCodeAt(len) deopts; isAlpha(NaN) breaks immediately.
+  while (end < len) {
+    if (!isAlpha(input.charCodeAt(end))) break;
+    end++;
+    // Stryker disable next-line ConditionalExpression: longest unit alias is 11 chars, so longer words fail lookup either way; early exit avoids walking long non-unit words.
+    if (end - start > 11) return undefined;
+  }
+  const unit = matchAsciiUnit(input, start, end - start);
+  scanPos = end;
+  return unit;
+}
+
+function convertFast(v: number, from: ValidUnitCode, to: ValidUnitCode): number {
+  if (from === to) return v;
+  if (from === 5) return v * 0.45359237;
+  if (from === 6) return v / 0.45359237;
+  if (from === 1 && to === 2) return v * 12;
+  if (from === 2 && to === 1) return v / 12;
+  const cm = from === 1 ? v * 12 * 2.54 : from === 2 ? v * 2.54 : from === 4 ? v * 100 : v;
+  return to === 1 ? cm / (12 * 2.54) : to === 2 ? cm / 2.54 : to === 4 ? cm / 100 : cm;
+}
+
+function convertSafe(v: number, from: ValidUnitCode, to: ValidUnitCode): number {
+  const res = convertFast(v, from, to);
+  const other = from === 4 ? to : to === 4 ? from : 3;
+  if (Number.isFinite(res) || other > 2) return res;
+  const factor = other === 1 ? 0.3048 : 0.0254;
+  return from === 4 ? v / factor : v * factor;
+}
+
+function computeFastValue(kind: number, outCode: ValidUnitCode): void {
+  const v1 = fastVals[0];
+  fastVals[2] =
+    kind === 1
+      ? convertFast(v1, fastU1, outCode)
+      : convertFast(v1, fastU1, outCode) + convertFast(fastVals[1], fastU2, outCode);
+}
+
+function buildParsed(kind: number, raw: string, outCode: ValidUnitCode): ParsedValue {
+  const u1 = CODE_TO_UNIT[fastU1];
+  return {
+    value: fastVals[2],
+    unit: CODE_TO_UNIT[outCode],
+    type: outCode <= 4 ? 'height' : 'weight',
+    raw,
+    matches:
+      kind === 1
+        ? [{ value: fastVals[0], unit: u1 }]
+        : [
+            { value: fastVals[0], unit: u1 },
+            { value: fastVals[1], unit: CODE_TO_UNIT[fastU2] },
+          ],
+  };
+}
+
+function fastParsed(kind: number, raw: string, normCode: UnitCode): ParsedValue {
+  const outCode: ValidUnitCode = normCode || (kind === 1 ? fastU1 : fastU2);
+  computeFastValue(kind, outCode);
+  return buildParsed(kind, raw, outCode);
+}
+
+function scanAsciiFast(
+  input: string,
+  onlyTypeCode: MeasurementTypeCode,
+  defaultUnitCode: UnitCode
+): -1 | 0 | 1 | 2 {
+  const len = input.length;
+  let i = skipAsciiSpaces(input, 0, len);
+  if (i === len) return 0;
+
+  if (!scanAsciiNumber(input, i, len, 0)) return -1;
+  const v1 = fastVals[0];
+  i = scanPos;
+
+  const space1Start = i;
+  i = skipAsciiSpaces(input, i, len);
+  if (i === len) {
+    if (!defaultUnitCode || v1 === 0) return 0;
+    fastVals[0] = v1;
+    fastU1 = defaultUnitCode;
+    return 1;
+  }
+
+  const u1Start = i;
+  const u1 = scanAsciiUnit(input, i, len, i > space1Start);
+  if (!u1) return -1;
+  i = scanPos;
+  const u1WasWord = input.charCodeAt(u1Start) > 39;
+
+  const space2Start = i;
+  i = skipAsciiSpaces(input, i, len);
+  if (i === len) {
+    if (v1 === 0 || (onlyTypeCode !== 0 && (u1 <= 4 ? 1 : 2) !== onlyTypeCode)) return 0;
+    fastVals[0] = v1;
+    fastU1 = u1;
+    return 1;
+  }
+
+  const nextUnit: ValidUnitCode | 0 = u1 === 1 ? 2 : u1 === 4 ? 3 : 0;
+  if (!nextUnit) return -1;
+  if (i === space2Start && u1WasWord && input.charCodeAt(i) === 46) return -1;
+
+  if (!scanAsciiNumber(input, i, len, 1)) return -1;
+  const v2 = fastVals[1];
+  i = scanPos;
+
+  const space3Start = i;
+  i = skipAsciiSpaces(input, i, len);
+  let explicitUnit2 = false;
+  if (i < len) {
+    const u2 = scanAsciiUnit(input, i, len, i > space3Start);
+    if (u2 !== nextUnit) return -1;
+    i = skipAsciiSpaces(input, scanPos, len);
+    if (i !== len) return -1;
+    explicitUnit2 = true;
+  }
+
+  if (
+    onlyTypeCode === 2 ||
+    !Number.isInteger(v1) ||
+    v2 >= (u1 === 1 ? 12 : 100) ||
+    (v2 === 0 && (!explicitUnit2 || v1 === 0))
+  ) {
+    return 0;
+  }
+  fastVals[0] = v1;
+  fastU1 = u1;
+  fastVals[1] = v2;
+  fastU2 = nextUnit;
+  return 2;
+}
+
+export function parseAsciiFast(
+  input: string,
+  onlyType: MeasurementType | undefined,
+  defaultUnit: Unit | undefined,
+  normalizedUnit: Unit | undefined
+): ParsedValue | null | undefined {
+  const kind = scanAsciiFast(
+    input,
+    onlyType ? TYPE_CODES[onlyType] : 0,
+    defaultUnit ? UNIT_CODES[defaultUnit] : 0
+  );
+  if (kind <= 0) return kind === 0 ? null : undefined;
+  return fastParsed(kind, input, normalizedUnit ? UNIT_CODES[normalizedUnit] : 0);
+}
+
+function canStart(input: string, start: number, fuzzy?: boolean): boolean {
+  const len = input.length;
+  if (start >= len) return false;
+  const code = input.charCodeAt(start);
+  const first = normAscii(code);
+  if (
+    first === 39 ||
+    first === 34 ||
+    code === 0x2032 ||
+    code === 0x2033 ||
+    code === 0x00b4 ||
+    code === 0x02b9 ||
+    code === 0x02ba
+  ) {
+    const nextPos = skipSpaces(input, start + 1);
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: prevents out-of-bounds charCodeAt(len) deopts; normAscii(NaN) !== 58 && !== 61.
+    const next = nextPos < len ? normAscii(input.charCodeAt(nextPos)) : 0;
+    return next === 58 || next === 61;
+  }
+  if (first >= 128) {
+    return (
+      isUnicodeFraction(code) ||
+      code === 0x339d ||
+      code === 0x338f ||
+      code === 0x212a ||
+      code === 0x0130
+    );
+  }
+  if (digit(first) || first === 40 || first === 91) return true;
+  if (first === 46 || first === 44)
+    // Stryker disable next-line ConditionalExpression,EqualityOperator,ArithmeticOperator: prevents out-of-bounds charCodeAt(len) deopts; digit(normAscii(NaN)) is false.
+    return start + 1 < len && digit(normAscii(input.charCodeAt(start + 1)));
+  if (first === 95 || !asciiLetter(first)) return false;
+  let end = start;
+  // Stryker disable next-line MethodExpression: caps scan at 14 chars for long words; end - start > 13 returns false either way.
+  const maxEnd = Math.min(len, start + 14);
+  while (end < maxEnd && asciiLetter(input.charCodeAt(end))) end++;
+  if (end - start > 13) return false;
+  const after = end < len ? input.charCodeAt(end) : 0;
+  if (after > 127) return true;
+  ensureTrie();
+  if (trieFlags[walkTrie(input, start, end)] & (fuzzy ? WF_OPENING | WF_FUZZY_OPEN : WF_OPENING))
+    return true;
+  return (
+    !!fuzzy &&
+    FUZZY_BUCKETS[(first | 32) - 97].length > 0 &&
+    (digit(after) || matchFuzzySpan(input, start, end) > 0)
+  );
+}
+
+let bareVal = 0;
+let partSuffix!: boolean;
+let expOut: ValidUnitCode = 1;
+
+const isNumericKind = (k: number): boolean => k > 0 && k <= T_POINT;
+const closeOf = (k: number): number => (k === 40 ? 41 : k === 91 ? 93 : 0);
+
+const isBareIn = (): boolean =>
+  tv[0] === U_IN && (m0 & (TF_NEEDS_LABEL | TF_MARK)) === TF_NEEDS_LABEL;
+
+function writeExp(
+  v1: number,
+  u1: ValidUnitCode,
+  v2: number,
+  u2: UnitCode,
+  normCode: UnitCode
+): 0 | 1 | 2 {
+  const type: MeasurementTypeCode = u1 <= 4 ? 1 : 2;
+  const outCode: ValidUnitCode = normCode && (normCode <= 4 ? 1 : 2) === type ? normCode : u2 || u1;
+  const val = convertSafe(v1, u1, outCode) + (u2 ? convertSafe(v2, u2, outCode) : 0);
+  if (!(val > 0 && Number.isFinite(val))) return 0;
+  fastVals[0] = v1;
+  fastU1 = u1;
+  fastVals[1] = v2;
+  if (u2) fastU2 = u2;
+  fastVals[2] = val;
+  expOut = outCode;
+  return u2 ? 2 : 1;
 }
 
 function unitOption(value: unknown, name: 'defaultUnit' | 'normalizedUnit'): Unit | undefined {
   if (value === undefined || (name === 'normalizedUnit' && (value === null || value === '')))
     return undefined;
-  if (typeof value !== 'string' || !UNIT_TYPES[value as Unit]) {
+  if (typeof value !== 'string' || !(UNIT_TYPES as Partial<typeof UNIT_TYPES>)[value as Unit]) {
     throw new TypeError(`${name} must be ft, in, cm, m, lb or kg`);
   }
   return value as Unit;
+}
+
+let optMaxLength = 1000;
+let optFuzzy: boolean | undefined;
+let optTypeFlags = 0;
+let optDefaultUnitCode: UnitCode = 0;
+let optNormCode: UnitCode = 0;
+
+function readOptions(options: ParseOptions | null | undefined): void {
+  if (options === undefined) {
+    optMaxLength = 1000;
+    optFuzzy = undefined;
+    optTypeFlags = 0;
+    optDefaultUnitCode = 0;
+    optNormCode = 0;
+    return;
+  }
+  if (!options || typeof options !== 'object' || Array.isArray(options)) {
+    throw new TypeError('options must be an object');
+  }
+  let maxLength = 1000;
+  const rawMaxLength = options.maxLength;
+  if (rawMaxLength !== undefined) {
+    if (typeof rawMaxLength !== 'number' || !(rawMaxLength >= 1)) {
+      throw new Error('maxLength must be a number of at least 1');
+    }
+    maxLength = rawMaxLength;
+  }
+  const rawType: unknown = options.type ?? undefined;
+  if (rawType !== undefined && rawType !== '' && rawType !== 'height' && rawType !== 'weight') {
+    throw new TypeError('type must be height or weight');
+  }
+  const requestedType = rawType === '' ? undefined : rawType;
+  const normalizedUnit = unitOption(options.normalizedUnit, 'normalizedUnit');
+  const defaultUnit = unitOption(options.defaultUnit, 'defaultUnit');
+  const fuzzy = options.fuzzy;
+  if (fuzzy !== undefined && typeof fuzzy !== 'boolean') {
+    throw new TypeError('fuzzy must be true or false');
+  }
+  const retired = options as Record<string, unknown>;
+  if (retired.allowUnqualified !== undefined) {
+    throw new Error('allowUnqualified was removed; use defaultUnit');
+  }
+  if (retired.inferUnit !== undefined) {
+    throw new Error('inferUnit was removed; use defaultUnit');
+  }
+  if (retired.fuzziness !== undefined) {
+    throw new Error('fuzziness was removed; use fuzzy: true or remove it');
+  }
+  const unitType = normalizedUnit && UNIT_TYPES[normalizedUnit];
+  if (requestedType && unitType && requestedType !== unitType) {
+    throw new Error(`normalizedUnit ${normalizedUnit} is not a ${requestedType} unit`);
+  }
+  const onlyType = requestedType || unitType;
+  if (defaultUnit && onlyType && UNIT_TYPES[defaultUnit] !== onlyType) {
+    throw new Error('defaultUnit must match the requested measurement type');
+  }
+  optMaxLength = maxLength;
+  optFuzzy = fuzzy;
+  optTypeFlags = (onlyType ? TYPE_CODES[onlyType] : 0) | (requestedType === 'height' ? 4 : 0);
+  optDefaultUnitCode = defaultUnit ? UNIT_CODES[defaultUnit] : 0;
+  optNormCode = normalizedUnit ? UNIT_CODES[normalizedUnit] : 0;
+}
+
+function readBatchOptions(
+  inputs: readonly string[],
+  options: ParseOptions | null | undefined
+): void {
+  if (!Array.isArray(inputs)) {
+    throw new TypeError('inputs must be an array');
+  }
+  readOptions(options);
+}
+
+function parseSlowCore(
+  input: string,
+  fuzzy: boolean | undefined,
+  typeFlags: number,
+  defaultUnitCode: UnitCode,
+  normCode: UnitCode
+): 0 | 1 | 2 {
+  const start = skipSpaces(input, 0);
+  if (!canStart(input, start, fuzzy)) return 0;
+
+  openTokens(input, fuzzy, start);
+  const prevBare = bareVal;
+  bareVal = 0;
+  try {
+    return parseTokens(typeFlags, defaultUnitCode, normCode);
+  } finally {
+    closeTokens();
+    consumeFirstAndMark();
+    bareVal = prevBare;
+  }
+}
+
+function parseSlow(
+  input: string,
+  fuzzy: boolean | undefined,
+  typeFlags: number,
+  defaultUnitCode: UnitCode,
+  normCode: UnitCode
+): ParsedValue | null {
+  const slow = parseSlowCore(input, fuzzy, typeFlags, defaultUnitCode, normCode);
+  return slow ? buildParsed(slow, input, expOut) : null;
+}
+
+function parseOne(
+  input: string,
+  maxLength: number,
+  fuzzy: boolean | undefined,
+  typeFlags: number,
+  defaultUnitCode: UnitCode,
+  normCode: UnitCode
+): ParsedValue | null {
+  if (input.length > maxLength) return null;
+  const kind = scanAsciiFast(input, (typeFlags & 3) as MeasurementTypeCode, defaultUnitCode);
+  if (kind > 0) return fastParsed(kind, input, normCode);
+  return kind === 0 ? null : parseSlow(input, fuzzy, typeFlags, defaultUnitCode, normCode);
 }
 
 /**
@@ -110,302 +522,483 @@ function unitOption(value: unknown, name: 'defaultUnit' | 'normalizedUnit'): Uni
  * parseMeasurement(`5' 11"`); // { value: 71, unit: 'in', type: 'height', ... }
  * parseMeasurement('180 lbs', { normalizedUnit: 'kg' }); // { value: 81.6466266, unit: 'kg', ... }
  */
-export function parseMeasurement(input: string, options: ParseOptions = {}): ParsedValue | null {
+export function parseMeasurement(input: string, options?: ParseOptions): ParsedValue | null;
+export function parseMeasurement(
+  input: string,
+  options: ParseOptions | null | undefined = undefined
+): ParsedValue | null {
   if (typeof input !== 'string') return null;
-  if (!options || typeof options !== 'object' || Array.isArray(options)) {
-    throw new TypeError('options must be an object');
-  }
-  const { maxLength = 1000 } = options;
-  if (typeof maxLength !== 'number' || !(maxLength >= 1)) {
-    throw new Error('maxLength must be a number of at least 1');
-  }
-  const rawType: unknown = options.type ?? undefined;
-  if (rawType !== undefined && rawType !== '' && rawType !== 'height' && rawType !== 'weight') {
-    throw new TypeError('type must be height or weight');
-  }
-  const requestedType = rawType === '' ? undefined : rawType;
-  const normalizedUnit = unitOption(options.normalizedUnit, 'normalizedUnit');
-  const defaultUnit = unitOption(options.defaultUnit, 'defaultUnit');
-  const { fuzzy } = options;
-  if (fuzzy !== undefined && typeof fuzzy !== 'boolean') {
-    throw new TypeError('fuzzy must be true or false');
-  }
-  for (const [name, use] of [
-    ['allowUnqualified', 'defaultUnit'],
-    ['inferUnit', 'defaultUnit'],
-    ['fuzziness', 'fuzzy: true or remove it'],
-  ] as const) {
-    if ((options as Record<string, unknown>)[name] !== undefined) {
-      throw new Error(`${name} was removed; use ${use}`);
-    }
-  }
-  const unitType = normalizedUnit && UNIT_TYPES[normalizedUnit];
-  if (requestedType && unitType && requestedType !== unitType) {
-    throw new Error(`normalizedUnit ${normalizedUnit} is not a ${requestedType} unit`);
-  }
-  const onlyType = requestedType || unitType;
-  if (defaultUnit && onlyType && UNIT_TYPES[defaultUnit] !== onlyType) {
-    throw new Error('defaultUnit must match the requested measurement type');
-  }
-  if (input.length > maxLength) return null;
+  if (options === undefined) return parseOne(input, 1000, undefined, 0, 0, 0);
+  readOptions(options);
+  return parseOne(input, optMaxLength, optFuzzy, optTypeFlags, optDefaultUnitCode, optNormCode);
+}
 
-  const tokens = tokenize(input.trim(), fuzzy);
-  if (!tokens.length) return null;
-  const text = (at: number): string => tokens[at]?.text;
-  const adjacent = (left: number, right: number): boolean =>
-    tokens[left]?.end === tokens[right]?.start;
-  const digitToken = (word: string): boolean => /^[\d.]+$/.test(word);
-  const numeric = (word: string): boolean =>
-    NUMBER_WORDS.has(word) ||
-    MULTIPLIERS.has(word) ||
-    NUMBER_CONNECTORS.has(word) ||
-    digitToken(word);
-  const unitAt = (at: number): Unit | null => {
-    const word = text(at)?.replace(/\.$/, '');
-    if (word === '′') return 'ft';
-    if (word === '″') return 'in';
-    return word ? matchUnit(word, 'height', fuzzy) || matchUnit(word, 'weight', fuzzy) : null;
+function cloneResult(parsed: ParsedValue): ParsedValue {
+  const m = parsed.matches;
+  const first = m[0];
+  const matches: Match[] =
+    m.length === 1
+      ? [{ value: first.value, unit: first.unit }]
+      : [
+          { value: first.value, unit: first.unit },
+          { value: m[1].value, unit: m[1].unit },
+        ];
+  return {
+    value: parsed.value,
+    unit: parsed.unit,
+    type: parsed.type,
+    raw: parsed.raw,
+    matches,
   };
+}
 
-  const bare = shorthand(tokens);
-  if (bare) {
-    if (requestedType !== 'height' || bare[1] >= 12) return null;
-    return result(
-      [
-        { value: bare[0], unit: 'ft' },
-        { value: bare[1], unit: 'in' },
-      ],
-      input,
-      normalizedUnit
-    );
-  }
-
-  function readNumber(start: number, limit: number): NumberRead {
-    const words: string[] = [];
-    const positions: number[] = [];
-    let end = start;
-    while (end < limit) {
-      const word = text(end);
-      if (word === '.') break;
-      if (numeric(word)) {
-        positions.push(end);
-        words.push(word);
-        end++;
-      } else if (
-        word === '-' &&
-        adjacent(end - 1, end) &&
-        adjacent(end, end + 1) &&
-        numeric(text(end + 1)) &&
-        words.length &&
-        (!digitToken(words[words.length - 1]) || !digitToken(text(end + 1)))
-      ) {
-        end++;
-      } else break;
-    }
-    const reading = numberValue(words);
-    let boundary = reading.invalidAt;
-    while (boundary > 0 && words[boundary - 1] === 'and') boundary--;
-    return { value: reading.value, end, invalidAt: positions[boundary] ?? end };
-  }
-
-  function readUnit(start: number, prefix: boolean): { unit: Unit; end: number } | null {
-    let at = start;
-    const close = closeOf(text(at));
-    if (close) at++;
-    const unit = !prefix && text(at) === '#' && adjacent(at - 1, at) ? 'lb' : unitAt(at);
-    if (!unit) return null;
-    const alias = text(at++);
-    if (close && text(at++) !== close) return null;
-    const assignment = text(at) === ':' || text(at) === '=';
-    if (prefix && assignment) at++;
-    if (
-      prefix &&
-      (LABEL_ALIASES.has(alias) ||
-        alias === "'" ||
-        alias === '"' ||
-        alias === '′' ||
-        alias === '″') &&
-      !close &&
-      !assignment
-    )
-      return null;
-    return { unit, end: at };
-  }
-
-  let bareNumber = 0;
-
-  function readPart(start: number, limit: number, bareUnit?: Unit): Part | null {
-    const prefix = readUnit(start, true);
-    if (prefix) {
-      const leftPart = (split: number): Part | null => {
-        const left = readNumber(prefix.end, split);
-        return left.value === null ? null : { value: left.value, unit: prefix.unit, end: left.end };
-      };
-      const number = readNumber(prefix.end, limit);
-      if (number.value !== null) {
-        const following = readUnit(number.end, false);
-        if (following && following.end <= limit) {
-          for (let split = prefix.end; split !== number.end; split++) {
-            if (text(split) === 'and') return leftPart(split);
-          }
-        }
-        return { value: number.value, unit: prefix.unit, end: number.end };
+/**
+ * Creates a reusable measurement parser with pre-validated options and optional bounded caching.
+ *
+ * @returns A parser function that reads one height or weight from a string.
+ * @throws When an option is invalid.
+ * @example
+ * const parseWeight = createMeasurementParser({ type: 'weight', normalizedUnit: 'kg', cacheSize: 256 });
+ * parseWeight('180 lbs'); // { value: 81.6466266, unit: 'kg', type: 'weight', ... }
+ */
+export function createMeasurementParser(
+  options?: CreateMeasurementParserOptions
+): MeasurementParser {
+  readOptions(options);
+  const maxLength = optMaxLength;
+  const fuzzy = optFuzzy;
+  const typeFlags = optTypeFlags;
+  const defaultUnitCode = optDefaultUnitCode;
+  const normCode = optNormCode;
+  let cacheSize = 0;
+  let maxCachedInputLength = 64;
+  if (options !== undefined) {
+    const rawCacheSize = options.cacheSize;
+    if (rawCacheSize !== undefined) {
+      if (!Number.isSafeInteger(rawCacheSize) || rawCacheSize < 0) {
+        throw new Error('cacheSize must be a non-negative safe integer');
       }
-      return leftPart(number.invalidAt);
+      cacheSize = rawCacheSize;
     }
-    const number = readNumber(start, limit);
-    if (number.value === null) return null;
-    if (start === 0 && number.end === tokens.length) {
-      bareNumber = number.value;
+    const rawMaxCached = options.maxCachedInputLength;
+    if (rawMaxCached !== undefined) {
+      if (!Number.isSafeInteger(rawMaxCached) || rawMaxCached < 1) {
+        throw new Error('maxCachedInputLength must be a positive safe integer');
+      }
+      maxCachedInputLength = rawMaxCached;
     }
-    let at = number.end;
-    if (
-      text(at) === '-' &&
-      adjacent(at - 1, at) &&
-      adjacent(at, at + 1) &&
-      /[a-z]/.test(text(at + 1)) &&
-      unitAt(at + 1)
-    )
-      at++;
-    const suffix = at < limit ? readUnit(at, false) : null;
-    if (suffix) return { value: number.value, unit: suffix.unit, end: suffix.end, suffix: true };
-    return bareUnit && number.value > 0
-      ? { value: number.value, unit: bareUnit, end: number.end }
-      : null;
   }
+  const run = (input: string): ParsedValue | null =>
+    parseOne(input, maxLength, fuzzy, typeFlags, defaultUnitCode, normCode);
+  if (cacheSize === 0) {
+    return (input: string): ParsedValue | null => (typeof input === 'string' ? run(input) : null);
+  }
+  const cacheMaxLength = Math.min(maxCachedInputLength, maxLength);
+  const cache = new Map<string, ParsedValue | null>();
+  return (input: string): ParsedValue | null => {
+    if (typeof input !== 'string') return null;
+    if (input.length > cacheMaxLength) return run(input);
+    const cached = cache.get(input);
+    if (cached !== undefined) {
+      return cached === null ? null : cloneResult(cached);
+    }
+    const key = (' ' + input).slice(1);
+    const parsed = run(key);
+    if (!cache.has(key) && cache.size >= cacheSize) {
+      cache.delete(cache.keys().next().value as string);
+    }
+    cache.set(key, parsed);
+    return parsed === null ? null : cloneResult(parsed);
+  };
+}
 
-  function joinAfter(part: Part): { start: number; close?: string; bare: boolean } | null {
-    const at = part.end;
-    const word = text(at);
-    if (word === ',' && (text(at + 1) === '−' || text(at + 1) === '﹣'))
-      return { start: at + 2, bare: false };
-    if (word === ',' || word === 'and') return { start: at + 1, bare: word !== ',' };
-    const close = closeOf(word);
-    if (close) return { start: at + 1, close, bare: false };
-    if (/[\p{Dash}−]/u.test(word)) {
-      return part.suffix && (word !== '-' || adjacent(at - 1, at))
-        ? { start: at + 1, bare: true }
+/**
+ * Reads heights or weights from an array of strings, validating `options` once for the batch.
+ *
+ * @returns An array matching `inputs` where each element is a `ParsedValue` or `null`.
+ * @throws When `inputs` is not an array or an option is invalid.
+ * @example
+ * parseMeasurements(['6 ft', '180 lbs']);
+ * parseMeasurements([`5' 11"`, '175 cm'], { type: 'height', normalizedUnit: 'cm' });
+ */
+export function parseMeasurements(
+  inputs: readonly string[],
+  options?: ParseOptions
+): (ParsedValue | null)[];
+export function parseMeasurements(
+  inputs: readonly string[],
+  options: ParseOptions | null | undefined = undefined
+): (ParsedValue | null)[] {
+  readBatchOptions(inputs, options);
+  const maxLength = optMaxLength;
+  const fuzzy = optFuzzy;
+  const typeFlags = optTypeFlags;
+  const defaultUnitCode = optDefaultUnitCode;
+  const normCode = optNormCode;
+  const len = inputs.length;
+  // Stryker disable next-line ArrayDeclaration: pre-allocates the output array to inputs.length to avoid resizing; new Array() grows to the same elements.
+  const out = new Array<ParsedValue | null>(len);
+  for (let i = 0; i < len; i++) {
+    const raw = inputs[i];
+    out[i] =
+      typeof raw === 'string'
+        ? parseOne(raw, maxLength, fuzzy, typeFlags, defaultUnitCode, normCode)
         : null;
-    }
-    return { start: at, bare: true };
   }
+  return out;
+}
 
-  type Expression = { parsed: ParsedValue; end: number };
-  function expression(start: number, limit: number, close?: string): Expression | null {
-    if (close) {
-      let depth = 1;
-      for (let at = start + 1; at !== limit; at++) {
-        if (text(at) === close) {
-          if (--depth === 0) {
-            const inner = expression(start + 1, at);
-            if (inner && inner.end === at) {
-              let end = at + 1;
-              const innerLast = text(at - 1);
-              const tall = text(end) === 'tall' || text(end) === 'tall.';
-              if (tall) {
-                if (
-                  inner.parsed.type !== 'height' ||
-                  innerLast === '.' ||
-                  innerLast === 'tall' ||
-                  innerLast === 'tall.'
-                )
-                  return null;
-                end++;
-              }
-              if (
-                text(end) === '.' &&
-                (tall || !innerLast.endsWith('.')) &&
-                !text(end - 1).endsWith('.')
-              )
-                end++;
-              return { ...inner, end };
-            }
-            break;
-          }
-        }
-        if (text(at) === text(start)) depth++;
+/**
+ * Reads heights or weights from an array of strings into compact TypedArrays.
+ *
+ * Invalid entries write `NaN` to `values` and `0` (`none`) to `units` and `types`.
+ *
+ * @returns Columnar `Float64Array` values and `Uint8Array` unit and type codes.
+ * @throws When `inputs` is not an array or an option is invalid.
+ * @example
+ * const cols = parseMeasurementsColumnar(['175 cm', '180 lbs', 'bad']);
+ * // cols.values -> Float64Array [175, 180, NaN]
+ * // cols.units  -> Uint8Array [UNIT_CODES.cm, UNIT_CODES.lb, UNIT_CODES.none]
+ * // cols.types  -> Uint8Array [TYPE_CODES.height, TYPE_CODES.weight, TYPE_CODES.none]
+ */
+export function parseMeasurementsColumnar(
+  inputs: readonly string[],
+  options?: ParseOptions
+): MeasurementColumns;
+export function parseMeasurementsColumnar(
+  inputs: readonly string[],
+  options: ParseOptions | null | undefined = undefined
+): MeasurementColumns {
+  readBatchOptions(inputs, options);
+  const maxLength = optMaxLength;
+  const fuzzy = optFuzzy;
+  const typeFlags = optTypeFlags;
+  const onlyTypeCode = (typeFlags & 3) as MeasurementTypeCode;
+  const defaultUnitCode = optDefaultUnitCode;
+  const normCode = optNormCode;
+  const len = inputs.length;
+  const values = new Float64Array(len);
+  const units = new Uint8Array(len);
+  const types = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    const raw = inputs[i];
+    if (typeof raw === 'string' && raw.length <= maxLength) {
+      const kind = scanAsciiFast(raw, onlyTypeCode, defaultUnitCode);
+      if (kind > 0) {
+        const code: ValidUnitCode = normCode || (kind === 1 ? fastU1 : fastU2);
+        computeFastValue(kind, code);
+        values[i] = fastVals[2];
+        units[i] = code;
+        types[i] = code <= 4 ? 1 : 2;
+        continue;
+      }
+      if (kind < 0 && parseSlowCore(raw, fuzzy, typeFlags, defaultUnitCode, normCode)) {
+        values[i] = fastVals[2];
+        units[i] = expOut;
+        types[i] = expOut <= 4 ? 1 : 2;
+        continue;
       }
     }
-    let at = start;
-    let namedType: MeasurementType | undefined;
-    if (text(at) === "i'm" || text(at) === 'i’m') at++;
-    else if (text(at) === 'i' && text(at + 1) === 'am') at += 2;
-    else if (text(at) === 'i' && text(at + 1) === 'weigh') {
-      namedType = 'weight';
-      at += 2;
-    } else if (text(at) === 'weigh' && (text(at + 1) === 'in' || text(at + 2) === 'in')) {
-      at += text(at + 1) === '-' ? 3 : 2;
-      if (text(at++) !== ':') return null;
-      namedType = 'weight';
+    values[i] = NaN;
+  }
+  return { values, units, types };
+}
+
+function parseTokens(typeFlags: number, defaultUnitCode: UnitCode, normCode: UnitCode): 0 | 1 | 2 {
+  const onlyTypeCode = (typeFlags & 3) as MeasurementTypeCode;
+  const k = curKind();
+  const v = tv[0];
+  const isWords = k === T_NUM_WORD && v > 2 && v < 9;
+  if ((isWords || k === T_INT) && peekKind() === 45 && (m1 & TF_ADJ) !== 0) {
+    const mark = saveMark();
+    advance();
+    const k2 = advance();
+    if (
+      (m0 & TF_ADJ) !== 0 &&
+      (isWords ? k2 === T_NUM_WORD : k2 === T_INT || k2 === T_DEC) &&
+      !peekKind()
+    ) {
+      const v2 = tv[0];
+      dropMark(mark);
+      return !(typeFlags & 4) || v2 >= 12 ? 0 : writeExp(v, 1, v2, 2, normCode);
+    }
+    restoreMark(mark);
+  }
+
+  const fKind = expression(0, normCode);
+  if (fKind) {
+    const fU1 = fastU1;
+    const fType: MeasurementTypeCode = fU1 <= 4 ? 1 : 2;
+    if (k0) {
+      if (!onlyTypeCode) return 0;
+      const bracket = closeOf(k0);
+      if (!bracket && k0 !== 44 && k0 !== 59 && k0 !== 47 && k0 !== T_AND) {
+        return 0;
+      }
+      const fV1 = fastVals[0];
+      const fV2 = fastVals[1];
+      const fU2 = fastU2;
+      const fVal = fastVals[2];
+      const fOut = expOut;
+      if (!bracket) advance();
+      const sKind = expression(bracket, normCode);
+      if (!sKind || k0) return 0;
+      const sType: MeasurementTypeCode = fastU1 <= 4 ? 1 : 2;
+      if (sType === fType) return 0;
+      if (sType === onlyTypeCode) return sKind;
+      fastVals[0] = fV1;
+      fastU1 = fU1;
+      fastVals[1] = fV2;
+      fastU2 = fU2;
+      fastVals[2] = fVal;
+      expOut = fOut;
+      return fKind;
+    }
+    return onlyTypeCode && fType !== onlyTypeCode ? 0 : fKind;
+  }
+
+  return defaultUnitCode ? writeExp(bareVal, defaultUnitCode, 0, 0, normCode) : 0;
+}
+
+function readNumber(trackFirstAnd: boolean): number | null {
+  const k = k0;
+  if (k > 0 && k <= T_MULT) {
+    const val = tv[0];
+    const nk = peekKind();
+    if (!isNumericKind(nk)) {
+      if (nk !== 45 || !(m1 & TF_ADJ)) {
+        advance();
+        return val;
+      }
+      if (k <= T_TDOT_NUM) {
+        const mark = saveMark();
+        advance();
+        const k2 = peekKind();
+        if (!(m1 & TF_ADJ) || k2 < T_NUM_WORD || k2 > T_POINT) {
+          dropMark(mark);
+          return val;
+        }
+        restoreMark(mark);
+      }
+    }
+  } else if (!isNumericKind(k)) {
+    return null;
+  }
+  return readNumberSpan(trackFirstAnd);
+}
+
+function readUnit(prefix: boolean): UnitCode {
+  const close = closeOf(k0);
+  if (close) {
+    const nk = peekKind();
+    if (nk !== T_UNIT && (prefix || nk !== 35 || !(m1 & TF_ADJ))) return 0;
+    const mark = saveMark();
+    advance();
+    const unitId: ValidUnitCode = k0 === 35 ? U_LB : (tv[0] as ValidUnitCode);
+    advance();
+    if (k0 !== close) {
+      restoreMark(mark);
+      return 0;
+    }
+    advance();
+    if (prefix && (k0 === 58 || k0 === 61)) advance();
+    dropMark(mark);
+    return unitId;
+  }
+  if (!prefix && k0 === 35 && (m0 & TF_ADJ) !== 0) {
+    advance();
+    return U_LB;
+  }
+  if (k0 !== T_UNIT) return 0;
+  const unitId = tv[0] as ValidUnitCode;
+  if (prefix) {
+    const ak = peekKind();
+    if (ak === 58 || ak === 61) advance();
+    else if (m0 & TF_NEEDS_LABEL) return 0;
+  }
+  advance();
+  return unitId;
+}
+
+function readPart(bareUnit: UnitCode, allowBare = false): UnitCode {
+  // Stryker disable next-line BlockStatement: fast-path shortcut equivalent to falling through to readNumber + readUnit.
+  if (k0 > 0 && k0 <= T_MULT && peekKind() === T_UNIT) {
+    const val = tv[0];
+    const unitId = tv[1] as ValidUnitCode;
+    advance();
+    advance();
+    fastVals[3] = val;
+    partSuffix = true;
+    return unitId;
+  }
+  // Stryker disable next-line ConditionalExpression: readUnit(true) returns 0 when k0 is neither T_UNIT nor an opening bracket.
+  const prefixId = k0 === T_UNIT || closeOf(k0) ? readUnit(true) : 0;
+  if (prefixId) {
+    let value = readNumber(true);
+    if (value === null) return 0;
+    const splitMark = consumeFirstAndMark();
+    if (splitMark >= 0) {
+      const splitVal = spanFirstAndVal;
+      if (readUnit(false)) {
+        restoreMark(splitMark);
+        value = splitVal;
+      } else {
+        dropMark(splitMark);
+      }
+    }
+    fastVals[3] = value;
+    partSuffix = false;
+    return prefixId;
+  }
+  const value = readNumber(false);
+  if (value === null) return 0;
+  if (allowBare && !k0) bareVal = value;
+  if (
+    k0 === 45 &&
+    (m0 & TF_ADJ) !== 0 &&
+    peekKind() === T_UNIT &&
+    (m1 & (TF_ADJ | TF_MARK)) === TF_ADJ
+  ) {
+    advance();
+  }
+  const suffixId = readUnit(false);
+  if (suffixId) {
+    fastVals[3] = value;
+    partSuffix = true;
+    return suffixId;
+  }
+  if (bareUnit && value > 0) {
+    fastVals[3] = value;
+    return bareUnit;
+  }
+  return 0;
+}
+
+function expression(close: number, normCode: UnitCode): 0 | 1 | 2 {
+  if (close) {
+    peekKind();
+    const mark = saveMark();
+    advance();
+    const inner = expression(0, normCode);
+    if (inner && k0 === close) {
+      const iV0 = fastVals[0];
+      const iV1 = fastVals[1];
+      const iV2 = fastVals[2];
+      const iU1 = fastU1;
+      const iU2 = fastU2;
+      const iOut = expOut;
+      const innerLastKind = prevKind;
+      const innerLastDot = (prevMeta & TF_DOT) !== 0;
+      advance();
+      const tall = k0 === T_TALL;
+      if (tall) {
+        if (iU1 > 4 || innerLastKind === 46 || innerLastKind === T_TALL) {
+          dropMark(mark);
+          return 0;
+        }
+        advance();
+      }
+      if (k0 === 46 && (tall || !innerLastDot) && !(prevMeta & TF_DOT)) advance();
+      dropMark(mark);
+      fastVals[0] = iV0;
+      fastVals[1] = iV1;
+      fastVals[2] = iV2;
+      fastU1 = iU1;
+      fastU2 = iU2;
+      expOut = iOut;
+      return inner;
+    }
+    restoreMark(mark);
+  }
+
+  let namedType: MeasurementTypeCode = 0;
+  let allowBare = true;
+  if (k0 >= T_I) {
+    allowBare = false;
+    if (k0 === T_IM) {
+      advance();
+    } else if (k0 === T_I) {
+      const nk = peekKind();
+      if (nk !== T_AM && nk !== T_WEIGH) return 0;
+      if (nk === T_WEIGH) namedType = 2;
+      advance();
+      advance();
+    } else if (k0 === T_WEIGH) {
+      if (advance() === 45) advance();
+      if (!isBareIn() || advance() !== 58) return 0;
+      advance();
+      namedType = 2;
     } else {
-      if (text(at) === 'my') at++;
-      if (text(at) === 'height' || text(at) === 'weight') {
-        namedType = text(at++) as MeasurementType;
-        if (text(at) === 'is' || text(at) === ':' || text(at) === '=') at++;
-      } else if (at !== start) return null;
+      const hadMy = k0 === T_MY;
+      const hk = hadMy ? advance() : k0;
+      if (hk === T_HEIGHT || hk === T_WEIGHT) {
+        namedType = hk === T_HEIGHT ? 1 : 2;
+        const sep = advance();
+        if (sep === T_IS || sep === 58 || sep === 61) advance();
+      } else if (hadMy) return 0;
     }
-    if (QUALIFIERS.has(text(at))) at++;
-    const first = readPart(at, limit);
-    if (!first || first.end > limit) return null;
-    const parts: QualifiedMatch[] = [{ value: first.value, unit: first.unit }];
-    let end = first.end;
-    const nextUnit = NEXT_PART[first.unit];
-    if (nextUnit) {
-      const join = joinAfter(first);
-      if (join) {
-        const bare = join.bare ? nextUnit : undefined;
-        let next = readPart(join.start, limit, bare);
-        if (!next && join.close) {
-          next = readPart(first.end, limit);
-          join.close = undefined;
-        }
-        if (!next) {
-          const split = readNumber(join.start, limit).invalidAt;
-          next = readPart(join.start, split, bare);
-        }
-        if (
-          next &&
-          next.end <= limit &&
-          next.unit === nextUnit &&
-          Number.isInteger(first.value) &&
-          next.value < unitConversions[first.unit][nextUnit]!(1) &&
-          (!join.close || text(next.end) === join.close)
-        ) {
-          parts.push({ value: next.value, unit: next.unit });
-          end = next.end + (join.close ? 1 : 0);
-        }
-      }
-    }
-    const type = UNIT_TYPES[first.unit];
-    if (namedType && namedType !== type) return null;
-    if (text(end) === 'tall' || text(end) === 'tall.') {
-      if (type !== 'height') return null;
-      end++;
-    }
-    if (text(end) === '.' && !text(end - 1).endsWith('.')) end++;
-    const parsed = result(parts, input, unitType && unitType !== type ? undefined : normalizedUnit);
-    return parsed ? { parsed, end } : null;
+    if (k0 === T_QUAL) advance();
   }
 
-  const limit = tokens.length;
-  const first = expression(0, limit);
-  if (first) {
-    let chosen = first;
-    if (first.end !== limit) {
-      if (!onlyType) return null;
-      const separator = text(first.end);
-      const bracket = closeOf(separator);
-      if (!PAIR_SEPARATORS.has(separator)) return null;
-      const second = expression(first.end + (bracket ? 0 : 1), limit, bracket);
-      if (!second || second.end !== limit || second.parsed.type === first.parsed.type) return null;
-      if (second.parsed.type === onlyType) chosen = second;
+  const firstUnit = readPart(0, allowBare);
+  if (!firstUnit) return 0;
+  const firstVal = fastVals[3];
+  const firstSuffix = partSuffix;
+  let secondVal = 0;
+  let secondUnit: UnitCode = 0;
+
+  const nextUnit: ValidUnitCode | 0 = firstUnit === 1 ? 2 : firstUnit === 4 ? 3 : 0;
+  let jClose = closeOf(k0);
+  if (
+    nextUnit &&
+    k0 &&
+    (jClose || k0 <= T_POINT || (k0 >= T_UNIT && k0 <= T_UDASH) || k0 === 44 || k0 === 45)
+  ) {
+    const jk = k0;
+    if (jClose) peekKind();
+    let joinMark = jClose || jk === 44 || jk === T_AND ? saveMark() : -1;
+    let jBare = true;
+    if (jk === 44) {
+      if (advance() === T_UMINUS) advance();
+      jBare = false;
+    } else if (jk === T_AND || jClose) {
+      advance();
+      if (jClose) jBare = false;
+    } else if (jk === 45 || jk === T_UMINUS || jk === T_UDASH) {
+      if (!firstSuffix || (jk === 45 && !(m0 & TF_ADJ))) return 0;
+      advance();
     }
-    if (onlyType && chosen.parsed.type !== onlyType) return null;
-    return chosen.parsed;
+    let nextU = readPart(jBare ? nextUnit : 0);
+    if (!nextU && jClose) {
+      restoreMark(joinMark);
+      joinMark = saveMark();
+      nextU = readPart(0);
+      jClose = 0;
+    }
+    const nextVal = fastVals[3];
+    if (
+      nextU === nextUnit &&
+      Number.isInteger(firstVal) &&
+      nextVal < (firstUnit === 1 ? 12 : 100) &&
+      (!jClose || k0 === jClose)
+    ) {
+      if (jClose) advance();
+      secondVal = nextVal;
+      secondUnit = nextUnit;
+      if (joinMark >= 0) dropMark(joinMark);
+    } else if (joinMark >= 0) {
+      restoreMark(joinMark);
+    } else {
+      return 0;
+    }
   }
 
-  if (defaultUnit) {
-    return result([{ value: bareNumber, unit: defaultUnit }], input, normalizedUnit);
+  const type: MeasurementTypeCode = firstUnit <= 4 ? 1 : 2;
+  if (namedType && namedType !== type) return 0;
+  if (k0 === T_TALL) {
+    if (type !== 1) return 0;
+    advance();
   }
-  return null;
+  if (k0 === 46 && !(prevMeta & TF_DOT)) advance();
+  return writeExp(firstVal, firstUnit, secondVal, secondUnit, normCode);
 }

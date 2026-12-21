@@ -8,7 +8,7 @@ export default {
       rules: {
         'no-ticket-id': ({ header }) => [
           !/(?<![a-z0-9])afa-\d+/i.test(header ?? ''),
-          'put the Linear ticket on the Fixes line of the PR description, not in the title',
+          'keep optional Linear references in the PR description',
         ],
       },
     },
