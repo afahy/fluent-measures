@@ -2,8 +2,11 @@ import { readdirSync, readFileSync } from 'node:fs';
 import parseShell from 'shell-quote/parse.js';
 import { parse } from 'yaml';
 
-type Steps = { steps?: { run?: string }[] };
-type Workflow = {
+type Directory = { 'working-directory'?: string };
+type Defaults = { defaults?: { run?: Directory } };
+type Step = Directory & { run?: string; uses?: string };
+type Steps = Defaults & { steps?: Step[] };
+type Workflow = Defaults & {
   on?: string | string[] | Record<string, unknown>;
   permissions?: unknown;
   jobs?: Record<string, Steps>;
@@ -26,10 +29,15 @@ export function workflowFiles(): string[] {
   ];
 }
 
-export function runScripts(file: string): string[] {
-  const { jobs, runs } = parseWorkflow(readFileSync(file, 'utf8'));
+export function workflowSteps({ jobs, runs, defaults }: Workflow): Step[] {
   const groups = runs ? [runs] : Object.values(jobs ?? {});
-  return groups.flatMap(group => (group.steps ?? []).flatMap(step => step.run ?? []));
+  return groups.flatMap(group =>
+    (group.steps ?? []).map(step => ({ ...defaults?.run, ...group.defaults?.run, ...step }))
+  );
+}
+
+export function runScripts(file: string): string[] {
+  return workflowSteps(parseWorkflow(readFileSync(file, 'utf8'))).flatMap(step => step.run ?? []);
 }
 
 export function shellCommands(script: string): string[][] {
