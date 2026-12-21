@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 import ts from 'typescript';
+import noCodeComments from './eslint-rules/no-code-comments.js';
 import vitestChains from './eslint-rules/vitest-chains.js';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
@@ -125,6 +126,16 @@ export default [
     // file has no effect, and ESLint reports it as a warning. To turn a rule off for a file, add a
     // block here with the reason.
     linterOptions: { noInlineConfig: true },
+  },
+  {
+    plugins: {
+      local: { rules: { 'no-code-comments': noCodeComments, 'vitest-chains': vitestChains } },
+    },
+  },
+  {
+    // Skill scripts include instructions for the agents that run them.
+    ignores: ['.claude/skills/**'],
+    rules: { 'local/no-code-comments': 'error' },
   },
   {
     files: ['src/**/*.ts', TS_TESTS, ROOT_TS_CONFIGS, BENCHMARKS, SCRIPT_TYPES],
@@ -286,7 +297,7 @@ export default [
   },
   {
     files: [TS_TESTS, JS_TESTS],
-    plugins: { vitest, local: { rules: { 'vitest-chains': vitestChains } } },
+    plugins: { vitest },
     rules: {
       ...vitest.configs.recommended.rules,
       'vitest/expect-expect': ['error', { assertFunctionNames: ['expect'] }],

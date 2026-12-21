@@ -20,10 +20,6 @@ function testFiles(testsDir) {
   return walk(testsDir, 'tests').sort(([a], [b]) => (a < b ? -1 : 1));
 }
 
-/**
- * Finds every test file under `testsDir` (other than `gitEnvironment.test.ts`) that starts a child
- * process directly or through `./gitEnvironment`, across all Vitest file formats.
- */
 export function findChildProcessTests(testsDir = 'tests') {
   return testFiles(testsDir)
     .filter(
@@ -33,13 +29,6 @@ export function findChildProcessTests(testsDir = 'tests') {
     .map(([name]) => name);
 }
 
-/**
- * Puts each test file under `testsDir` in exactly one group. CI runs each group in its own job.
- * - `git-isolation`: `gitEnvironment.test.ts`, which runs the `subprocess` files again in a
- *   nested Vitest run.
- * - `subprocess`: the files that `findChildProcessTests` returns.
- * - `unit`: each other file. These files reach 100% coverage of `src/` without the others.
- */
 export function testGroups(testsDir = 'tests') {
   const subprocess = findChildProcessTests(testsDir);
   const others = new Set([...subprocess, GIT_ISOLATION]);
@@ -51,11 +40,6 @@ export function testGroups(testsDir = 'tests') {
   };
 }
 
-/**
- * Vitest takes each file name on its command line as a filter. It runs each test file whose path
- * contains the name, and it ignores case (`filterFiles` in Vitest). Returns `[group, name, other]`
- * for each `name` of a `group` that would also run the file `other` of another group.
- */
 export function filterOverlaps(groups) {
   const entries = Object.entries(groups);
   return entries.flatMap(([group, names]) =>
