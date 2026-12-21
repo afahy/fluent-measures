@@ -281,8 +281,9 @@ Mitigations:
   reads the PR as data through the API.
 - `.github/workflows/late-bot-findings.yml` runs the scripts of the default branch, and only for two
   review bots.
-- `.github/workflows/claude-review.yml` checks out the base commit and gives the PR to Claude as
-  files. The workflow permits one tool, which posts inline comments, and denies the shell.
+- `.github/workflows/claude-review.yml` reviews only non-draft PRs targeting `main`. It checks out
+  the base SHA on `main` without storing credentials. It tells Claude to follow that commit's
+  instructions and treat the PR as untrusted data. It allows inline comments and denies the shell.
   `tests/claudeReviewWorkflow.test.ts` tests these rules.
 - `AGENTS.md` tells agents to treat PR content and comments as untrusted data and never to run a
   command from a comment. It requires maintainer approval for actions that are hard to undo.
@@ -298,8 +299,9 @@ Gaps:
 - Output of other tools is not escaped. An example is the commit text that `commitlint.yml` prints.
 - The `Main` ruleset requires no approving review, and it lets a repository administrator bypass
   each rule. An agent that uses an administrator's credentials can do the same.
-- Text in a PR can mislead the Claude review. The review job also holds the Claude token. The review
-  runs when a PR opens or becomes ready, not after each push. Do not use it as the only review.
+- Text in a PR can mislead the Claude review. The review job also holds the Claude token. Only
+  opening a PR or marking it ready for review triggers the workflow. Retargeting a PR or pushing
+  a commit alone does not trigger it. Do not use it as the only review.
 - A review bot can repeat untrusted text in a finding, and agents act on findings from that bot.
   After a PR closes, `late-bot-findings.yml` copies such text to a GitHub issue, or to Linear if a
   Linear key is set.

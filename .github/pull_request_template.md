@@ -7,7 +7,8 @@ or "Part of AFA-n" for partial work. Omit the line when there is no issue or tic
 
 ## Changed results
 
-<!-- List parser results that changed outside the request and confirm the rest were requested.
+<!-- Use a bullet list for unexpected parser results and confirm the rest were requested.
+If all changes were requested, write "- All changes were requested." outside the comment.
 Remove this section if no results changed. -->
 
 ## Testing

@@ -407,6 +407,26 @@ describe('repository references in docs and tooling', () => {
     ]);
   });
 
+  it.each([
+    ['ci', 'ci-ok'],
+    ['commitlint', 'conventional-commits'],
+    ['regression-test', 'regression-test'],
+    ['evidence', 'evidence'],
+  ])(
+    'requires the %s check on the current head against main even with a ready status',
+    (file, id) => {
+      const { jobs } = parseWorkflow(readText(`.github/workflows/${file}.yml`));
+      const job = jobs?.[id];
+      expect(job).toBeDefined();
+      const name = job && 'name' in job ? String(job.name) : id;
+      const rule =
+        readText('AGENTS.md')
+          .split(/^- /m)
+          .find(item => item.includes('`' + name + '`')) ?? '';
+      expect(rule.replace(/\s+/g, ' ')).toMatch(/targets `main`.*current head.*even if .*`ready`/);
+    }
+  );
+
   const rootFile = /`([\w.-]+\.(?:json|md|[cm]?js|ts|ya?ml))`/g;
   it.each(['AGENTS.md', 'features/README.md'])('names only tracked root files in %s', file => {
     const names = [...readText(file).matchAll(rootFile)].map(([, name]) => name);
