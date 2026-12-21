@@ -211,6 +211,13 @@ it('skips build output at each depth and nested worktrees in the lint scripts', 
 
 describe('the lint config for each test format', () => {
   const eslint = new ESLint({ cwd: root });
+  // In CI the parser can read project files from disk instead of linting the supplied snippet.
+  const textLinter = new ESLint({
+    cwd: root,
+    overrideConfig: {
+      languageOptions: { parserOptions: { disallowAutomaticSingleRunInference: true } },
+    },
+  });
   const imports = (format: string, vitestNames: string): string =>
     format === 'cjs'
       ? "const { env } = require('node:process');"
@@ -337,14 +344,8 @@ describe('the lint config for each test format', () => {
     'vitest.config.ts',
     'tsup.config.ts',
     '.github/scripts/pr-state.mjs',
+    '.github/scripts/usability/grade.mjs',
   ])('finds a promise that nothing handles in %s', { timeout: 30_000 }, async filePath => {
-    // With CI=true, the parser reads a file of `project` from disk and ignores the text given here.
-    const textLinter = new ESLint({
-      cwd: root,
-      overrideConfig: {
-        languageOptions: { parserOptions: { disallowAutomaticSingleRunInference: true } },
-      },
-    });
     const code = 'export function start() {\n  Promise.resolve();\n}\n';
     const [result] = await textLinter.lintText(code, { filePath });
     expect(result.messages.map(message => message.ruleId)).toContain(
@@ -478,17 +479,17 @@ describe('the lint config for each test format', () => {
       const undefCode = filePath.endsWith('.cjs')
         ? 'module.exports = forgottenName;\n'
         : 'export const x = forgottenName;\n';
-      const [undef] = await eslint.lintText(undefCode, { filePath });
+      const [undef] = await textLinter.lintText(undefCode, { filePath });
       expect(undef.messages.map(message => message.ruleId)).toEqual(['no-undef']);
       const unusedCode = filePath.endsWith('.cjs')
         ? 'const unused = 1;\nmodule.exports = {};\n'
         : 'const unused = 1;\nexport const ok = 2;\n';
-      const [unused] = await eslint.lintText(unusedCode, { filePath });
+      const [unused] = await textLinter.lintText(unusedCode, { filePath });
       expect(unused.messages.map(message => message.ruleId)).toEqual(['no-unused-vars']);
       const uselessCode = filePath.endsWith('.cjs')
         ? 'module.exports = function f() {\n  let v = false;\n  v = true;\n  return v;\n};\n'
         : 'export function f() {\n  let v = false;\n  v = true;\n  return v;\n}\n';
-      const [useless] = await eslint.lintText(uselessCode, { filePath });
+      const [useless] = await textLinter.lintText(uselessCode, { filePath });
       expect(useless.messages.map(message => message.ruleId)).toEqual(['no-useless-assignment']);
     }
   );
