@@ -91,6 +91,9 @@ importers:
       recheck:
         specifier: 4.6.2
         version: 4.6.2
+      shell-quote:
+        specifier: 1.12.0
+        version: 1.12.0
       size-limit:
         specifier: 11.2.0
         version: 11.2.0
@@ -106,6 +109,9 @@ importers:
       vitest:
         specifier: 4.1.12
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.15.17)(@vitest/coverage-v8@4.1.12)(vite@6.4.6(@types/node@22.15.17)(jiti@2.4.2)(yaml@2.9.1))
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
 
 packages:
 
