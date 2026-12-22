@@ -768,3 +768,149 @@ describe('call isolation across hoisted parser state', () => {
     }
   });
 });
+
+const summary = (result: Result): string | null =>
+  result && [result.value, result.unit, 'from', result.matches.length].join(' ');
+
+function messageOf(run: () => string | null): string | null {
+  try {
+    return run();
+  } catch (error) {
+    return String(error);
+  }
+}
+
+describe('numeric properties on built-in prototypes', () => {
+  const ENTRIES: [string, ParseOptions, string | null][] = [
+    ['5’', { normalizedUnit: 'in' }, '60 in from 1'],
+    ['five’ eleven”', {}, '71 in from 2'],
+    ['about 5 ft 11 in', {}, '71 in from 2'],
+    ['5 ft (70 kg)', { type: 'weight' }, '70 kg from 1'],
+    ['five point zero five kg', {}, '5.05 kg from 1'],
+    ['five-eleven', { type: 'height' }, '71 in from 2'],
+    ['ft: six.', {}, '6 ft from 1'],
+    ['1½ ft, 5 1/2 kg', { type: 'weight' }, '5.5 kg from 1'],
+    ['5 mete', { fuzzy: true }, '5 m from 1'],
+    ['5 k', { fuzzy: true }, null],
+    ['5 fo', { fuzzy: true }, null],
+    ['fourty kilogrm', { fuzzy: true }, '40 kg from 1'],
+  ];
+  const PROPERTIES: [string, PropertyDescriptor][] = [
+    ['letter', { value: 'o', writable: true }],
+    ['boolean', { value: true, writable: true }],
+    ['read-only number', { value: 7 }],
+    [
+      'getter that throws',
+      {
+        get(): never {
+          throw new Error('The parser read an inherited property');
+        },
+      },
+    ],
+  ];
+  const PROTOTYPES = { Object: Object.prototype, String: String.prototype, Array: Array.prototype };
+
+  const makeReaders = (): (() => (string | null)[])[] =>
+    ENTRIES.map(([raw, options]) => {
+      const parse = createMeasurementParser({ ...options, cacheSize: 2 });
+      const read = (run: () => Result): string | null => messageOf(() => summary(run()));
+      return () => [
+        read(() => parseMeasurement(raw, options)),
+        read(() => parse(raw)),
+        read(() => parse(raw)),
+      ];
+    });
+
+  it.each(
+    PROPERTIES.flatMap(([kind, property]) =>
+      (['Object', 'String', 'Array'] as const).map(name => [kind, name, property] as const)
+    )
+  )('ignores a %s inherited from %s.prototype', (_kind, name, property) => {
+    expect.hasAssertions();
+    const prototype = PROTOTYPES[name];
+    const expected = ENTRIES.map(([, , result]) => [result, result, result]);
+    for (let index = 0; index < 8; index++) {
+      expect(makeReaders().map(read => read())).toEqual(expected);
+      const readers = makeReaders();
+      let results: (string | null)[][];
+      Object.defineProperty(prototype, index, { ...property, configurable: true });
+      try {
+        results = readers.map(read => read());
+      } finally {
+        Reflect.deleteProperty(prototype, index);
+      }
+      expect([index, results]).toEqual([index, expected]);
+      expect(readers.map(read => read())).toEqual(expected);
+    }
+  });
+});
+
+describe('a parse inside a patched RegExp.prototype.exec', () => {
+  const execute = Object.getOwnPropertyDescriptor(RegExp.prototype, 'exec')!.value as (
+    this: RegExp,
+    text: string
+  ) => RegExpExecArray | null;
+
+  function readInsideExec(
+    call: number,
+    before: boolean,
+    outer: () => Result,
+    nested: () => Result
+  ): [string | null, (string | null)[]] {
+    const nestedResults: (string | null)[] = [];
+    let calls = 0;
+    RegExp.prototype.exec = function (text): RegExpExecArray | null {
+      const now = ++calls === call;
+      const readNested = (): unknown => nestedResults.push(messageOf(() => summary(nested())));
+      if (now && before) readNested();
+      const match = execute.call(this, text);
+      if (now && !before) readNested();
+      return match;
+    };
+    try {
+      return [messageOf(() => summary(outer())), nestedResults];
+    } finally {
+      RegExp.prototype.exec = execute;
+    }
+  }
+
+  it.each([
+    ['about 5 ft 11 in', {}, '71 in from 2'],
+    ['5 ft.', {}, '5 ft from 1'],
+    ['five’ eleven”', {}, '71 in from 2'],
+    ['ft:5 10 ↉/20', {}, '60.5 in from 2'],
+    ['−½ ft, 1,234.5 ㎏', { type: 'weight' }, null],
+    ['1½ ft, 1,234.5 ㎏', { type: 'weight' }, '1234.5 kg from 1'],
+    ['fourty kilogrm', { fuzzy: true }, '40 kg from 1'],
+  ] as [string, ParseOptions, string | null][])(
+    'keeps both results and the cache of %j',
+    (raw, options, expected) => {
+      expect.hasAssertions();
+      for (const [nestedRaw, nestedExpected] of [
+        ['about 70 kg', '70 kg from 1'],
+        ['about 180 kilograms', '180 kg from 1'],
+        ['six foot eleven', '83 in from 2'],
+        ['6’ 1½”, １50 ㎏ ft5', null],
+      ] as const)
+        for (const before of [true, false]) {
+          let call = 0;
+          for (let nestedCalls = 1; nestedCalls; ) {
+            const parse = createMeasurementParser({ ...options, cacheSize: 2 });
+            const [result, nestedResults] = readInsideExec(
+              ++call,
+              before,
+              () => parse(raw),
+              () => parseMeasurement(nestedRaw)
+            );
+            nestedCalls = nestedResults.length;
+            expect([result, summary(parse(raw)), ...nestedResults]).toEqual([
+              expected,
+              expected,
+              ...(nestedCalls ? [nestedExpected] : []),
+            ]);
+          }
+          expect(call).toBeGreaterThan(5);
+        }
+    }
+  );
+});

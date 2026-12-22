@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseMeasurement, type ParsedValue, type Unit } from '../src';
+import { type MeasurementType, parseMeasurement, type ParsedValue, type Unit } from '../src';
 
 const summary = (result: ParsedValue | null): string | null =>
   result && [result.value, result.unit].join(' ');
@@ -18,6 +18,20 @@ describe('zero thirds before a slash', () => {
     expect(read('5 1 ↉↉/20 ft')).toBeNull();
     expect(read('5 1 ↉↉↉/200 kg')).toBeNull();
     expect(read('1 ↉ 1 ↉/2 kg')).toBeNull();
+  });
+
+  it.each(SLASHES)('starts it before every digit of the number, with the slash %s', slash => {
+    const read = (raw: string, type?: MeasurementType): string | null =>
+      summary(parseMeasurement(raw.replace('↉/', `↉${slash}`), { type }));
+    expect(read('ft:5 10 ↉/20')).toBe('60.5 in');
+    expect(read('ft:5 100 ↉/200')).toBe('60.5 in');
+    expect(read('ft 5 11 ↉/20 in')).toBe('60.55 in');
+    expect(read('5 10 ↉/20 kg')).toBeNull();
+    expect(read('5 100 ↉/200 kg')).toBeNull();
+    expect(read('5 ft / 11 ↉/20 kg', 'height')).toBeNull();
+    expect(read('5 ft / 11 ↉/20 kg', 'weight')).toBeNull();
+    expect(read('5 ft, 11 ↉/20 kg', 'height')).toBe('5 ft');
+    expect(read('5 ft, 11 ↉/20 kg', 'weight')).toBe('0.55 kg');
   });
 
   it.each(SLASHES)('continues the number without a space, with the slash %s', slash => {

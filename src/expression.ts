@@ -1,44 +1,44 @@
-import { tokenize } from './tokenize';
+import { type Token, tokenize } from './tokenize';
 import type { MeasurementType, Unit } from './types';
 import { FACTOR, typeOf } from './units';
-import { K, type Known, SPACE_BEFORE, TIGHT } from './words';
+import { K } from './words';
 
 export interface Part {
   value: number;
   unit: Unit;
 }
 
-export let tokens: Known[];
-export let texts: string[];
-let pull: () => void;
-let at = 0;
+export let at: Token;
+let pull: () => Token;
 
 export function scan<T>(input: string, fuzzy: boolean | undefined, run: () => T): T {
-  const before = [tokens, texts, pull, at] as const;
-  [tokens, texts, pull] = tokenize(input, fuzzy);
-  at = 0;
+  const before = [at, pull] as const;
   try {
+    at = { text: '', next: undefined } as Token;
+    pull = tokenize(input, fuzzy);
     return run();
   } finally {
-    [tokens, texts, pull, at] = before;
+    [at, pull] = before;
   }
 }
-export const token = (ahead = 0): Known => {
-  while (tokens.length <= at + ahead) pull();
-  return tokens[at + ahead];
+export const token = (ahead?: number, from = at): Token => {
+  const next = (from.next ??= pull());
+  return ahead ? token(ahead - 1, next) : next;
 };
-export const kindAt = (ahead?: number): number => token(ahead).kind;
-export const skip = (kinds: number): boolean => !!(kindAt() & kinds) && !!++at;
+export const kindAt = (ahead?: number): number => token(ahead).known.kind;
+const advance = (): void => {
+  at = token();
+};
+export const skip = (kinds: number): boolean => {
+  if (!(kindAt() & kinds)) return false;
+  advance();
+  return true;
+};
 
 function step(): void {
   const digits = kindAt() & K.Number;
-  at++;
-  if (
-    kindAt() & K.Hyphen &&
-    token().value === TIGHT &&
-    kindAt(1) & (digits ? K.Spoken : K.Numeric | K.Period)
-  )
-    at++;
+  advance();
+  if (token().text === '-' && kindAt(1) & (digits ? K.Spoken : K.Numeric | K.Period)) advance();
 }
 
 function andAHalf(): boolean {
@@ -67,11 +67,11 @@ function readNumber(brief?: boolean): number {
   let scale = 0;
   let hundred = false;
   let thousand = false;
-  let and = 0;
+  let and: Token | undefined;
   let point = false;
   let half = false;
   while (!point) {
-    const { kind, value } = token();
+    const { kind, value } = token().known;
     if (kind & K.And) {
       if (and || brief) break;
       if ((half = andAHalf())) break;
@@ -105,7 +105,7 @@ function readNumber(brief?: boolean): number {
       }
       scale = value;
     } else break;
-    and = 0;
+    and = undefined;
     count++;
     step();
   }
@@ -116,13 +116,27 @@ function readNumber(brief?: boolean): number {
   }
   if (point) {
     let digits = '';
+    let chunk = '';
+    const from = token();
     while (
-      kindAt() & K.Number ? !texts[at].includes('.') : kindAt() & K.Word && token().value < 10
+      kindAt() & K.Number
+        ? !token().text.includes('.')
+        : kindAt() & K.Word && token().known.value < 10
     ) {
-      digits += kindAt() & K.Word ? `${token().value}` : texts[at];
+      // Stryker disable next-line ConditionalExpression,EqualityOperator,BlockStatement: the length of a chunk changes only the memory, which tests/hugeInputs.test.ts limits
+      if (chunk.length > 9) {
+        digits += chunk;
+        chunk = '';
+      }
+      chunk += kindAt() & K.Number ? token().text : String(token().known.value);
       step();
+      from.next = at.next;
+      at = from;
     }
-    if (!digits) return NaN;
+    if (!chunk) return NaN;
+    digits += chunk;
+    from.text = digits;
+    from.known = { value: 0, kind: K.Number };
     result += +`0.${digits}`;
     half = !brief && !!(kindAt() & K.And) && andAHalf();
   }
@@ -130,8 +144,8 @@ function readNumber(brief?: boolean): number {
     if (result % 1) return NaN;
     let previous = result;
     result += 0.5;
-    while (kindAt() & K.Times && token().value > previous) {
-      previous = token().value;
+    while (kindAt() & K.Times && token().known.value > previous) {
+      previous = token().known.value;
       result *= previous;
       step();
     }
@@ -139,16 +153,17 @@ function readNumber(brief?: boolean): number {
   return result;
 }
 
-const closes = (open: number): boolean => token().value === tokens[open].value + 1 && skip(K.Close);
+const closes = (from: Token): boolean =>
+  token().known.value === from.next!.known.value + 1 && skip(K.Close);
 
 function readUnit(prefix: boolean): Unit | undefined {
   const from = at;
   const open = skip(K.Open);
   if (kindAt() & K.Unit || (!prefix && kindAt() & K.Hash)) {
-    const text = texts[at];
-    const known = tokens[at++];
+    const { known, text } = token();
+    advance();
     if ((!open || closes(from)) && (!prefix || skip(K.Colon) || open || !/^(in|m|\W)$/.test(text)))
-      return known.kind & K.Hash ? 'lb' : known.unit;
+      return known.kind & K.Unit ? known.unit : 'lb';
   }
   at = from;
   return;
@@ -166,31 +181,25 @@ function readPart(bareUnit?: Unit): Part | undefined {
       value = readNumber(true);
     }
   } else {
-    if (
-      kindAt() & K.Hyphen &&
-      token().value === TIGHT &&
-      kindAt(1) & K.Unit &&
-      /\w/.test(texts[at + 1])
-    )
-      at++;
-    unit = readUnit(false) ?? (value > 0 && (start || !kindAt()) ? bareUnit : undefined);
+    if (token().text === '-' && kindAt(1) & K.Unit && /\w/.test(token(1).text)) advance();
+    unit = readUnit(false) || (value > 0 && (start.text || !kindAt()) ? bareUnit : undefined);
   }
   return unit && { value, unit };
 }
 
-const ended = (): boolean => texts[at - 1].endsWith('.');
+const ended = (): boolean => at.text.endsWith('.');
 
 export function expression(bracket?: boolean, defaultUnit?: Unit): Part[] | undefined {
   const from = at;
   if (bracket) {
-    at++;
+    advance();
     const inner = expression();
     if (inner) {
-      const last = at - 1;
+      const { known } = at;
       const dot = ended();
       if (closes(from)) {
         const tall = skip(K.Tall);
-        if (tall && (typeOf(inner[0].unit) === 'weight' || tokens[last].kind & (K.Period | K.Tall)))
+        if (tall && (typeOf(inner[0].unit) === 'weight' || known.kind & (K.Period | K.Tall)))
           return;
         if ((tall || !dot) && !ended()) skip(K.Period);
         return inner;
@@ -205,13 +214,15 @@ export function expression(bracket?: boolean, defaultUnit?: Unit): Part[] | unde
       else if (!skip(K.Am)) return;
     } else if (skip(K.Weigh)) {
       skip(K.Hyphen);
-      token(1);
-      if (texts[at++] !== 'in' || texts[at++] !== ':') return;
+      if (token().text !== 'in' || token(1).text !== ':') return;
+      advance();
+      advance();
       named = 'weight';
     } else if (!skip(K.Im)) {
       const my = skip(K.My);
       if (kindAt() & (K.Height | K.Weight)) {
-        named = texts[at++] as MeasurementType;
+        named = token().text as MeasurementType;
+        advance();
         skip(K.Is | K.Colon);
       } else if (my) return;
     }
@@ -219,37 +230,29 @@ export function expression(bracket?: boolean, defaultUnit?: Unit): Part[] | unde
   }
 
   const prefixed = kindAt() & (K.Unit | K.Open);
-  const first = readPart(at ? undefined : defaultUnit);
+  const first = readPart(at.text ? undefined : defaultUnit);
   if (!first) return;
-  const matches = [first];
+  let matches = [first];
   const { unit } = first;
   const type = typeOf(unit);
-  const smaller = unit === 'ft' ? 'in' : unit === 'm' ? 'cm' : undefined;
+  const smaller = first.value % 1 ? 0 : unit === 'ft' ? 'in' : unit === 'm' && 'cm';
   const join = at;
   const kind = kindAt();
-  let open = kind & K.Open;
-  if (
-    kind & (K.Hyphen | K.Minus | K.Dash) &&
-    (prefixed || (kind & K.Hyphen && token().value <= SPACE_BEFORE))
-  )
-    return;
-  if (skip(K.Comma)) skip(K.Minus);
-  else skip(K.Open | K.And | K.Hyphen | K.Minus | K.Dash);
-  let next = readPart(kind & (K.Open | K.Comma) ? undefined : smaller);
-  if (!next && open) {
-    at = join;
-    next = readPart();
-    open = 0;
+  if (kind & (K.Hyphen | K.Minus | K.Dash) && (prefixed || /^ /.test(token().text))) return;
+  if (smaller) {
+    let open = kind & K.Open;
+    if (skip(K.Comma)) skip(K.Minus);
+    else skip(K.Open | K.And | K.Hyphen | K.Minus | K.Dash);
+    let next = readPart(kind & (K.Open | K.Comma) ? undefined : smaller);
+    if (!next && open) {
+      at = join;
+      next = readPart();
+      open = 0;
+    }
+    if (next?.unit === smaller && next.value < FACTOR[unit] && (!open || closes(join)))
+      matches = [first, next];
+    else at = join;
   }
-  if (
-    next &&
-    next.unit === smaller &&
-    first.value % 1 === 0 &&
-    next.value < FACTOR[unit] &&
-    (!open || closes(join))
-  )
-    matches.push(next);
-  else at = join;
   if ((named ?? type) !== type || (skip(K.Tall) && type === 'weight')) return;
   if (!ended()) skip(K.Period);
   return matches;

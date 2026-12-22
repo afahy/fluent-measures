@@ -13,31 +13,28 @@ export const enum K {
   Spoken = 254,
   Numeric = 255,
   I = 256,
-  Am = 512,
-  Weigh = 1024,
-  My = 2048,
-  Height = 4096,
-  Weight = 8192,
-  Is = 16384,
-  Tall = 32768,
-  Im = 65536,
-  Comma = 131072,
-  Hyphen = 262144,
-  Hash = 524288,
+  Comma = 512,
+  Slash = 1024,
+  Colon = 2048,
+  Open = 4096,
+  Close = 8192,
+  Hash = 16384,
+  Is = 32768,
+  Other = 65536,
+  Unit = 131072,
+  Tall = 262144,
+  Dash = 524288,
   Period = 1048576,
-  Minus = 2097152,
-  Dash = 4194304,
-  Unit = 8388608,
-  About = 16777216,
-  Slash = 33554432,
-  Colon = 67108864,
-  Open = 134217728,
-  Close = 268435456,
-  Other = 536870912,
+  Am = 2097152,
+  Minus = 4194304,
+  Hyphen = 8388608,
+  Height = 16777216,
+  My = 33554432,
+  Weight = 67108864,
+  About = 134217728,
+  Weigh = 268435456,
+  Im = 536870912,
 }
-
-export const SPACE_BEFORE = 1;
-export const TIGHT = 3;
 
 export interface Known {
   kind: number;
@@ -55,15 +52,15 @@ const learn = (words: string, kind: number, shift = 0, value = (i: number): numb
     .forEach((word, i) => WORDS.set(word, { kind: kind << (shift && i), value: value(i) }));
 learn(NW, K.Word, 0, i => (i > 19 ? i * 10 - 180 : i));
 learn('hundred|thousand', K.Times, 0, i => 10 ** (i + 2));
-learn("and|a|an|half|point|i|am|weigh|my|height|weight|is|tall|i'm|,||#|.|−||||/|:|(|)", K.And, 1);
 learn('about|around|roughly|approximately|approx.', K.About);
+learn("and|a|an|half|point|i|,|/|:|(|)|#|is|||tall||.|am|−||height|my|weight||weigh|i'm", K.And, 1);
 learn(' - | -|- |-', K.Hyphen);
-learn(';|=|[|]', K.Slash, 1);
-learn('i’m', K.Im);
-learn('﹣', K.Minus);
 learn('', 0);
+learn('i’m', K.Im);
+learn(';|=|[|]', K.Slash, 1);
+learn('﹣', K.Minus);
 for (const name of Object.keys(NAMES))
-  WORDS.set(name, { kind: K.Unit, value: 0, unit: NAMES[name] });
+  WORDS.set(name, { value: 0, kind: K.Unit, unit: NAMES[name] });
 
 export const fuzzyWord = (word: string): Known | undefined =>
   WORDS.get(`~${word}`) ??

@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseMeasurement, type ParseOptions } from '../src';
 import * as expression from '../src/expression';
 import { tokenize } from '../src/tokenize';
-import { hyphenJoins, readTokens, tokenTags } from './tokenView';
+import { hyphenJoins, readTokens, textsAfter, tokenTags } from './tokenView';
 
 const tags = (input: string, fuzzy?: boolean): string[] => tokenTags(input, fuzzy, true);
 
@@ -127,11 +127,13 @@ describe('tokens of long inputs', () => {
       ['six.', 2],
       ['5 é', 2],
     ] as const) {
-      const [tokens, texts, pull] = tokenize(input);
-      while (tokens.length < count + 3) pull();
-      expect([tokens.slice(count).map(({ kind }) => kind), texts.slice(count)]).toEqual([
-        [0, 0, 0],
-        ['', '', ''],
+      const pull = tokenize(input);
+      const found = [pull()];
+      while (found.length < count + 3) found.push(found.at(-1)!.next ?? pull());
+      expect(found.slice(count).map(({ known, text }) => [known.kind, text])).toEqual([
+        [0, ''],
+        [0, ''],
+        [0, ''],
       ]);
     }
   });
@@ -325,7 +327,129 @@ describe('tokens of long inputs', () => {
     ['ft a hundred and weight 70 kg', { type: 'height' }],
   ] as [string, ParseOptions | undefined][])('keeps no tokens after %j', (input, options) => {
     parseMeasurement(input, options);
-    expect(expression.tokens).toBeUndefined();
-    expect(expression.texts).toBeUndefined();
+    expect(expression.at).toBeUndefined();
+  });
+});
+
+describe('work on long inputs', () => {
+  const unlimited = { maxLength: Infinity };
+
+  function textsGivenTo(method: 'normalize' | 'toLowerCase', run: () => unknown): string[] {
+    const spy = vi.spyOn(String.prototype, method);
+    try {
+      run();
+      return spy.mock.contexts.map(String);
+    } finally {
+      spy.mockRestore();
+    }
+  }
+
+  it.each(['é', '𝐀', '1’', 'foot5 ', '５a', '½ ', '; '])(
+    'rewrites only the first 9000 characters of repeated %j',
+    text => {
+      expect.assertions(2);
+      const raw = text.repeat(20_000);
+      const rewritten = textsGivenTo('toLowerCase', () => {
+        expect(parseMeasurement(raw, unlimited)).toBeNull();
+      });
+      expect(rewritten).toEqual([raw.slice(0, 9000)]);
+    }
+  );
+
+  it('rewrites an input of 9000 characters once and a longer one in two steps', () => {
+    expect.assertions(4);
+    for (const [spaces, lengths] of [
+      [8996, [9000]],
+      [8997, [9000, 9001]],
+    ] as const) {
+      const raw = `5${' '.repeat(spaces)}kg.`;
+      const rewritten = textsGivenTo('toLowerCase', () => {
+        expect(parseMeasurement(raw, unlimited)).toMatchObject({ value: 5, unit: 'kg' });
+      });
+      expect(rewritten.map(({ length }) => length)).toEqual(lengths);
+    }
+  });
+
+  it('rewrites no more text for a long number before the characters kept for context', () => {
+    expect.assertions(2);
+    const raw = `${'; '.repeat(1000)}${'1'.repeat(200)} ${'é '.repeat(10_000)}`;
+    const rewritten = textsGivenTo('toLowerCase', () => {
+      expect(parseMeasurement(raw, unlimited)).toBeNull();
+    });
+    expect(rewritten).toEqual([raw.slice(0, 9000)]);
+  });
+
+  it.each([
+    [8000, [9000]],
+    [8001, [9000, 10_000]],
+  ])('continues after a word of %i characters with the rewritten lengths %j', (length, lengths) => {
+    const raw = `${'a'.repeat(length)} ${'b'.repeat(9999 - length)}`;
+    const rewritten = textsGivenTo('toLowerCase', () => {
+      const pull = tokenize(raw);
+      pull();
+      pull();
+    });
+    expect(rewritten.map(text => text.length)).toEqual(lengths);
+  });
+
+  it.each([
+    [
+      'a fraction that starts at the first character',
+      0,
+      `${'0'.repeat(20_000)}1/2 kg`,
+      ['0.5', 'kg'],
+    ],
+    ['a fraction at the end of the first 9000 characters', 4498, '5 1/2 ft', ['5.5', 'ft']],
+    [
+      'a fraction with more digits than the characters kept for context',
+      3990,
+      `5 ${'0'.repeat(1500)}1/2 kg`,
+      ['5.5', 'kg'],
+    ],
+    [
+      'comma groups past the first 9000 characters',
+      3990,
+      `1${',000'.repeat(500)} kg`,
+      [`1${'000'.repeat(500)}`, 'kg'],
+    ],
+    ['marks after a number word', 4497, 'eleven’ 5”', ['eleven', "'", '5', '″']],
+  ] as [string, number, string, string[]][])('reads %s', (_name, count, end, expected) => {
+    const [, texts] = readTokens('; '.repeat(count) + end);
+    expect(texts.slice(count)).toEqual(expected);
+    expect(texts.slice(0, count)).toEqual(new Array(count).fill(';'));
+  });
+
+  it('continues after an unknown word that crosses the first 9000 characters', () => {
+    const [, texts] = readTokens(`${'; '.repeat(3990)}5 kg ${'a'.repeat(2000)} 6 ft`);
+    expect(texts).toHaveLength(3995);
+    expect(texts.slice(-2)).toEqual(['6', 'ft']);
+  });
+
+  it('normalizes a run of full-width characters in one call', () => {
+    expect.assertions(2);
+    const raw = `${'０'.repeat(200)}１８０ｋｇ`;
+    const normalized = textsGivenTo('normalize', () => {
+      expect(parseMeasurement(raw)).toMatchObject({ value: 180, unit: 'kg' });
+    });
+    expect(normalized).toEqual([raw]);
+  });
+
+  it.each(['ft 6 point x in', 'ft: six point foo in', '5 ft 6 point kg in', 'm 1 point , cm'])(
+    'does not replace the word after point in %j',
+    raw => {
+      expect(parseMeasurement(raw)).toBeNull();
+    }
+  );
+
+  it('keeps one token for the digits after point', () => {
+    expect.assertions(2);
+    const digits = `${'0'.repeat(50)}12345678901`;
+    const spoken = `${'zero '.repeat(50)}one 2 three 45 six-seven 8901`;
+    const texts = expression.scan(`five point ${spoken} kg`, false, () => {
+      const start = expression.at;
+      expect(expression.expression()).toEqual([{ value: 5 + Number(`0.${digits}`), unit: 'kg' }]);
+      return textsAfter(start);
+    });
+    expect(texts).toEqual(['five', 'point', digits, 'kg', '']);
   });
 });

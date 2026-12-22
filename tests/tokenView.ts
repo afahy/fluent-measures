@@ -1,4 +1,4 @@
-import { tokenize } from '../src/tokenize';
+import { type Token, tokenize } from '../src/tokenize';
 import { K, type Known } from '../src/words';
 
 const WORDS: readonly (readonly [number, string])[] = [
@@ -36,10 +36,10 @@ function unitTag(text: string, unit: string): string {
 }
 
 export function readTokens(input: string, fuzzy = false): [tokens: Known[], texts: string[]] {
-  const [tokens, texts, pull] = tokenize(input, fuzzy);
-  do pull();
-  while (tokens[tokens.length - 1].kind);
-  return [tokens.slice(0, -1), texts.slice(0, -1)];
+  const pull = tokenize(input, fuzzy);
+  const found: Token[] = [];
+  for (let token = pull(); token.known.kind; token = token.next ?? pull()) found.push(token);
+  return [found.map(({ known }) => known), found.map(({ text }) => text)];
 }
 
 export function tokenTags(input: string, fuzzy = false, includeAdj = false): string[] {
@@ -60,6 +60,12 @@ export function tokenTags(input: string, fuzzy = false, includeAdj = false): str
     const word = WORDS.find(([known]) => known === kind)?.[1];
     return prefix + (word ? word + (text.endsWith('.') ? '.' : '') : text.trim());
   });
+}
+
+export function textsAfter(start: Token): string[] {
+  const texts: string[] = [];
+  for (let { next } = start; next; { next } = next) texts.push(next.text);
+  return texts;
 }
 
 export const hyphenJoins = (tags: readonly string[]): string[] =>

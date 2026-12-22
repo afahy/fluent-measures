@@ -7,9 +7,9 @@ import type {
   ParsedValue,
   Unit,
 } from './types';
-import { expression, kindAt, type Part, scan, skip, texts, token, tokens } from './expression';
+import { expression, kindAt, type Part, scan, skip, token } from './expression';
 import { convert, FACTOR, TYPE_CODES, typeOf, UNIT_CODES } from './units';
-import { K, TIGHT, WORDS } from './words';
+import { K, WORDS } from './words';
 
 const both = (feet: number, inches: number): Part[] => [
   { value: feet, unit: 'ft' },
@@ -88,18 +88,15 @@ function prepare(
     return scan(input, fuzzy, () => full(input));
   };
   const full = (input: string): ParsedValue | null => {
-    const { kind, value } = token();
-    const dash = token(1);
+    const { kind, value } = token().known;
     if (
-      dash.kind & K.Hyphen &&
-      dash.value === TIGHT &&
-      !kindAt(3) &&
+      (kind & K.Word ? value > 2 && value < 9 : kind & K.Number && !token().text.includes('.')) &&
+      token(1).text === '-' &&
       kindAt(2) === kind &&
-      (kind & K.Word
-        ? value > 2 && value < 9
-        : kind & K.Number && !texts[0].includes('.') && /\d$/.test(texts[2]))
+      !token(2).text.endsWith('.') &&
+      !kindAt(3)
     ) {
-      const inches = tokens[2].value;
+      const inches = token(2).known.value;
       return type === 'height' && inches < 12 ? result(input, both(value, inches)) : null;
     }
 

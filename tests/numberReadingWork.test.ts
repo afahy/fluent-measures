@@ -423,3 +423,51 @@ describe('end-of-input scalar compound guard', () => {
     }
   );
 });
+
+describe('a number after a measurement that has no smaller unit', () => {
+  it.each(['70 kg', '180 lb', '180 cm', '70 in', '5.5 ft', '1.5 m'])(
+    'reads no words of a second number after %s',
+    first => {
+      expect.assertions(6);
+      for (const unit of ['kg', 'in']) {
+        const raw = `${first} point ${'one '.repeat(2000)}${unit}`;
+        const [result, work] = countWork(() => parseMeasurement(raw, { maxLength: Infinity }));
+        expect(result).toBeNull();
+        expect(work.tokens).toBeLessThanOrEqual(4);
+        expect(work.lookups).toBeLessThanOrEqual(4);
+      }
+    }
+  );
+
+  it.each([
+    ['70 kg, 5 ft 11 in', [71, 'in'], [70, 'kg']],
+    ['180 cm, 70 kg', [180, 'cm'], [70, 'kg']],
+    ['180 cm and 70 kg', [180, 'cm'], [70, 'kg']],
+    ['70 in, 180 lb', [70, 'in'], [180, 'lb']],
+    ['5.5 ft, 70 kg', [5.5, 'ft'], [70, 'kg']],
+    ['5.5 ft (70 kg)', [5.5, 'ft'], [70, 'kg']],
+    ['70 kg (5 ft 11 in)', [71, 'in'], [70, 'kg']],
+    ['70 kg and one point five ft', [1.5, 'ft'], [70, 'kg']],
+  ] as [string, [number, string], [number, string]][])(
+    'selects the requested measurement of %j',
+    (raw, [height, heightUnit], [weight, weightUnit]) => {
+      expect(parseOnce(raw, { type: 'height' })).toMatchObject({ value: height, unit: heightUnit });
+      expect(parseOnce(raw, { type: 'weight' })).toMatchObject({ value: weight, unit: weightUnit });
+      expect(parseOnce(raw)).toBeNull();
+    }
+  );
+
+  it.each([
+    '5.5 ft 3 in',
+    '5.5 ft, 3 in',
+    '70 kg 5 in',
+    '180 cm 5 in',
+    '180 cm and 5 in',
+    '1.8 m 5 cm',
+    '70 kg point one in',
+  ])('rejects %j', raw => {
+    expect.assertions(9);
+    for (const type of ['height', 'weight', undefined] as const)
+      expect(parseOnce(raw, { type })).toBeNull();
+  });
+});

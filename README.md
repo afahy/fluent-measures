@@ -9,8 +9,8 @@ A TypeScript library for parsing heights and weights people type or say. It unde
 `5' 11"`, `five foot eleven`, `72,5 kg` and `one hundred fifty pounds`. You can keep the
 original units or convert every entry to the unit your app uses.
 
-The package has no runtime dependencies and supports ESM and CommonJS. Each build is at most
-4.5 kB minified and compressed with Brotli.
+The package has no runtime dependencies and supports ESM and CommonJS. The ESM build is at
+most 4.5 kB and the CommonJS build at most 4.6 kB, minified and compressed with Brotli.
 
 ## Installation
 

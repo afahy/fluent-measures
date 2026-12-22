@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { parseMeasurement, type ParsedValue, type ParseOptions } from '../src';
 import * as expression from '../src/expression';
 import { countWork, type ParserWork } from './parserWork';
-import { readTokens } from './tokenView';
+import { readTokens, textsAfter } from './tokenView';
 
 function parseLong(raw: string, options: ParseOptions): [ParsedValue | null, ParserWork] {
   const [result, work] = countWork(() =>
@@ -170,7 +170,7 @@ describe('an error in a built-in function', () => {
     });
     try {
       expect(() => parseMeasurement('５ kg')).toThrow('boom');
-      expect(expression.tokens).toBeUndefined();
+      expect(expression.at).toBeUndefined();
       expect(parseMeasurement('5 ft.')).toMatchObject({ value: 5, unit: 'ft' });
     } finally {
       normalize.mockRestore();
@@ -179,16 +179,15 @@ describe('an error in a built-in function', () => {
   });
 
   it('leaves no tokens after an error in the grammar', () => {
-    expect.assertions(5);
+    expect.assertions(4);
     expect(() =>
       expression.scan('5 ft', false, () => {
         expression.token(1);
-        expect(expression.texts).toEqual(['5', 'ft']);
+        expect(textsAfter(expression.at)).toEqual(['5', 'ft']);
         throw new Error('boom');
       })
     ).toThrow('boom');
-    expect(expression.tokens).toBeUndefined();
-    expect(expression.texts).toBeUndefined();
+    expect(expression.at).toBeUndefined();
     expect(parseMeasurement('5 ft.')).toMatchObject({ value: 5, unit: 'ft' });
   });
 });

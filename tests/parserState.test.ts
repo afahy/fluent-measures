@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { parseMeasurement } from '../src';
 import * as expression from '../src/expression';
+import { textsAfter } from './tokenView';
 
 describe('parser state', () => {
   it('holds no tokens before or after a parse', () => {
-    expect(expression.tokens).toBeUndefined();
+    expect(expression.at).toBeUndefined();
     expect(parseMeasurement('about 5 ft 11 in')).toMatchObject({ value: 71, unit: 'in' });
-    expect(expression.tokens).toBeUndefined();
-    expect(expression.texts).toBeUndefined();
+    expect(expression.at).toBeUndefined();
   });
 
   it('holds no tokens after an error in the tokenizer or in the grammar', () => {
@@ -19,13 +19,13 @@ describe('parser state', () => {
     } finally {
       trim.mockRestore();
     }
-    expect(expression.tokens).toBeUndefined();
+    expect(expression.at).toBeUndefined();
     expect(() =>
       expression.scan('70 kilos', false, () => {
         throw new Error('scan-boom');
       })
     ).toThrow('scan-boom');
-    expect(expression.tokens).toBeUndefined();
+    expect(expression.at).toBeUndefined();
   });
 
   it('checks the options of a call only when the call has options', () => {
@@ -46,14 +46,15 @@ describe('parser state', () => {
   it('gives each nested scan its own tokens and position', () => {
     expect.assertions(3);
     const texts = expression.scan('5 ft', false, () => {
+      const start = expression.at;
       expect(expression.skip(expression.kindAt())).toBe(true);
       const kind = expression.kindAt();
       const inner = expression.scan('about 70 kg', false, () => {
         expression.token(2);
-        return [...expression.texts];
+        return textsAfter(expression.at);
       });
       expect(expression.kindAt()).toBe(kind);
-      return [[...expression.texts], inner];
+      return [textsAfter(start), inner];
     });
     expect(texts).toEqual([
       ['5', 'ft'],

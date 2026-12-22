@@ -5,6 +5,6 @@ module.exports = [
   },
   {
     path: 'dist/index.cjs',
-    limit: '4.5 kB',
+    limit: '4.6 kB',
   },
 ];

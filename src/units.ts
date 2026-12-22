@@ -33,10 +33,12 @@ for (const names of [
   ...namesOf('ft ′|in ″|cm ~cenitmeters|lb ~lbss ~ibs|kg ~kilgrm'),
 ])
   for (const name of names) NAMES[name] = names[0];
-export const FUZZY_NAMES = Object.keys(NAMES).filter(name => name[3] && !/tre|mme|~/.test(name));
+export const FUZZY_NAMES = Object.keys(NAMES).filter(
+  name => name.length > 3 && !/tre|mme|~/.test(name)
+);
 
 export const oneEdit = (a: string, b: string): boolean =>
-  b !== '' && a[0] === b[0]
+  a && b && a[0] === b[0]
     ? oneEdit(a.slice(1), b.slice(1))
     : a.slice(1) === b.slice(1) || a === b.slice(1) || a.slice(1) === b;
 

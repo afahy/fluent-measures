@@ -17,31 +17,32 @@ export function countWork<T>(run: () => T): [T, ParserWork] {
   const lookups = vi.spyOn(WORDS, 'get');
   const scans = vi.spyOn(tokenizer, 'tokenize').mockImplementation((input, fuzzy) => {
     work.scans++;
-    const [tokens, texts, pull] = tokenize(input, fuzzy);
-    const counted = new Proxy(tokens, {
-      get(target, key): unknown {
-        if (typeof key !== 'string' || !/^\d+$/.test(key)) return Reflect.get(target, key);
-        work.reads++;
-        const { kind, value, unit } = target[+key];
-        return {
+    const pull = tokenize(input, fuzzy);
+    return (): tokenizer.Token => {
+      const pulled = pull();
+      for (let token: tokenizer.Token | undefined = pulled; token; token = token.next) {
+        const { kind, value, unit } = token.known;
+        let known: Known = {
           kind,
           unit,
           get value(): number {
             work.values++;
             return value;
           },
-        } satisfies Known;
-      },
-    });
-    return [
-      counted,
-      texts,
-      (): void => {
-        const before = tokens.length;
-        pull();
-        work.tokens += tokens.length - before;
-      },
-    ];
+        };
+        work.tokens++;
+        Object.defineProperty(token, 'known', {
+          get(): Known {
+            work.reads++;
+            return known;
+          },
+          set(replacement: Known): void {
+            known = replacement;
+          },
+        });
+      }
+      return pulled;
+    };
   });
   try {
     const result = run();

@@ -21,91 +21,107 @@ const SLASH_FRACTION = new RegExp(
   'g'
 );
 const PIECE = new RegExp(
-  ` ?- ?| #|i['’]m\\b|[${LETTER}_][${LETTER}\\d_]*\\.?|[\\d.]+|[\\ud800-\\udbff][\\udc00-\\udfff]|[^ ]|$`,
-  'g'
+  ` ?- ?| #|i['’]m\\b|[${LETTER}_][${LETTER}\\d_]*\\.?|[\\d.]+|[\\ud800-\\udbff][\\udc00-\\udfff]|[^ ]|$`
 );
-
 const DASH = /\p{Dash}/u;
+
+const enum Scan {
+  Context = 1000,
+  Growth = 9,
+}
 
 const fraction = (text: string, whole = '', n: string, d: string): string => {
   const value = String(+whole + +n / +d);
   return +n < +d && !text.includes('.') && !value.includes('e') ? value : 'x';
 };
 
-export type Tokens = [tokens: Known[], texts: string[], pull: () => void];
-
-function read(text: string, fuzzy?: boolean): Known {
-  const known = WORDS.get(text);
-  if (known) return known;
-  const value = +text;
-  if (!isNaN(value)) return { kind: K.Number, value };
-  return (
-    (fuzzy ? fuzzyWord(text) : undefined) ?? {
-      kind: DASH.test(text) ? K.Dash : K.Other,
-      value,
-    }
-  );
+export interface Token {
+  known: Known;
+  text: string;
+  next: Token | undefined;
 }
 
-export function tokenize(input: string, fuzzy?: boolean): Tokens {
-  let text = input.trim().toLowerCase();
-  const rare = /[^ -~]| {2}|,\d|[\d.]\/|''|[a-z]\.?\d/.test(text);
-  if (rare)
-    text = text
-      .replace(/[！-～㎝㎏]+/g, form => form.normalize('NFKC'))
-      .replace(/[´ʹ]/g, '′')
-      .replace(/ʺ/g, '″')
-      .replace(/\s+/g, ' ');
-  if (fuzzy) text = text.replace(/\bfourty\b/g, 'forty').replace(/\bninty\b/g, 'ninety');
-  if (rare) {
-    const first = text.search(NUMBER);
-    text = text
-      .replace(
-        SIGNED,
-        // Stryker disable next-line EqualityOperator: no number starts at the index of a sign
-        (sign, at) => (at < first ? '-' : sign)
-      )
-      .replace(MARKS, mark => (mark[1] ? '″' : mark < '”' ? "'" : '"'))
-      .replace(WIDE_WORD, char => (/\p{L}/u.test(char) ? 'q' : '_').repeat(char.length))
-      .replace(SPLIT, '$& ')
-      .replace(COMMAS, number =>
-        !/,\d{1,3}(?!\d)/.test(number)
-          ? number
-          : /^(\d{1,3}(?:,\d{3})+|\d*)(,\d\d?|\.\d*)?$/.test(number)
-            ? number.replace(/,(?=\d{3})/g, '').replace(',', '.')
-            : 'x'
-      )
-      .replace(/ (?=\d+ ↉)/g, '  ')
-      .replace(
-        UNICODE_FRACTION,
-        (match: string, whole: string = '', char: string, after?: string) =>
-          after || whole.includes('.')
-            ? 'x.'
-            : fraction(match, whole, ...(char.normalize('NFKD').split('⁄') as [string, string]))
-      )
-      .replace(SLASH_FRACTION, fraction);
+function read(text: string, fuzzy?: boolean): Known {
+  let known = WORDS.get(text);
+  if (!known) {
+    const value = +text;
+    known = (fuzzy && isNaN(value) && fuzzyWord(text)) || {
+      kind: value >= 0 ? K.Number : DASH.test(text) ? K.Dash : K.Other,
+      value,
+    };
   }
+  return known;
+}
 
-  const tokens: Known[] = [];
-  const texts: string[] = [];
+export function tokenize(input: string, fuzzy?: boolean): () => Token {
+  const trimmed = input.trim();
+  let text: string;
+  let size: number = Scan.Context;
+  let settled = -1;
+  let from: number;
   let end = 0;
-  const pull = (): void => {
-    PIECE.lastIndex = end;
-    let [piece] = PIECE.exec(text)!;
-    end = PIECE.lastIndex;
+  const seek = (): string => {
+    const match = PIECE.exec(text.slice(from))!;
+    end = from + match.index + match[0].length;
+    return match[0];
+  };
+  return () => {
+    while (end > settled) {
+      size *= Scan.Growth;
+      text = rewrite(trimmed.slice(0, size), fuzzy);
+      settled = text.length - Scan.Context;
+      if (size >= trimmed.length) settled = Infinity;
+      else if (/[\d.,]{99}/.test(text.slice(-Scan.Context))) settled = -1;
+      if (end) seek();
+    }
+    from = end;
+    const piece = seek();
     let known = read(piece, fuzzy);
     if (known.kind & K.Other && /[^.]\.$/.test(piece)) {
       const word = piece.slice(0, -1);
       const dotless = read(word, fuzzy);
       if (dotless.kind & (K.Unit | K.Tall)) known = dotless;
-      if (dotless.kind & (K.Number | K.Word | K.Times | K.Half)) {
-        tokens.push(dotless);
-        texts.push(word);
-        known = read((piece = '.'));
-      }
+      if (dotless.kind & (K.Number | K.Word | K.Times | K.Half))
+        return {
+          known: dotless,
+          text: word,
+          next: { known: read('.'), text: '.', next: undefined },
+        };
     }
-    tokens.push(known);
-    texts.push(piece);
+    return { known, text: piece, next: undefined };
   };
-  return [tokens, texts, pull];
+}
+
+function rewrite(input: string, fuzzy?: boolean): string {
+  const text = input.toLowerCase();
+  if (!/[^ -~]| {2}|,\d|[\d.]\/|''|[a-z]\.?\d|fourty|ninty/.test(text)) return text;
+  return text
+    .replace(/[！-～㎝㎏]+/g, form => form.normalize('NFKC'))
+    .replace(/[´ʹ]/g, '′')
+    .replace(/ʺ/g, '″')
+    .replace(/\s{2,}|[^\S ]/g, ' ')
+    .replace(/\b(?:fourty|ninty)\b/g, word =>
+      fuzzy ? word.replace('u', '').replace('in', 'ine') : word
+    )
+    .replace(SIGNED, (sign, at: number, whole: string) =>
+      // Stryker disable next-line EqualityOperator: no number starts at the index of a sign
+      at < whole.search(NUMBER) ? '-' : sign
+    )
+    .replace(MARKS, mark => (mark === '’' ? "'" : '″'))
+    .replace(WIDE_WORD, char => (/\p{L}/u.test(char) ? 'q' : '_').repeat(char.length))
+    .replace(SPLIT, '$& ')
+    .replace(COMMAS, number =>
+      !/,\d{1,3}(?!\d)/.test(number)
+        ? number
+        : /^(\d{1,3}(?:,\d{3})+|\d*)(,\d\d?|\.\d*)?$/.test(number)
+          ? number.replace(/,(?=\d{3})/g, '').replace(',', '.')
+          : 'x'
+    )
+    .replace(/ (?=\d+ ↉)/g, '  ')
+    .replace(UNICODE_FRACTION, (match: string, whole: string = '', char: string, after?: string) =>
+      after || whole.includes('.')
+        ? 'x.'
+        : fraction(match, whole, ...(char.normalize('NFKD').split('⁄') as [string, string]))
+    )
+    .replace(SLASH_FRACTION, fraction);
 }
