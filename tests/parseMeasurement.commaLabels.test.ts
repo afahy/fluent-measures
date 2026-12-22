@@ -27,7 +27,7 @@ describe('commas separating labels from measurements', () => {
   it('preserves the height measurement after a digit-suffixed label', () => {
     const raw = 'phase2,180 cm';
     expect(parseMeasurement(raw)).toBeNull();
-    expect(tokenTags(raw)).toBeNull();
+    expect(tokenTags(raw)).toEqual(['other', ',', 'int:180:3', 'unit:cm']);
     expect(tokenTags(raw.replace('phase2', 'height'))).toEqual([
       'height',
       ',',

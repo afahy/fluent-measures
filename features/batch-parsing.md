@@ -28,6 +28,7 @@ for invalid entries.
 ## How to verify it
 
 - Source: `src/parseMeasurement.ts`, `src/units.ts`, `src/types.ts`, `src/index.ts`
-- Tests: `tests/parseMeasurements.test.ts`, `tests/batchFastPath.test.ts`
+- Tests: `tests/parseMeasurements.test.ts`, `tests/batchFastPath.test.ts`, `tests/hugeInputs.test.ts`
+  (the memory of a columnar parse)
 - Corpus parity is checked across all entries in `tests/corpus/measurements.jsonl` grouped by
   options.

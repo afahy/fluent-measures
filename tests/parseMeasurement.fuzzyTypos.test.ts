@@ -90,15 +90,10 @@ describe('the number-word typos on the fuzzy typo list', () => {
     }
   );
 
-  it.each(['five’İnch: 5', 'five’i\u0307nch: 5'])('reads the dotted capital I in %s', raw => {
-    expect(parseMeasurement(raw, { fuzzy: true })).toMatchObject({ value: 65, unit: 'in' });
-    expect(parseMeasurement(raw)).toBeNull();
-  });
-
   it('resolves fuzzy number-word and unit typos in fuzzy mode only', () => {
     expect.assertions(4);
     expect(tokenTags('fourty kilgrm NINTY', true)).toEqual(['word:40', 'unit:kg', 'word:90']);
-    for (const word of ['fourty', 'kilgrm', 'NINTY']) expect(tokenTags(word)).toBeNull();
+    for (const word of ['fourty', 'kilgrm', 'NINTY']) expect(tokenTags(word)).toEqual(['other']);
   });
 });
 

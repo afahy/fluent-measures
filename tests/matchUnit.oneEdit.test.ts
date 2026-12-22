@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement, type MeasurementType, type Unit } from '../src';
-import { tokenize } from '../src/tokenize';
 import { NAMES } from '../src/units';
 import { matchUnit } from './matchUnit';
+import { readTokens } from './tokenView';
 import {
   FUZZY_TYPOS,
   NUMBER_TYPOS,
@@ -89,7 +89,7 @@ describe('the fuzzy typo list', () => {
       ...FUZZY_TYPOS.weight,
     });
     for (const [typo, { word }] of Object.entries(NUMBER_TYPOS))
-      expect(tokenize(`${typo} 5 ${typo}`, true)).toEqual(tokenize(`${word} 5 ${word}`));
+      expect(readTokens(`${typo} 5 ${typo}`, true)).toEqual(readTokens(`${word} 5 ${word}`));
   });
 
   it.each(Object.entries(NUMBER_TYPOS))(

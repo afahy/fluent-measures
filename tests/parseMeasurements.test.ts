@@ -504,6 +504,30 @@ describe('batch and columnar parsing behavior', () => {
     ]);
   });
 
+  it.each([
+    ['parseMeasurements', parseMeasurements],
+    ['parseMeasurementsColumnar', parseMeasurementsColumnar],
+  ])('reads the length and each index once and in order in %s', (_name, run) => {
+    const reads: PropertyKey[] = [];
+    const inputs = new Proxy(['175 cm', 'bad', '5’11”'], {
+      get(target, key, receiver): unknown {
+        reads.push(key);
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    run(inputs);
+    expect(reads).toEqual(['length', '0', '1', '2']);
+
+    const failing = ['175 cm', '180 lbs'];
+    Object.defineProperty(failing, 1, {
+      get(): never {
+        throw new Error('index 1');
+      },
+    });
+    expect(() => run(failing)).toThrow('index 1');
+    expect(parseMeasurement('about 5 ft')).toMatchObject({ value: 5, unit: 'ft' });
+  });
+
   it('enforces maxLength per element on both default and custom limits', () => {
     const exactDefault = '5 ft' + ' '.repeat(996);
     const overDefault = '5 ft' + ' '.repeat(997);

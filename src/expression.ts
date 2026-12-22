@@ -10,39 +10,32 @@ export interface Part {
 
 export let tokens: Known[];
 export let texts: string[];
+let pull: () => void;
 let at = 0;
 
-export function scan<T>(input: string, fuzzy: boolean | undefined, run: () => T): T | null {
-  const found = tokenize(input, fuzzy);
-  if (!found) return null;
-  const known = tokens;
-  const pieces = texts;
-  const from = at;
-  tokens = found[0];
-  texts = found[1];
+export function scan<T>(input: string, fuzzy: boolean | undefined, run: () => T): T {
+  const before = [tokens, texts, pull, at] as const;
+  [tokens, texts, pull] = tokenize(input, fuzzy);
   at = 0;
   try {
     return run();
   } finally {
-    tokens = known;
-    texts = pieces;
-    at = from;
+    [tokens, texts, pull, at] = before;
   }
 }
-export const wholeNumber = (): number => {
-  at = 0;
-  const value = readNumber();
-  return kindAt() ? 0 : value;
+export const token = (ahead = 0): Known => {
+  while (tokens.length <= at + ahead) pull();
+  return tokens[at + ahead];
 };
-export const kindAt = (ahead = 0): number => tokens[at + ahead].kind;
-export const skip = (kinds: number): boolean => !!(tokens[at].kind & kinds) && !!++at;
+export const kindAt = (ahead?: number): number => token(ahead).kind;
+export const skip = (kinds: number): boolean => !!(kindAt() & kinds) && !!++at;
 
 function step(): void {
   const digits = kindAt() & K.Number;
   at++;
   if (
     kindAt() & K.Hyphen &&
-    tokens[at].value === TIGHT &&
+    token().value === TIGHT &&
     kindAt(1) & (digits ? K.Spoken : K.Numeric | K.Period)
   )
     at++;
@@ -78,7 +71,7 @@ function readNumber(brief?: boolean): number {
   let point = false;
   let half = false;
   while (!point) {
-    const { kind, value } = tokens[at];
+    const { kind, value } = token();
     if (kind & K.And) {
       if (and || brief) break;
       if ((half = andAHalf())) break;
@@ -124,9 +117,9 @@ function readNumber(brief?: boolean): number {
   if (point) {
     let digits = '';
     while (
-      kindAt() & K.Number ? !texts[at].includes('.') : kindAt() & K.Word && tokens[at].value < 10
+      kindAt() & K.Number ? !texts[at].includes('.') : kindAt() & K.Word && token().value < 10
     ) {
-      digits += kindAt() & K.Word ? `${tokens[at].value}` : texts[at];
+      digits += kindAt() & K.Word ? `${token().value}` : texts[at];
       step();
     }
     if (!digits) return NaN;
@@ -137,8 +130,8 @@ function readNumber(brief?: boolean): number {
     if (result % 1) return NaN;
     let previous = result;
     result += 0.5;
-    while (kindAt() & K.Times && tokens[at].value > previous) {
-      previous = tokens[at].value;
+    while (kindAt() & K.Times && token().value > previous) {
+      previous = token().value;
       result *= previous;
       step();
     }
@@ -146,24 +139,24 @@ function readNumber(brief?: boolean): number {
   return result;
 }
 
-const closes = (open: number): boolean =>
-  tokens[at].value === tokens[open].value + 1 && skip(K.Close);
+const closes = (open: number): boolean => token().value === tokens[open].value + 1 && skip(K.Close);
 
 function readUnit(prefix: boolean): Unit | undefined {
   const from = at;
   const open = skip(K.Open);
   if (kindAt() & K.Unit || (!prefix && kindAt() & K.Hash)) {
     const text = texts[at];
-    const { unit = 'lb' } = tokens[at++];
+    const known = tokens[at++];
     if ((!open || closes(from)) && (!prefix || skip(K.Colon) || open || !/^(in|m|\W)$/.test(text)))
-      return unit;
+      return known.kind & K.Hash ? 'lb' : known.unit;
   }
   at = from;
   return;
 }
 
 function readPart(bareUnit?: Unit): Part | undefined {
-  let unit = kindAt() & (K.Unit | K.Open) ? readUnit(true) : undefined;
+  const start = at;
+  let unit = readUnit(true);
   const after = at;
   let value = readNumber();
   if (isNaN(value)) return;
@@ -175,19 +168,19 @@ function readPart(bareUnit?: Unit): Part | undefined {
   } else {
     if (
       kindAt() & K.Hyphen &&
-      tokens[at].value === TIGHT &&
+      token().value === TIGHT &&
       kindAt(1) & K.Unit &&
       /\w/.test(texts[at + 1])
     )
       at++;
-    unit = readUnit(false) ?? (value > 0 ? bareUnit : undefined);
+    unit = readUnit(false) ?? (value > 0 && (start || !kindAt()) ? bareUnit : undefined);
   }
   return unit && { value, unit };
 }
 
 const ended = (): boolean => texts[at - 1].endsWith('.');
 
-export function expression(bracket?: boolean): Part[] | undefined {
+export function expression(bracket?: boolean, defaultUnit?: Unit): Part[] | undefined {
   const from = at;
   if (bracket) {
     at++;
@@ -212,8 +205,8 @@ export function expression(bracket?: boolean): Part[] | undefined {
       else if (!skip(K.Am)) return;
     } else if (skip(K.Weigh)) {
       skip(K.Hyphen);
-      if (texts[at++] !== 'in' || texts[at] !== ':') return;
-      at++;
+      if (!(kindAt(1) & K.Colon) || texts[at] !== 'in') return;
+      at += 2;
       named = 'weight';
     } else if (!skip(K.Im)) {
       const my = skip(K.My);
@@ -226,7 +219,7 @@ export function expression(bracket?: boolean): Part[] | undefined {
   }
 
   const prefixed = kindAt() & (K.Unit | K.Open);
-  const first = readPart();
+  const first = readPart(at ? undefined : defaultUnit);
   if (!first) return;
   const matches = [first];
   const { unit } = first;
@@ -237,7 +230,7 @@ export function expression(bracket?: boolean): Part[] | undefined {
   let open = kind & K.Open;
   if (
     kind & (K.Hyphen | K.Minus | K.Dash) &&
-    (prefixed || (kind & K.Hyphen && tokens[at].value <= SPACE_BEFORE))
+    (prefixed || (kind & K.Hyphen && token().value <= SPACE_BEFORE))
   )
     return;
   if (skip(K.Comma)) skip(K.Minus);

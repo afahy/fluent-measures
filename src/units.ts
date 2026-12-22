@@ -50,8 +50,9 @@ export const convert = (v: number, from: Unit, to: Unit): number => {
   const p = FACTOR[from] * x,
     q = FACTOR[to] * y,
     result = (v * FACTOR[from] * x) / q;
-  return result < Infinity ? result : p > q ? v / (q / p) : v * (p / q);
+  if (result < Infinity) return result;
+  // Stryker disable next-line EqualityOperator: both formulas give v when p equals q
+  return p > q ? v / (q / p) : v * (p / q);
 };
 
-export const typeOf = (unit: Unit): MeasurementType =>
-  unit === 'lb' || unit === 'kg' ? 'weight' : 'height';
+export const typeOf = (unit: Unit): MeasurementType => (/[bg]/.test(unit) ? 'weight' : 'height');

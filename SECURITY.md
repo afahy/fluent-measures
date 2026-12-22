@@ -67,6 +67,12 @@ Mitigations:
 - `tests/unicodeFuzz.test.ts` gives the parser random strings from all of Unicode, with runs of up
   to 100,000 characters. It fails when a parse throws or its CPU time is too high. The `fuzz` job in
   `.github/workflows/nightly.yml` runs it with more strings and a new seed each night.
+- A regular expression in `src/tokenize.ts` with an unbounded loop has no `u` flag and no capture
+  group in the loop, because V8 then stores no state for each character and throws no `RangeError`
+  on a long string. `tests/hugeInputs.test.ts` gives the built package strings of 4 to 24 million
+  characters, and fails when a parse throws.
+- `parseMeasurementsColumnar` keeps no result objects. `tests/hugeInputs.test.ts` parses a million
+  rows with a heap limit of 64 MB.
 - CodeQL scans `main` with queries for slow regular expressions (`js/redos` and
   `js/polynomial-redos`). Threat 4 says how CodeQL runs.
 - `tests/regexBacktracking.test.ts` checks each regular expression literal and `RegExp` call in `src/`
@@ -79,16 +85,15 @@ Gaps:
 - A large `maxLength` weakens the limit, and `Infinity` removes it. A large `cacheSize` or
   `maxCachedInputLength` likewise weakens the cache memory bound, and a `cacheSize` above the
   JavaScript engine's `Map` capacity (2^24 entries in V8) can throw once that capacity is reached.
-  String representation and detachment depend on the JavaScript engine. A number with millions of
-  comma groups can make a regular expression throw a `RangeError`. The repository states no safe
-  upper value.
+  String representation and detachment depend on the JavaScript engine. The repository states no
+  safe upper value.
 - The other timing tests cover only the patterns that they list, and the strings of
   `tests/unicodeFuzz.test.ts` are random. The regular expression test does not check slow code
   outside regular expressions, a string that code passes to `match` or `search` as a pattern, or an
   indirect constructor lookup with a dynamic property key (such as `globalThis[name]`). For some
   regular expressions with a lookaround, `recheck` searches for an attack string and gives no proof
   that none exists.
-- No test measures memory.
+- No test measures the memory of the other functions.
 - The limit applies to each string element, not to the number of calls or batch size. For
   `parseMeasurements` and `parseMeasurementsColumnar`, the parser allocates output arrays of size
   `inputs.length` and parses all elements synchronously; callers control the input array size and

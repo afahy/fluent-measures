@@ -2,27 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { parseMeasurement, type Unit } from '../src';
 import { UNIT_ALIASES } from '../src/units';
 import { fuzzyWord, WORDS } from '../src/words';
-import { readable, tokenTags } from './tokenView';
+import { hyphenJoins, tokenTags } from './tokenView';
 import { FUZZY_TYPOS, NUMBER_WORD_NAMES } from './unitTypos';
 
-const tags = (input: string, fuzzy?: boolean): string[] | null => tokenTags(input, fuzzy, true);
+const tags = (input: string, fuzzy?: boolean): string[] => tokenTags(input, fuzzy, true);
 
 describe('tokenize: words, marks and numbers', () => {
   it('compiles closed vocabulary flags, dots, and fuzzy typos', () => {
     expect(tags('about around roughly approximately approx approx. tall tall.')).toEqual(
-      readable('about around roughly approximately approx approx. tall tall.', [
-        'qual',
-        'qual',
-        'qual',
-        'qual',
-        'other',
-        'qual.',
-        'tall',
-        'tall.',
-      ])
+      hyphenJoins(['qual', 'qual', 'qual', 'qual', 'other', 'qual.', 'tall', 'tall.'])
     );
     expect(tags('nineteen hundred approximately. and. half. cm in m')).toEqual(
-      readable('nineteen hundred approximately. and. half. cm in m', [
+      hyphenJoins([
         'word:19',
         'mult:100',
         'other.',
@@ -35,15 +26,7 @@ describe('tokenize: words, marks and numbers', () => {
       ])
     );
     expect(tags('lbss ibs fourty ninty lbss. fourty.', true)).toEqual(
-      readable('lbss ibs fourty ninty lbss. fourty.', [
-        'unit:lb',
-        'unit:lb',
-        'word:40',
-        'word:90',
-        'unit.lb',
-        'word:40',
-        '^.',
-      ])
+      hyphenJoins(['unit:lb', 'unit:lb', 'word:40', 'word:90', 'unit.lb', 'word:40', '^.'])
     );
     expect(fuzzyWord('xeet')).toBeUndefined();
   });
@@ -55,7 +38,7 @@ describe('tokenize: words, marks and numbers', () => {
     ['5ft..6', ['int:5:1', '^unit.ft', '^dec:0.6']],
     ['x5ft6', ['other']],
     ['_5ft6', ['other']],
-    ['²5ft6', ['other', '^int:5:1', '^other']],
+    ['²5ft6', ['other']],
     ['𝐀5ft6', ['other']],
     ['5.5ft6', ['dec:5.5', '^unit:ft', 'int:6:1']],
     ['.5ft6', ['dec:0.5', '^unit:ft', 'int:6:1']],
@@ -71,12 +54,13 @@ describe('tokenize: words, marks and numbers', () => {
     ['5ft5ft6', ['int:5:1', '^unit:ft', 'int:5:1', '^other']],
     ['kg12ft5', ['other']],
     ['5 ft6', ['int:5:1', 'unit:ft', 'int:6:1']],
+    ['5ft6 1m80', ['int:5:1', '^unit:ft', 'int:6:1', 'int:1:1', '^unit:m!', 'int:80:2']],
     ['a€5ft6', ['a', '^other', '^int:5:1', '^unit:ft', 'int:6:1']],
     ['5xft6', ['int:5:1', '^other']],
     ['5ftx6', ['int:5:1', '^other']],
     ['a@b`c[d{e_f', ['a', '^@', '^other', '^`', '^other', '^[', '^other', '^{', '^other']],
   ] as [string, string[]][])('units: reads %j', (input, expected) => {
-    expect(tags(input)).toEqual(readable(input, expected));
+    expect(tags(input)).toEqual(hyphenJoins(expected));
   });
 
   it.each([
@@ -84,7 +68,7 @@ describe('tokenize: words, marks and numbers', () => {
     ['I’m 5', ["i'm", 'int:5:1']],
     ["I'mK", ['i', '^mark:ft', '^other']],
     ["I'mİ", ['i', '^mark:ft', '^other']],
-    ["I'mé", ["i'm", '^other']],
+    ["I'mé", ['i', '^mark:ft', '^other']],
     ["i'm_", ['i', '^mark:ft', '^other']],
     ["I'M", ["i'm"]],
     ['5i’m', ['int:5:1', "^i'm"]],
@@ -97,7 +81,7 @@ describe('tokenize: words, marks and numbers', () => {
     ["I'x", ['i', '^mark:ft', '^other']],
     ["I'm 1/2", ["i'm", 'int:1:1', '^/', '^int:2:1']],
   ] as [string, string[]][])('words: reads %j', (input, expected) => {
-    expect(tags(input)).toEqual(readable(input, expected));
+    expect(tags(input)).toEqual(hyphenJoins(expected));
   });
 
   it.each([
@@ -105,19 +89,19 @@ describe('tokenize: words, marks and numbers', () => {
     ['a1,000', ['other', '^,', '^int:0:3']],
     ['a 1,000', ['a', 'int:1000:4']],
     ['a²1,5', ['other', '^,', '^int:5:1']],
-    ['5²,5', ['int:5:1', '^other', '^dec:0.5']],
+    ['5²,5', ['int:5:1', '^other', '^,', '^int:5:1']],
     ['a5²,5', ['other', '^,', '^int:5:1']],
     ['kg5 1/2', ['other.', '^int:5:1']],
     ['kg5 5/2', ['other']],
     ['kg1000000000000000000000½', ['other']],
-    ['1/2²,5', ['dec:0.5', '^other', '^dec:0.5']],
+    ['1/2²,5', ['dec:0.5', '^other', '^,', '^int:5:1']],
     ['a5€,5', ['other', '^other', '^dec:0.5']],
-    ['x ²,5', ['other', 'other', '^dec:0.5']],
-    ['a1/2²,5', ['other', '^/', '^int:2:1', '^other', '^dec:0.5']],
+    ['x ²,5', ['other', 'other', '^,', '^int:5:1']],
+    ['a1/2²,5', ['other', '^/', '^int:2:1', '^other', '^,', '^int:5:1']],
     ['é 1/2', ['other', 'dec:0.5']],
     ['a² 1/2', ['other', 'dec:0.5']],
   ] as [string, string[]][])('labels: reads %j', (input, expected) => {
-    expect(tags(input)).toEqual(readable(input, expected));
+    expect(tags(input)).toEqual(hyphenJoins(expected));
   });
 
   it.each([
@@ -132,7 +116,7 @@ describe('tokenize: words, marks and numbers', () => {
     ['− 5', ['−', 'int:5:1']],
     ['﹣five', ['-', '^word:5']],
   ] as [string, string[]][])('signs: reads %j', (input, expected) => {
-    expect(tags(input)).toEqual(readable(input, expected));
+    expect(tags(input)).toEqual(hyphenJoins(expected));
   });
 
   it.each([
@@ -158,7 +142,7 @@ describe('tokenize: words, marks and numbers', () => {
     ['5 and a halx’', ['int:5:1', 'and', 'a', 'other', '^other']],
     ['xyz and a half’', ['other', 'and', 'a', 'half', '^other']],
   ] as [string, string[]][])('marks: reads %j', (input, expected) => {
-    expect(tags(input)).toEqual(readable(input, expected));
+    expect(tags(input)).toEqual(hyphenJoins(expected));
   });
 
   it.each([
@@ -167,14 +151,14 @@ describe('tokenize: words, marks and numbers', () => {
     ['5’’', ['int:5:1', '^mark:in']],
     ["5'′", ['int:5:1', '^mark:in']],
     ["½''", ['dec:0.5', '^mark:in']],
-    ["5/2''", ['other', '^mark:ft', '^mark:ft']],
+    ["5/2''", ['other', '^mark:in']],
     ["a5''", ['other', '^mark:in']],
     ["5 ''", ['int:5:1', 'mark:ft', '^mark:ft']],
-    ["5''’", ['int:5:1', '^mark:ft', '^mark:ft', '^other']],
+    ["5''’", ['int:5:1', '^mark:in', '^other']],
     ["5''”", ['int:5:1', '^mark:in', '^other']],
     ["5''1/2", ['int:5:1', '^mark:in', '^int:1:1', '^/', '^int:2:1']],
   ] as [string, string[]][])('inches: reads %j', (input, expected) => {
-    expect(tags(input)).toEqual(readable(input, expected));
+    expect(tags(input)).toEqual(hyphenJoins(expected));
   });
 
   it.each([
@@ -189,17 +173,17 @@ describe('tokenize: words, marks and numbers', () => {
     ['5\u00a0½', ['dec:5.5']],
     ['1/2 3 kg', ['dec:0.5', 'int:3:1', 'unit:kg']],
   ] as [string, string[]][])('runs: reads %j', (input, expected) => {
-    expect(tags(input)).toEqual(readable(input, expected));
+    expect(tags(input)).toEqual(hyphenJoins(expected));
   });
 
   it.each([
     ['70kg😀', ['int:70:2', '^unit:kg', '^other']],
     ['a😀b', ['a', '^other', '^other']],
-    ['\ud800kg', ['other', '^unit:kg']],
+    ['\ud800kg', ['other', '^other']],
     ['５ｆｔ', ['int:5:1', '^unit:ft']],
     ['180 ㎝', ['int:180:3', 'unit:cm']],
-    ['kg 12,34,567', []],
-    ['72 kg 1234,567', []],
+    ['kg 12,34,567', ['unit:kg', 'other']],
+    ['72 kg 1234,567', ['int:72:2', 'unit:kg', 'other']],
     ['½ ¼', ['dec:0.5', 'dec:0.25']],
     ['Ⓜ', ['other']],
     ['Ⅻ 5', ['other', 'int:5:1']],
@@ -216,12 +200,12 @@ describe('tokenize: words, marks and numbers', () => {
     ["I'm", ["i'm"]],
     ['I’m', ["i'm"]],
     ['five”', ['word:5', '^mark:in']],
-    ['a1,12,34,567', []],
+    ['a1,12,34,567', ['other', '^,', '^other']],
     ['5ft', ['int:5:1', '^unit:ft']],
     ["5'", ['int:5:1', '^mark:ft']],
     ['1234,567８', ['int:1234:4', '^,', '^int:5678:4']],
     ['a1,1234,567８', ['other', '^,', '^int:1234:4', '^,', '^int:5678:4']],
-    ['12,34,567 １', []],
+    ['12,34,567 １', ['other', 'int:1:1']],
     ['−１', ['-', '^int:1:1']],
     ['1,5 a １', ['dec:1.5', 'a', 'int:1:1']],
     ["I'mＫ", ['i', '^mark:ft', '^other']],
@@ -243,7 +227,7 @@ describe('tokenize: words, marks and numbers', () => {
     ['kg.) −5', ['unit.kg', '^)', '-', '^int:5:1']],
     ['a5. −5', ['other.', '−', '^int:5:1']],
     ['a\ufe145ft6', ['a', '^other', '^int:5:1', '^unit:ft', 'int:6:1']],
-    ['\ud835\udfff5ft6', ['other', '^int:5:1', '^other']],
+    ['\ud835\udfff5ft6', ['other']],
     ['a😀5ft6', ['a', '^other', '^int:5:1', '^unit:ft', 'int:6:1']],
     ["5.5'”", ['dec:5.5', '^mark:ft', '^mark:in']],
     ['hundred and a half’', ['mult:100', 'and', 'a', 'half', '^mark:ft']],
@@ -257,7 +241,7 @@ describe('tokenize: words, marks and numbers', () => {
     [',5 1/2', ['other']],
     ['.5 1/2/3', ['dec:0.5', 'int:1:1', '^/', '^int:2:1', '^/', '^int:3:1']],
     ['5 1⁄2', ['dec:5.5']],
-    [',180', []],
+    [',180', ['other']],
     ['a5½²,5', ['other.', '^int:5:1', '^other', '^,', '^int:5:1']],
     ['a1 0/2 2/1', ['other', 'other']],
     ['a1⁄2', ['other', '^other', '^int:2:1']],
@@ -308,8 +292,8 @@ describe('tokenize: words, marks and numbers', () => {
     ['a5bé', ['other']],
     ['Z', ['other']],
     ['aZ', ['other']],
-    ['1,,5', []],
-    ['1,.,5', []],
+    ['1,,5', ['other']],
+    ['1,.,5', ['other']],
     ['/½', ['/', '^other']],
     ['/,5/2', ['/', '^dec:0.5', '^/', '^int:2:1']],
     ['1⁄2', ['dec:0.5']],
@@ -319,24 +303,20 @@ describe('tokenize: words, marks and numbers', () => {
     ['5 ft, 180 lbs', ['int:5:1', 'unit:ft', '^,', 'int:180:3', 'unit:lb']],
     ['5 ft/ 180 lbs', ['int:5:1', 'unit:ft', '^/', 'int:180:3', 'unit:lb']],
   ] as [string, string[]][])('others: reads %j', (input, expected) => {
-    expect(tags(input)).toEqual(readable(input, expected));
+    expect(tags(input)).toEqual(hyphenJoins(expected));
   });
 
   it('normalizes form characters before fuzzy number-typo matching', () => {
-    expect(tags('ｆｏｕｒｔｙ kg', true)).toEqual(
-      readable('ｆｏｕｒｔｙ kg', ['word:40', 'unit:kg'])
-    );
-    expect(tags('fourty’', false)).toEqual(readable('fourty’', ['other', '^other']));
-    expect(tags('fourty’', true)).toEqual(readable('fourty’', ['word:40', '^mark:ft']));
-    expect(tags('1fourty’', true)).toEqual(readable('1fourty’', ['int:1:1', '^other', '^other']));
-    expect(tags('1fourty', true)).toEqual(readable('1fourty', ['int:1:1', '^other']));
-    expect(tags('1fourty\u00a0cm', true)).toEqual(
-      readable('1fourty\u00a0cm', ['int:1:1', '^other', 'unit:cm'])
-    );
-    expect(tags('−fourty', false)).toEqual(readable('−fourty', ['−', '^other']));
-    expect(tags('−fourty', true)).toEqual(readable('−fourty', ['-', '^word:40']));
-    expect(tags('5 pou', true)).toEqual(readable('5 pou', ['int:5:1', 'other']));
-    expect(tags('5 _foo', true)).toEqual(readable('5 _foo', ['int:5:1', 'other']));
+    expect(tags('ｆｏｕｒｔｙ kg', true)).toEqual(hyphenJoins(['word:40', 'unit:kg']));
+    expect(tags('fourty’', false)).toEqual(hyphenJoins(['other', '^other']));
+    expect(tags('fourty’', true)).toEqual(hyphenJoins(['word:40', '^mark:ft']));
+    expect(tags('1fourty’', true)).toEqual(hyphenJoins(['int:1:1', '^other', '^other']));
+    expect(tags('1fourty', true)).toEqual(hyphenJoins(['int:1:1', '^other']));
+    expect(tags('1fourty\u00a0cm', true)).toEqual(hyphenJoins(['int:1:1', '^other', 'unit:cm']));
+    expect(tags('−fourty', false)).toEqual(hyphenJoins(['−', '^other']));
+    expect(tags('−fourty', true)).toEqual(hyphenJoins(['-', '^word:40']));
+    expect(tags('5 pou', true)).toEqual(hyphenJoins(['int:5:1', 'other']));
+    expect(tags('5 _foo', true)).toEqual(hyphenJoins(['int:5:1', 'other']));
   });
 
   it('knows each documented word and mark, and no other', () => {
@@ -376,7 +356,7 @@ describe('tokenize: words, marks and numbers', () => {
       ['five’11”', ['word:5', '^mark:ft', '^int:11:2', '^mark:in']],
       ['90071992547409935. kg', ['tdot:90071992547409940', 'unit:kg']],
     ] as [string, string[]][])
-      expect(tags(input)).toEqual(readable(input, expected));
+      expect(tags(input)).toEqual(hyphenJoins(expected));
   });
 
   it.each([
@@ -428,46 +408,40 @@ describe('tokenize: words, marks and numbers', () => {
   });
 
   it('keeps a spaced slash without a numerator out of the number', () => {
-    expect(tags('5 /2')).toEqual(readable('5 /2', ['int:5:1', '/', '^int:2:1']));
+    expect(tags('5 /2')).toEqual(hyphenJoins(['int:5:1', '/', '^int:2:1']));
   });
 
   it('rejects words with letters outside a-z and keeps marks apart from them', () => {
-    expect(tags('5 \u212ags3')).toEqual(readable('5 \u212ags3', ['int:5:1', 'other']));
-    expect(tags('5 c\u025b')).toEqual(readable('5 c\u025b', ['int:5:1', 'other']));
-    expect(tags('5\u2014½')).toEqual(readable('5\u2014½', ['int:5:1', '^udash', '^dec:0.5']));
-    expect(tags('5ft½')).toEqual(readable('5ft½', ['int:5:1', '^unit:ft', 'dec:0.5']));
-    expect(tags('5 kg€é')).toEqual(readable('5 kg€é', ['int:5:1', 'unit:kg', '^other', '^other']));
+    expect(tags('5 \u212ags3')).toEqual(hyphenJoins(['int:5:1', 'other']));
+    expect(tags('5 c\u025b')).toEqual(hyphenJoins(['int:5:1', 'other']));
+    expect(tags('5\u2014½')).toEqual(hyphenJoins(['int:5:1', '^udash', '^dec:0.5']));
+    expect(tags('5ft½')).toEqual(hyphenJoins(['int:5:1', '^unit:ft', 'dec:0.5']));
+    expect(tags('5 kg€é')).toEqual(hyphenJoins(['int:5:1', 'unit:kg', '^other', '^other']));
   });
 
   it('tracks flags across signs, marks, multipliers, and malformed complex numbers', () => {
-    expect(tags('hundred−5')).toEqual(readable('hundred−5', ['mult:100', '^−', '^int:5:1']));
-    expect(tags('é−5')).toEqual(readable('é−5', ['other', '^-', '^int:5:1']));
-    expect(tags('.−5')).toEqual(readable('.−5', ['.', '^-', '^int:5:1']));
-    expect(tags('−ft hundred')).toEqual(readable('−ft hundred', ['−', '^unit:ft', 'mult:100']));
-    expect(tags('−a')).toEqual(readable('−a', ['−', '^a']));
-    expect(tags('a−1/2')).toEqual(readable('a−1/2', ['a', '^-', '^dec:0.5']));
-    expect(tags('five’1,5')).toEqual(readable('five’1,5', ['word:5', '^mark:ft', '^dec:1.5']));
-    expect(tags('.12 1/2')).toEqual(readable('.12 1/2', ['other']));
-    expect(tags('.12/2')).toEqual(readable('.12/2', ['other']));
-    expect(tags('1/.25')).toEqual(readable('1/.25', ['other']));
-    expect(tags('1/..')).toEqual(readable('1/..', ['int:1:1', '^/', '^other.']));
-    expect(tags('1.25½')).toEqual(readable('1.25½', ['other.']));
-    expect(tags('1..½')).toEqual(readable('1..½', ['other.', '^other']));
-    expect(tags('.25½')).toEqual(readable('.25½', ['other.']));
-    expect(tags('..½')).toEqual(readable('..½', ['other.', '^other']));
-    expect(tags('½12')).toEqual(readable('½12', ['other.']));
-    expect(tags('kg/123,456')).toEqual(readable('kg/123,456', ['unit:kg', '^/', '^int:123456:6']));
-    expect(tags("I'm²1/2²1,5")).toEqual(
-      readable("I'm²1/2²1,5", ["i'm", '^other', '^dec:0.5', '^other', '^dec:1.5'])
-    );
+    expect.hasAssertions();
+    expect(tags('hundred−5')).toEqual(hyphenJoins(['mult:100', '^−', '^int:5:1']));
+    expect(tags('é−5')).toEqual(hyphenJoins(['other', '^-', '^int:5:1']));
+    expect(tags('.−5')).toEqual(hyphenJoins(['.', '^-', '^int:5:1']));
+    expect(tags('−ft hundred')).toEqual(hyphenJoins(['−', '^unit:ft', 'mult:100']));
+    expect(tags('−a')).toEqual(hyphenJoins(['−', '^a']));
+    expect(tags('a−1/2')).toEqual(hyphenJoins(['a', '^-', '^dec:0.5']));
+    expect(tags('five’1,5')).toEqual(hyphenJoins(['word:5', '^mark:ft', '^dec:1.5']));
+    expect(tags('.12 1/2')).toEqual(hyphenJoins(['other']));
+    expect(tags('.12/2')).toEqual(hyphenJoins(['other']));
+    expect(tags('1/.25')).toEqual(hyphenJoins(['other']));
+    expect(tags('1/..')).toEqual(hyphenJoins(['int:1:1', '^/', '^other.']));
+    expect(tags('1.25½')).toEqual(hyphenJoins(['other.']));
+    expect(tags('1..½')).toEqual(hyphenJoins(['other.', '^other']));
+    expect(tags('.25½')).toEqual(hyphenJoins(['other.']));
+    expect(tags('..½')).toEqual(hyphenJoins(['other.', '^other']));
+    expect(tags('½12')).toEqual(hyphenJoins(['other.']));
+    expect(tags('kg/123,456')).toEqual(hyphenJoins(['unit:kg', '^/', '^int:123456:6']));
+    for (const input of ["I'm²1/2²1,5", "I'm²1 ½²1,5", "I'm²½²1,5"])
+      expect(tags(input)).toEqual(['i', 'mark:ft', 'other.', 'int:5:1', 'other', ',', 'int:5:1']);
     expect(tags('I’m²1/2²1,5')).toEqual(
-      readable('I’m²1/2²1,5', ["i'm", '^other', '^dec:0.5', '^other', '^dec:1.5'])
-    );
-    expect(tags("I'm²1 ½²1,5")).toEqual(
-      readable("I'm²1 ½²1,5", ["i'm", '^other', '^dec:1.5', '^other', '^dec:1.5'])
-    );
-    expect(tags("I'm²½²1,5")).toEqual(
-      readable("I'm²½²1,5", ["i'm", '^other', '^dec:0.5', '^other', '^int:1:1', '^,', '^int:5:1'])
+      hyphenJoins(['i', '^other', '^other.', '^int:5:1', '^other', '^,', '^int:5:1'])
     );
   });
 });

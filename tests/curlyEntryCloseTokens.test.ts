@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readable, tokenTags } from './tokenView';
+import { hyphenJoins, tokenTags } from './tokenView';
 
 describe('curly closing quotes after a number', () => {
   it.each([
@@ -7,8 +7,8 @@ describe('curly closing quotes after a number', () => {
     ['„5’11””', ['other', 'int:5:1', 'mark:ft', 'int:11:2', 'mark:in', 'other']],
     ['”5’11””', ['other', 'int:5:1', 'mark:ft', 'int:11:2', 'mark:in', 'other']],
     ['“five’ ten””', ['other', 'word:5', 'mark:ft', 'word:10', 'mark:in', 'other']],
-    ['‘5’11’’’', ['other', 'int:5:1', 'mark:ft', 'int:11:2', 'mark:ft', 'mark:ft', 'other']],
-    ['‚5’11’’’', ['other', 'int:5:1', 'mark:ft', 'int:11:2', 'mark:ft', 'mark:ft', 'other']],
+    ['‘5’11’’’', ['other', 'int:5:1', 'mark:ft', 'int:11:2', 'mark:in', 'other']],
+    ['‚5’11’’’', ['other', 'int:5:1', 'mark:ft', 'int:11:2', 'mark:in', 'other']],
     ['‚six’’', ['other', 'word:6', 'mark:ft', 'other']],
     ['“72” ”', ['other', 'int:72:2', 'mark:in', 'other']],
     ['‚six’ ’', ['other', 'word:6', 'mark:ft', 'other']],
@@ -18,17 +18,17 @@ describe('curly closing quotes after a number', () => {
     ['“72” or 70”', ['other', 'int:72:2', 'mark:in', 'other', 'int:70:2', 'mark:in']],
     ['”72” or 70”', ['other', 'int:72:2', 'mark:in', 'other', 'int:70:2', 'mark:in']],
   ])('writes %s as the tokens of its marks', (raw, expected) => {
-    expect(tokenTags(raw)).toEqual(readable(raw, expected));
+    expect(tokenTags(raw)).toEqual(hyphenJoins(expected));
   });
 
   it.each([
-    ['‘5’11’’’', ['other', 'int:5:1', 'mark:ft', 'int:11:2', 'mark:ft', 'mark:ft', 'other']],
-    ['‚5’11’’’', ['other', 'int:5:1', 'mark:ft', 'int:11:2', 'mark:ft', 'mark:ft', 'other']],
-    ['72’’’', ['int:72:2', 'mark:ft', 'mark:ft', 'other']],
+    ['‘5’11’’’', ['other', 'int:5:1', 'mark:ft', 'int:11:2', 'mark:in', 'other']],
+    ['‚5’11’’’', ['other', 'int:5:1', 'mark:ft', 'int:11:2', 'mark:in', 'other']],
+    ['72’’’', ['int:72:2', 'mark:in', 'other']],
     ["72'''", ['int:72:2', 'mark:in', 'mark:ft']],
     ['72’’', ['int:72:2', 'mark:in']],
     ["''72''", ['mark:ft', 'mark:ft', 'int:72:2', 'mark:in']],
   ])('splits %s into marks', (raw, expected) => {
-    expect(tokenTags(raw)).toEqual(readable(raw, expected));
+    expect(tokenTags(raw)).toEqual(hyphenJoins(expected));
   });
 });

@@ -14,6 +14,8 @@ fractions, decimal commas and thousands groups.
   return `null` rather than a numeric suffix.
 - Words: `eighty kilograms`, `one hundred and 50 pounds`, `six and a half feet`.
 - Fractions: `5 1/2 ft`, `5½ ft`.
+- The character `↉` (zero thirds) after a space and digits, which starts a new number before a slash:
+  `ft:5 1 ↉/2` gives 60.5 in, and `5 1 ↉/2 ft` gives `null`. Without the space, `5 1↉/2 ft` gives 5.5 ft.
 - Commas: `1,000 lbs`, `72,5 kg`, `1,234,56 kg`.
 - Decimal commas in compact heights: `5ft11,5in`, `1m80,5`; malformed groups still reject.
 - Spoken decimals after compact units or bare meters: `5ft11 point five` and `one meter eighty point five`.
@@ -41,6 +43,7 @@ fractions, decimal commas and thousands groups.
   `tests/parseMeasurement.commaFractions.test.ts`, `tests/parseMeasurement.commaGroups.test.ts`,
   `tests/parseMeasurement.commaSyntax.test.ts`, `tests/parseMeasurement.commas.test.ts`,
   `tests/parseMeasurement.fractions.test.ts`, `tests/parseMeasurement.numberWords.test.ts`,
+  `tests/parseMeasurement.numberPhrases.test.ts`, `tests/parseMeasurement.zeroThirds.test.ts`,
   `tests/parseMeasurement.signedParts.test.ts`, `tests/parseMeasurement.spokenNumbers.test.ts`,
   `tests/parseMeasurement.unicodeMinus.test.ts`, `tests/parseMeasurement.zeroBeforeUnit.test.ts`,
   `tests/wordsToNumber.test.ts`, `tests/wordsToNumberTable.test.ts`, `tests/tokenize.forms.test.ts`,

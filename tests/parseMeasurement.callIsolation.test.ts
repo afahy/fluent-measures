@@ -4,6 +4,8 @@ import {
   parseMeasurement,
   parseMeasurements,
   parseMeasurementsColumnar,
+  TYPE_CODES,
+  UNIT_CODES,
   type ParsedValue,
   type ParseOptions,
 } from '../src';
@@ -348,6 +350,57 @@ describe('call isolation across hoisted parser state', () => {
     } finally {
       delete (Object.prototype as Record<string, unknown>).lb;
     }
+  });
+
+  it.each<[string, PropertyDescriptor]>([
+    ['value', { value: 'kg' }],
+    [
+      'getter that throws',
+      {
+        get(): never {
+          throw new Error('inherited unit');
+        },
+      },
+    ],
+  ])('reads # as pounds with an inherited Object.prototype.unit %s', (_kind, descriptor) => {
+    const inputs = ['180#', '185#', '180 (#)'];
+    const options = { normalizedUnit: 'kg' } as const;
+    const cached = createMeasurementParser({ ...options, cacheSize: 4 });
+    const read = (): Record<string, unknown> => ({
+      pounds: inputs.map(input => parseMeasurement(input)),
+      kilograms: inputs.map(input => parseMeasurement(input, options)?.value),
+      misses: inputs.map(input => cached(input)?.value),
+      hits: inputs.map(input => cached(input)?.value),
+      batch: parseMeasurements(inputs, options).map(result => result?.value),
+      columns: parseMeasurementsColumnar(inputs),
+    });
+    let results: Record<string, unknown>;
+    Object.defineProperty(Object.prototype, 'unit', { configurable: true, ...descriptor });
+    try {
+      results = read();
+    } finally {
+      delete (Object.prototype as Record<string, unknown>).unit;
+    }
+    const kilograms = [180, 185, 180].map(pounds => pounds * 0.45359237);
+    expect(results).toEqual({
+      pounds: [180, 185, 180].map((value, i) => ({
+        value,
+        unit: 'lb',
+        type: 'weight',
+        raw: inputs[i],
+        matches: [{ value, unit: 'lb' }],
+      })),
+      kilograms,
+      misses: kilograms,
+      hits: kilograms,
+      batch: kilograms,
+      columns: {
+        values: new Float64Array([180, 185, 180]),
+        units: new Uint8Array(3).fill(UNIT_CODES.lb),
+        types: new Uint8Array(3).fill(TYPE_CODES.weight),
+      },
+    });
+    expect(read()).toEqual(results);
   });
 
   it.each([

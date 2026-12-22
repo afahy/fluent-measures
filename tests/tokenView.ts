@@ -1,5 +1,5 @@
 import { tokenize } from '../src/tokenize';
-import { K } from '../src/words';
+import { K, type Known } from '../src/words';
 
 const WORDS: readonly (readonly [number, string])[] = [
   [K.And, 'and'],
@@ -19,9 +19,9 @@ const WORDS: readonly (readonly [number, string])[] = [
   [K.Im, "i'm"],
   [K.Minus, '−'],
   [K.Dash, 'udash'],
+  [K.Other, 'other'],
 ];
-const KNOWN =
-  /^(?:(?:int|dec|tdot|word|mult|unit|mark)[:.].*|and|an?|half|point|i|am|weigh|my|height|weight|is|qual\.?|tall\.?|i'm|−|udash|[-,.:;/=()[\]#])$/;
+const SYMBOL = /^[!-/:-@[-^`{-~]$/;
 
 function numberTag(text: string, value: number): string {
   if (text.endsWith('.')) return `tdot:${value}`;
@@ -35,10 +35,15 @@ function unitTag(text: string, unit: string): string {
   return `unit:${unit}${text === 'in' || text === 'm' ? '!' : ''}`;
 }
 
-export function tokenTags(input: string, fuzzy = false, includeAdj = false): string[] | null {
-  const found = tokenize(input, fuzzy);
-  if (!found) return null;
-  const [tokens, texts] = found;
+export function readTokens(input: string, fuzzy = false): [tokens: Known[], texts: string[]] {
+  const [tokens, texts, pull] = tokenize(input, fuzzy);
+  do pull();
+  while (tokens[tokens.length - 1].kind);
+  return [tokens.slice(0, -1), texts.slice(0, -1)];
+}
+
+export function tokenTags(input: string, fuzzy = false, includeAdj = false): string[] {
+  const [tokens, texts] = readTokens(input, fuzzy);
   return texts.map((text, i) => {
     const { kind, value, unit } = tokens[i];
     const touches =
@@ -51,13 +56,13 @@ export function tokenTags(input: string, fuzzy = false, includeAdj = false): str
     if (kind & K.Word) return `${prefix}word:${value}`;
     if (kind & K.Times) return `${prefix}mult:${value}`;
     if (unit) return prefix + unitTag(text, unit);
+    if (kind & K.Other && SYMBOL.test(text)) return prefix + text;
     const word = WORDS.find(([known]) => known === kind)?.[1];
     return prefix + (word ? word + (text.endsWith('.') ? '.' : '') : text.trim());
   });
 }
 
-export function readable(input: string, tags: readonly string[]): string[] | null {
-  const bare = tags.map(tag => tag.replace(/^\^(?=.)/, ''));
-  if (!bare.every(tag => KNOWN.test(tag)) || (!tags.length && input.trim())) return null;
-  return tags.map((tag, i) => (bare[i] === '-' || bare[i - 1] === '-' ? tag : bare[i]));
-}
+export const hyphenJoins = (tags: readonly string[]): string[] =>
+  tags.map((tag, i) =>
+    /^\^?-$/.test(tag) || /^\^?-$/.test(tags[i - 1]) ? tag : tag.replace(/^\^(?=.)/, '')
+  );

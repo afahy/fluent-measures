@@ -80,7 +80,7 @@ describe('module initialization', () => {
     const { parseMeasurement, parseMeasurements, parseMeasurementsColumnar } = await import(
       '../src'
     );
-    expect(counts()).toEqual({ regex: 7, map: 1, set: 0 });
+    expect(counts()).toEqual({ regex: 10, map: 1, set: 0 });
     resetCounts();
 
     expect(parseMeasurement('175 cm')).toMatchObject({ value: 175, unit: 'cm', type: 'height' });
@@ -143,11 +143,11 @@ describe('module initialization', () => {
   it('distinguishes Unicode letters, numbers, and dashes', async () => {
     vi.resetModules();
     const { tokenTags } = await import('./tokenView');
-    expect(tokenTags('²')).toBeNull();
-    expect(tokenTags('é5ft6')).toBeNull();
-    expect(tokenTags('€5ft6')).toBeNull();
-    expect(tokenTags('a² 1/2')).toBeNull();
-    expect(tokenTags('aé 1/2')).toBeNull();
+    expect(tokenTags('²')).toEqual(['other']);
+    expect(tokenTags('é5ft6')).toEqual(['other']);
+    expect(tokenTags('€5ft6')).toEqual(['other', 'int:5:1', 'unit:ft', 'int:6:1']);
+    expect(tokenTags('a² 1/2')).toEqual(['other', 'dec:0.5']);
+    expect(tokenTags('aé 1/2')).toEqual(['other', 'int:1:1', '/', 'int:2:1']);
     expect(tokenTags('—')).toEqual(['udash']);
   });
 });

@@ -8,10 +8,25 @@ describe('source defaults read the number once', () => {
     ['72,5', 'kg', 'kg', 72.5],
     ['½', 'kg', 'kg', 0.5],
     ['one point eight', 'm', 'cm', 180],
-  ] as const)('reads the default %s in one scan', (raw, defaultUnit, normalizedUnit, value) => {
-    const [result, work] = countWork(() => parseMeasurement(raw, { defaultUnit, normalizedUnit }));
-    expect(result).toMatchObject({ value, unit: normalizedUnit, raw });
-    expect(work.scans).toBe(1);
-    expect(work.reads).toBeLessThan(60);
-  });
+    ['one hundred and eighty', 'lb', 'lb', 180],
+    ['five and a half', 'ft', 'ft', 5.5],
+  ] as const)(
+    'reads %s with a default as often as with a written unit',
+    (raw, defaultUnit, normalizedUnit, value) => {
+      const [result, work] = countWork(() =>
+        parseMeasurement(raw, { defaultUnit, normalizedUnit })
+      );
+      expect(result).toMatchObject({ value, unit: normalizedUnit, raw });
+      expect(work.scans).toBe(1);
+
+      const [written, writtenWork] = countWork(() =>
+        parseMeasurement(`${raw} ${defaultUnit}.`, { normalizedUnit })
+      );
+      expect(written).toMatchObject({ value, unit: normalizedUnit });
+      expect(writtenWork.scans).toBe(1);
+      expect(work.values).toBeGreaterThan(0);
+      expect(work.values).toBeLessThanOrEqual(writtenWork.values);
+      expect(work.lookups).toBeLessThanOrEqual(writtenWork.lookups);
+    }
+  );
 });

@@ -28,12 +28,30 @@ describe('parser state', () => {
     expect(expression.tokens).toBeUndefined();
   });
 
+  it('checks the options of a call only when the call has options', () => {
+    const isArray = vi.spyOn(Array, 'isArray');
+    const checks: number[] = [];
+    try {
+      parseMeasurement('180 lbs');
+      parseMeasurement('about 5 ft', undefined);
+      checks.push(isArray.mock.calls.length);
+      parseMeasurement('180 lbs', {});
+      checks.push(isArray.mock.calls.length);
+    } finally {
+      isArray.mockRestore();
+    }
+    expect(checks).toEqual([0, 1]);
+  });
+
   it('gives each nested scan its own tokens and position', () => {
     expect.assertions(3);
     const texts = expression.scan('5 ft', false, () => {
       expect(expression.skip(expression.kindAt())).toBe(true);
       const kind = expression.kindAt();
-      const inner = expression.scan('about 70 kg', false, () => [...expression.texts]);
+      const inner = expression.scan('about 70 kg', false, () => {
+        expression.token(2);
+        return [...expression.texts];
+      });
       expect(expression.kindAt()).toBe(kind);
       return [[...expression.texts], inner];
     });

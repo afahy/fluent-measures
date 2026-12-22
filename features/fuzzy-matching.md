@@ -1,6 +1,6 @@
 # Unit names with spelling errors
 
-<!-- cspell:ignore kilgrm kilgrom kilogrammez fourty -->
+<!-- cspell:ignore five’İnch İnch kilgrm kilgrom kilogrammez fourty -->
 
 ## What it does
 
@@ -15,6 +15,8 @@ Without it, a unit name must be exact.
 - The fuzzy typo list, which reads only with `fuzzy: true`: the unit typos `70 kilgrm` and
   `180 Ibs`, and the number-word typos `fourty kg` and `fourty-two kg`.
 - An exact name with `fuzzy: true`, which still matches.
+- A dotted capital I in an inch name after a closing quote, as one character or as `i` and a
+  combining dot, which reads only with `fuzzy: true`: `five’İnch: 5`.
 - A British spelling, which matches only when exact: `95 kilogrammez` is `null`.
 - A typo inside a compact form, which never matches: `5fet11` is `null` even with `fuzzy: true`.
 - English words one letter from a unit name, which read as that unit with `fuzzy: true`: `5 feat`,
@@ -33,7 +35,7 @@ Without it, a unit name must be exact.
 
 - Source: `src/units.ts` (the aliases, the fuzzy typo list and the one-edit check), `src/words.ts`
   (the word table and the fuzzy lookup), `src/tokenize.ts` (the number-word typos)
-- Tests: `tests/matchUnit.oneEdit.test.ts`, `tests/parseMeasurement.fuzzyTypos.test.ts`,
+- Tests: `tests/matchUnit.oneEdit.test.ts`, `tests/parseMeasurement.fuzzyTypos.test.ts`, `tests/parseMeasurement.dottedI.test.ts`,
   `tests/parseMeasurement.compoundBoundaries.test.ts`,
   `tests/matchUnit.test.ts`, `tests/parseMeasurement.britishUnits.test.ts`,
   `tests/parseMeasurement.completeEntry.test.ts`, `tests/parseMeasurement.completeEntryWork.test.ts`, `tests/numberReading.test.ts`, `tests/parseMeasurement.signedOtherTypeOwnership.test.ts`, `tests/parseMeasurement.signedWeightOwnership.test.ts`, `tests/parseMeasurement.rangeUnits.test.ts`, `tests/parseMeasurement.fuzzyUnits.test.ts`, `tests/matchUnit.closest.test.ts`, `tests/parseMeasurement.calculator.test.ts`, `tests/parseMeasurement.wordedRanges.test.ts`,

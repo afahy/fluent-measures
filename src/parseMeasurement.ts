@@ -7,16 +7,7 @@ import type {
   ParsedValue,
   Unit,
 } from './types';
-import {
-  expression,
-  kindAt,
-  type Part,
-  scan,
-  skip,
-  texts,
-  tokens,
-  wholeNumber,
-} from './expression';
+import { expression, kindAt, type Part, scan, skip, texts, token, tokens } from './expression';
 import { convert, FACTOR, TYPE_CODES, typeOf, UNIT_CODES } from './units';
 import { K, TIGHT, WORDS } from './words';
 
@@ -97,23 +88,23 @@ function prepare(
     return scan(input, fuzzy, () => full(input));
   };
   const full = (input: string): ParsedValue | null => {
-    const [first, dash, second, end] = tokens;
+    const { kind, value } = token();
+    const dash = token(1);
     if (
       dash.kind & K.Hyphen &&
       dash.value === TIGHT &&
-      !end.kind &&
-      first.kind === second.kind &&
-      (first.kind & K.Word
-        ? first.value > 2 && first.value < 9
-        : first.kind & K.Number && !texts[0].includes('.') && /\d$/.test(texts[2]))
-    )
-      return type === 'height' && second.value < 12
-        ? result(input, both(first.value, second.value))
-        : null;
+      !kindAt(3) &&
+      kindAt(2) === kind &&
+      (kind & K.Word
+        ? value > 2 && value < 9
+        : kind & K.Number && !texts[0].includes('.') && /\d$/.test(texts[2]))
+    ) {
+      const inches = tokens[2].value;
+      return type === 'height' && inches < 12 ? result(input, both(value, inches)) : null;
+    }
 
-    const parts = expression();
-    if (!parts)
-      return defaultUnit ? result(input, [{ value: wholeNumber(), unit: defaultUnit }]) : null;
+    const parts = expression(false, defaultUnit);
+    if (!parts) return null;
     const one = result(input, parts);
     if (!one || !kindAt()) return only && one?.type !== only ? null : one;
     const bracket = !!(kindAt() & K.Open);
@@ -186,6 +177,14 @@ export function createMeasurementParser(
   };
 }
 
+const batchParser = (
+  inputs: readonly string[],
+  options: ParseOptions | null | undefined
+): ((input: string) => ParsedValue | null) => {
+  if (!Array.isArray(inputs)) fail('inputs must be an array');
+  return prepare(options)[0];
+};
+
 /**
  * Reads heights or weights from an array of strings, validating `options` once for the batch.
  *
@@ -203,9 +202,8 @@ export function parseMeasurements(
   inputs: readonly string[],
   options: ParseOptions | null | undefined = undefined
 ): (ParsedValue | null)[] {
-  if (!Array.isArray(inputs)) fail('inputs must be an array');
-  const [parse] = prepare(options);
-  return Array.from({ length: inputs.length }, (_, i) => parse((inputs as readonly string[])[i]));
+  const parse = batchParser(inputs, options);
+  return Array.from({ length: inputs.length }, (_, i) => parse(inputs[i]));
 }
 
 /**
@@ -229,10 +227,16 @@ export function parseMeasurementsColumnar(
   inputs: readonly string[],
   options: ParseOptions | null | undefined = undefined
 ): MeasurementColumns {
-  const rows = parseMeasurements(inputs, options!);
-  return {
-    values: new Float64Array(rows.map(row => (row ? row.value : NaN))),
-    units: new Uint8Array(rows.map(row => (row ? UNIT_CODES[row.unit!] : 0))),
-    types: new Uint8Array(rows.map(row => (row ? TYPE_CODES[row.type] : 0))),
-  };
+  const parse = batchParser(inputs, options);
+  const units = new Uint8Array(inputs.length);
+  const values = new Float64Array(units).fill(NaN);
+  const types = new Uint8Array(values.length);
+  values.forEach((_, i) => {
+    const row = parse(inputs[i]);
+    if (!row) return;
+    values[i] = row.value;
+    units[i] = UNIT_CODES[row.unit!];
+    types[i] = TYPE_CODES[row.type];
+  });
+  return { values, units, types };
 }

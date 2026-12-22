@@ -1,15 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import { parseMeasurement, type ParsedValue, type ParseOptions } from '../src';
 import * as expression from '../src/expression';
-import { tokenize } from '../src/tokenize';
 import { countWork, type ParserWork } from './parserWork';
+import { readTokens } from './tokenView';
 
 function parseLong(raw: string, options: ParseOptions): [ParsedValue | null, ParserWork] {
   const [result, work] = countWork(() =>
     parseMeasurement(raw, { maxLength: Infinity, ...options })
   );
   expect(work.scans).toBe(1);
-  expect(work.reads).toBeLessThan(40);
+  expect(work.tokens).toBeLessThanOrEqual(6);
+  expect(work.reads).toBeLessThan(60);
   return [result, work];
 }
 
@@ -81,13 +82,13 @@ describe('early rejection', () => {
     ['\uFF00 5 ft', {}],
     ['\uFF5F 5 ft', {}],
   ] as [string, ParseOptions, string?][])(
-    'rejects case %# at the first unknown word or after a few tokens',
+    'rejects case %# after reading at most two tokens',
     (raw, options) => {
       const [result, work] = parseLong(raw, options);
       expect(result).toBeNull();
+      expect(work.tokens).toBeLessThanOrEqual(2);
       expect(work.reads).toBeLessThan(20);
-      const known = raw.startsWith(';;') ? 200_000 : 0;
-      expect(work.lookups - known).toBeLessThanOrEqual(work.tokens || 3);
+      expect(work.lookups).toBeLessThanOrEqual(options.fuzzy ? 4 : 2);
     }
   );
 });
@@ -107,7 +108,8 @@ describe('invalid inputs with a valid prefix', () => {
     (raw, options) => {
       const [result, work] = parseLong(raw, options);
       expect(result).toBeNull();
-      expect(work.lookups).toBe(work.tokens || 2);
+      expect(work.tokens).toBeLessThanOrEqual(4);
+      expect(work.lookups).toBeLessThanOrEqual(4);
     }
   );
 });
@@ -127,19 +129,23 @@ describe('unusual prefixes', () => {
 
 describe('long invalid inputs with a valid prefix', () => {
   it.each([
-    ['kg-1;'.repeat(120_000), {}, 480_000],
-    [`kg-1;${'a'.repeat(10_000)}`, {}, 5],
-    ['1’'.repeat(100_000), {}, 200_000],
-    [`ｋg-1;${'a'.repeat(10_000)}`, {}, 5],
-    ['kg-1;'.repeat(120_000), { fuzzy: true }, 480_000],
-    [`kg-1;${'a'.repeat(10_000)}`, { fuzzy: true }, 7],
-    [`70 kg ;${'1'.repeat(10_000)}`, { fuzzy: true }, 4],
+    ['kg-1;'.repeat(120_000), {}, 4],
+    [`kg-1;${'a'.repeat(10_000)}`, {}, 4],
+    ['1’'.repeat(100_000), {}, 4],
+    [`5 ft${';'.repeat(200_000)}`, {}, 4],
+    [`5 ft${';'.repeat(200_000)}`, { type: 'height' }, 4],
+    [`5 ft;${'70 kg;'.repeat(50_000)}`, { type: 'weight' }, 6],
+    [`ｋg-1;${'a'.repeat(10_000)}`, {}, 4],
+    ['kg-1;'.repeat(120_000), { fuzzy: true }, 4],
+    [`kg-1;${'a'.repeat(10_000)}`, { fuzzy: true }, 4],
+    [`70 kg ;${'1'.repeat(10_000)}`, { fuzzy: true }, 3],
   ] as [string, ParseOptions, number][])(
-    'looks up each word of case %# at most once and stops at an unknown word',
-    (raw, options, lookups) => {
+    'stops reading case %# once no result is possible',
+    (raw, options, tokens) => {
       const [result, work] = parseLong(raw, options);
       expect(result).toBeNull();
-      expect(work.lookups).toBe(lookups);
+      expect(work.tokens).toBeLessThanOrEqual(tokens);
+      expect(work.lookups).toBeLessThanOrEqual(tokens);
     }
   );
 
@@ -151,6 +157,7 @@ describe('long invalid inputs with a valid prefix', () => {
     (raw, options) => {
       const [result, work] = parseLong(raw, options);
       expect(result).toBeNull();
+      expect(work.tokens).toBe(4);
       expect(work.lookups).toBe(4);
     }
   );
@@ -168,13 +175,14 @@ describe('an error in a built-in function', () => {
     } finally {
       normalize.mockRestore();
     }
-    expect(tokenize('５ kg')?.[1]).toEqual(['5', 'kg']);
+    expect(readTokens('５ kg')[1]).toEqual(['5', 'kg']);
   });
 
   it('leaves no tokens after an error in the grammar', () => {
     expect.assertions(5);
     expect(() =>
       expression.scan('5 ft', false, () => {
+        expression.token(1);
         expect(expression.texts).toEqual(['5', 'ft']);
         throw new Error('boom');
       })
