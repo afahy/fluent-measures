@@ -1,23 +1,28 @@
 import { describe, it, expect } from 'vitest';
-import { tokenTags } from './tokenView';
+import { hyphenJoins, tokenTags } from './tokenView';
 
 describe('complete-entry tokens', () => {
   it('retains explicit inch-unit identity separately from an ASCII entry close', () => {
-    expect(tokenTags('"5′11″"')).toEqual([
-      'mark:in',
-      'int:5:1',
-      'mark:ft',
-      'int:11:2',
-      'mark:in',
-      'mark:in',
-    ]);
-    expect(tokenTags('"5ʹ11ʺ')).toEqual(['mark:in', 'int:5:1', 'mark:ft', 'int:11:2', 'mark:in']);
-    expect(tokenTags('"5\'11"')).toEqual(['mark:in', 'int:5:1', 'mark:ft', 'int:11:2', 'mark:in']);
-    expect(tokenTags('″:72')).toEqual(['mark:in', ':', 'int:72:2']);
-    expect(tokenTags('72″1/2')).toEqual(['int:72:2', 'mark:in', 'int:1:1', '/', 'int:2:1']);
-    expect(tokenTags('‘5’ 11″')).toEqual(['other', 'int:5:1', 'mark:ft', 'int:11:2', 'mark:in']);
-    expect(tokenTags("72''")).toEqual(['int:72:2', 'mark:in']);
-    expect(tokenTags(`"5'11''`)).toEqual(['mark:in', 'int:5:1', 'mark:ft', 'int:11:2', 'mark:in']);
+    expect(tokenTags('"5′11″"')).toEqual(
+      hyphenJoins(['mark:in', 'int:5:1', 'mark:ft', 'int:11:2', 'mark:in', 'mark:in'])
+    );
+    expect(tokenTags('"5ʹ11ʺ')).toEqual(
+      hyphenJoins(['mark:in', 'int:5:1', 'mark:ft', 'int:11:2', 'mark:in'])
+    );
+    expect(tokenTags('"5\'11"')).toEqual(
+      hyphenJoins(['mark:in', 'int:5:1', 'mark:ft', 'int:11:2', 'mark:in'])
+    );
+    expect(tokenTags('″:72')).toEqual(hyphenJoins(['mark:in', ':', 'int:72:2']));
+    expect(tokenTags('72″1/2')).toEqual(
+      hyphenJoins(['int:72:2', 'mark:in', 'int:1:1', '/', 'int:2:1'])
+    );
+    expect(tokenTags('‘5’ 11″')).toEqual(
+      hyphenJoins(['other', 'int:5:1', 'mark:ft', 'int:11:2', 'mark:in'])
+    );
+    expect(tokenTags("72''")).toEqual(hyphenJoins(['int:72:2', 'mark:in']));
+    expect(tokenTags(`"5'11''`)).toEqual(
+      hyphenJoins(['mark:in', 'int:5:1', 'mark:ft', 'int:11:2', 'mark:in'])
+    );
   });
   it.each([
     ['‘5’', ['other', 'int:5:1', 'mark:ft']],
@@ -31,7 +36,7 @@ describe('complete-entry tokens', () => {
     ['“72” 60 inches', ['other', 'int:72:2', 'mark:in', 'int:60:2', 'unit:in']],
     ['“72”60 cm', ['other', 'int:72:2', 'mark:in', 'int:60:2', 'unit:cm']],
   ])('writes the closing quote in %s as a mark', (raw, expected) => {
-    expect(tokenTags(raw)).toEqual(expected);
+    expect(tokenTags(raw)).toEqual(hyphenJoins(expected));
   });
 
   it.each([
@@ -52,8 +57,8 @@ describe('complete-entry tokens', () => {
     ['12,345,678.9 lbs', ['dec:12345678.9', 'unit:lb']],
     ['-72,5 kg', ['-', 'dec:72.5', 'unit:kg']],
     ['-1,000 lbs', ['-', 'int:1000:4', 'unit:lb']],
-    ['12,34,567 kg', []],
-    ['1234,567 kg', []],
+    ['12,34,567 kg', ['other', 'unit:kg']],
+    ['1234,567 kg', ['other', 'unit:kg']],
     ['weight, 72 kg', ['weight', ',', 'int:72:2', 'unit:kg']],
     ['72, kg', ['int:72:2', ',', 'unit:kg']],
     ['72, 5 kg', ['int:72:2', ',', 'int:5:1', 'unit:kg']],
@@ -96,43 +101,42 @@ describe('complete-entry tokens', () => {
     ['70 kg 🧊', ['int:70:2', 'unit:kg', 'other']],
     ['I’m 70 kg', ["i'm", 'int:70:2', 'unit:kg']],
   ])('retains the full normalized token sequence in %s', (raw, expected) => {
-    expect(tokenTags(raw)).toEqual(expected);
+    expect(tokenTags(raw)).toEqual(hyphenJoins(expected));
   });
 
-  it('retains adjacency and spacing via TF_ADJ', () => {
-    expect(tokenTags('5 ft-11', false, true)).toEqual(['int:5:1', 'unit:ft', '^-', '^int:11:2']);
-    expect(tokenTags('5 ft -11', false, true)).toEqual(['int:5:1', 'unit:ft', '-', '^int:11:2']);
+  it('retains adjacency and spacing', () => {
+    expect(tokenTags('5 ft-11', false, true)).toEqual(
+      hyphenJoins(['int:5:1', 'unit:ft', '^-', '^int:11:2'])
+    );
+    expect(tokenTags('5 ft -11', false, true)).toEqual(
+      hyphenJoins(['int:5:1', 'unit:ft', '-', '^int:11:2'])
+    );
   });
 
   it('retains a number word period as punctuation without changing unit labels', () => {
-    expect(tokenTags('in: seventy three.', false, true)).toEqual([
-      'unit:in!',
-      '^:',
-      'word:70',
-      'word:3',
-      '^.',
-    ]);
-    expect(tokenTags('kg one hundred.')).toEqual(['unit:kg', 'word:1', 'mult:100', '.']);
-    expect(tokenTags('pounds six and a half.')).toEqual([
-      'unit:lb',
-      'word:6',
-      'and',
-      'a',
-      'half',
-      '.',
-    ]);
-    expect(tokenTags('in. 73')).toEqual(['unit.in', 'int:73:2']);
-    expect(tokenTags('kg mystery.')).toEqual(['unit:kg', 'other.']);
-    expect(tokenTags('kg seventy two..')).toEqual(['unit:kg', 'word:70', 'word:2', '.', '.']);
+    expect(tokenTags('in: seventy three.', false, true)).toEqual(
+      hyphenJoins(['unit:in!', '^:', 'word:70', 'word:3', '^.'])
+    );
+    expect(tokenTags('kg one hundred.')).toEqual(
+      hyphenJoins(['unit:kg', 'word:1', 'mult:100', '.'])
+    );
+    expect(tokenTags('pounds six and a half.')).toEqual(
+      hyphenJoins(['unit:lb', 'word:6', 'and', 'a', 'half', '.'])
+    );
+    expect(tokenTags('in. 73')).toEqual(hyphenJoins(['unit.in', 'int:73:2']));
+    expect(tokenTags('kg mystery.')).toEqual(hyphenJoins(['unit:kg', 'other.']));
+    expect(tokenTags('kg seventy two..')).toEqual(
+      hyphenJoins(['unit:kg', 'word:70', 'word:2', '.', '.'])
+    );
   });
 
   it('retains one period after a complete decimal without splitting malformed dot runs', () => {
-    expect(tokenTags('kg 72.5.', false, true)).toEqual(['unit:kg', 'dec:72.5', '^.']);
-    expect(tokenTags('kg: ½.')).toEqual(['unit:kg', ':', 'dec:0.5', '.']);
-    expect(tokenTags('kg .5.')).toEqual(['unit:kg', 'dec:0.5', '.']);
-    expect(tokenTags('72. kg')).toEqual(['tdot:72', 'unit:kg']);
-    expect(tokenTags('kg 72.5..')).toEqual(['unit:kg', 'other.']);
-    expect(tokenTags('kg 72..5.')).toEqual(['unit:kg', 'other.']);
-    expect(tokenTags('kg mystery.')).toEqual(['unit:kg', 'other.']);
+    expect(tokenTags('kg 72.5.', false, true)).toEqual(hyphenJoins(['unit:kg', 'dec:72.5', '^.']));
+    expect(tokenTags('kg: ½.')).toEqual(hyphenJoins(['unit:kg', ':', 'dec:0.5', '.']));
+    expect(tokenTags('kg .5.')).toEqual(hyphenJoins(['unit:kg', 'dec:0.5', '.']));
+    expect(tokenTags('72. kg')).toEqual(hyphenJoins(['tdot:72', 'unit:kg']));
+    expect(tokenTags('kg 72.5..')).toEqual(hyphenJoins(['unit:kg', 'other.']));
+    expect(tokenTags('kg 72..5.')).toEqual(hyphenJoins(['unit:kg', 'other.']));
+    expect(tokenTags('kg mystery.')).toEqual(hyphenJoins(['unit:kg', 'other.']));
   });
 });

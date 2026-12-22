@@ -67,6 +67,19 @@ Mitigations:
 - `tests/unicodeFuzz.test.ts` gives the parser random strings from all of Unicode, with runs of up
   to 100,000 characters. It fails when a parse throws or its CPU time is too high. The `fuzz` job in
   `.github/workflows/nightly.yml` runs it with more strings and a new seed each night.
+- A regular expression in `src/tokenize.ts` with an unbounded loop has no `u` flag and no capture
+  group in the loop, because V8 then stores no state for each character and throws no `RangeError`
+  on a long string. `tests/hugeInputs.test.ts` gives the built package strings of 4 to 24 million
+  characters, and fails when a parse throws.
+- The tokenizer rewrites the first 9,000 characters, and reads more only when the grammar needs the
+  text after them. The grammar stops at the first word that cannot continue the entry, reads a
+  second number only after a unit that has a smaller unit, and keeps one token for the digits after
+  `point`. See `src/tokenize.ts` and `src/expression.ts`. `tests/tokenize.longInputs.test.ts`,
+  `tests/leadingRejectWork.test.ts` and `tests/numberReadingWork.test.ts` count this work.
+  `tests/hugeInputs.test.ts` parses strings of about 1.5 million characters with a heap limit of
+  24 MB.
+- `parseMeasurementsColumnar` keeps no result objects. `tests/hugeInputs.test.ts` parses a million
+  rows with a heap limit of 64 MB.
 - CodeQL scans `main` with queries for slow regular expressions (`js/redos` and
   `js/polynomial-redos`). Threat 4 says how CodeQL runs.
 - `tests/regexBacktracking.test.ts` checks each regular expression literal and `RegExp` call in `src/`
@@ -87,7 +100,8 @@ Gaps:
   indirect constructor lookup with a dynamic property key (such as `globalThis[name]`). For some
   regular expressions with a lookaround, `recheck` searches for an attack string and gives no proof
   that none exists.
-- No test measures memory.
+- The memory tests cover only `parseMeasurementsColumnar` and the strings that they list. A valid
+  entry of millions of characters still needs memory for its complete text.
 - The limit applies to each string element, not to the number of calls or batch size. For
   `parseMeasurements` and `parseMeasurementsColumnar`, the parser allocates output arrays of size
   `inputs.length` and parses all elements synchronously; callers control the input array size and
@@ -143,14 +157,21 @@ Mitigations:
   `tests/parseMeasurement.createParser.test.ts`.
 - An error message of the parser does not repeat an unknown value. When two valid options conflict,
   the message can name the unit and the type.
-- The unit tables that check an option have no prototype, so `__proto__` and `constructor` are not
-  units. See `src/units.ts`. Per-parser caches use a `Map`, so prototype property names cannot
-  collide with cached entries.
+- The parser compares a unit option with the own property names of the unit table, so `__proto__`
+  and `constructor` are not units. See `src/parseMeasurement.ts` and `src/units.ts`. The word table
+  and the per-parser caches use a `Map`, so prototype property names cannot collide with a word or
+  a cached entry.
 - The parser reads each option one time per call (once at creation for `createMeasurementParser`,
   and once per batch for `parseMeasurements` and `parseMeasurementsColumnar`). An option getter
   that throws, or that calls the parser, does not change a later result.
   `tests/parseMeasurement.callIsolation.test.ts`, `tests/parseMeasurement.createParser.test.ts` and
   `tests/parseMeasurements.test.ts` test this.
+- A numeric property that other code adds to `Object.prototype`, `Array.prototype` or
+  `String.prototype` does not change how the parser reads a text. The parser reads no character
+  after the end of a string, and links its tokens without an array. A parse that runs inside a
+  patched `RegExp.prototype.exec` does not change the parse around it, because no regular
+  expression keeps a position between two calls. `tests/parseMeasurement.callIsolation.test.ts` and
+  `tests/hugeInputs.test.ts` test this.
 
 Gaps:
 

@@ -1,8 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
-import { parseMeasurement, type ParseOptions } from '../src';
-import * as tokenizeModule from '../src/tokenize';
+import { parseMeasurement, type ParsedValue, type ParseOptions } from '../src';
+import * as expression from '../src/expression';
+import { countWork, type ParserWork } from './parserWork';
+import { readTokens, textsAfter } from './tokenView';
 
-describe('early rejection skips tokenization', () => {
+function parseLong(raw: string, options: ParseOptions): [ParsedValue | null, ParserWork] {
+  const [result, work] = countWork(() =>
+    parseMeasurement(raw, { maxLength: Infinity, ...options })
+  );
+  expect(work.scans).toBe(1);
+  expect(work.tokens).toBeLessThanOrEqual(6);
+  expect(work.reads).toBeLessThan(60);
+  return [result, work];
+}
+
+describe('early rejection', () => {
   it.each([
     ['', {}],
     ['   \t\n\r\v\f\u00A0\u3000', {}],
@@ -70,20 +82,18 @@ describe('early rejection skips tokenization', () => {
     ['\uFF00 5 ft', {}],
     ['\uFF5F 5 ft', {}],
   ] as [string, ParseOptions, string?][])(
-    'rejects case %# before opening the tokenizer',
+    'rejects case %# after reading at most two tokens',
     (raw, options) => {
-      const open = vi.spyOn(tokenizeModule, 'openTokens');
-      try {
-        expect(parseMeasurement(raw, options)).toBeNull();
-        expect(open).not.toHaveBeenCalled();
-      } finally {
-        open.mockRestore();
-      }
+      const [result, work] = parseLong(raw, options);
+      expect(result).toBeNull();
+      expect(work.tokens).toBeLessThanOrEqual(2);
+      expect(work.reads).toBeLessThan(20);
+      expect(work.lookups).toBeLessThanOrEqual(options.fuzzy ? 4 : 2);
     }
   );
 });
 
-describe('lazy scanning bounds token reads on valid-prefix invalid inputs', () => {
+describe('invalid inputs with a valid prefix', () => {
   it.each([
     ['kg-1;'.repeat(120_000), {}],
     ['kg-1;'.repeat(120_000), { fuzzy: true }],
@@ -94,26 +104,17 @@ describe('lazy scanning bounds token reads on valid-prefix invalid inputs', () =
     [`(hello ${'word '.repeat(20_000)})`, {}],
     [`12 stone ${'word '.repeat(20_000)}`, {}],
   ] as [string, ParseOptions][])(
-    'scans only a small prefix of tokens for case %#',
+    'reads only a small prefix of tokens for case %#',
     (raw, options) => {
-      const adv = vi.spyOn(tokenizeModule, 'advance');
-      const peek = vi.spyOn(tokenizeModule, 'peekKind');
-      const close = vi.spyOn(tokenizeModule, 'closeTokens');
-      try {
-        expect(parseMeasurement(raw, { ...options, maxLength: Infinity })).toBeNull();
-        expect(adv.mock.calls.length + peek.mock.calls.length).toBeGreaterThan(0);
-        expect(adv.mock.calls.length + peek.mock.calls.length).toBeLessThan(20);
-        expect(close).toHaveBeenCalledTimes(1);
-      } finally {
-        adv.mockRestore();
-        peek.mockRestore();
-        close.mockRestore();
-      }
+      const [result, work] = parseLong(raw, options);
+      expect(result).toBeNull();
+      expect(work.tokens).toBeLessThanOrEqual(4);
+      expect(work.lookups).toBeLessThanOrEqual(4);
     }
   );
 });
 
-describe('early admission preserves legacy quirky prefixes', () => {
+describe('unusual prefixes', () => {
   it.each([
     ['↉-5', { type: 'height' }],
     ['ft.5', {}],
@@ -121,59 +122,30 @@ describe('early admission preserves legacy quirky prefixes', () => {
     ['kilo5.5', { fuzzy: true }],
     ['kil5.5', { fuzzy: true }],
     ['poun..5', { fuzzy: true }],
-  ] as [string, ParseOptions][])('admits %j to the tokenizer', (raw, options) => {
-    const open = vi.spyOn(tokenizeModule, 'openTokens');
-    try {
-      expect(parseMeasurement(raw, options)).not.toBeNull();
-      expect(open).toHaveBeenCalledTimes(1);
-    } finally {
-      open.mockRestore();
-    }
+  ] as [string, ParseOptions][])('reads a measurement from %j', (raw, options) => {
+    expect(parseLong(raw, options)[0]).not.toBeNull();
   });
 });
 
-describe('lazy chunking bounds characters scanned on valid-prefix invalid inputs', () => {
+describe('long invalid inputs with a valid prefix', () => {
   it.each([
-    ['kg-1;'.repeat(120_000), {}, 0],
-    [`kg-1;${'a'.repeat(10_000)}`, {}, 0],
-    ['1’'.repeat(100_000), {}, 0],
-    [`ｋg-1;${'a'.repeat(10_000)}`, {}, 64],
-    ['kg-1;'.repeat(120_000), { fuzzy: true }, 0],
-    [`kg-1;${'a'.repeat(10_000)}`, { fuzzy: true }, 0],
-    [`70 kg ;${'1'.repeat(10_000)}`, { fuzzy: true }, 0],
+    ['kg-1;'.repeat(120_000), {}, 4],
+    [`kg-1;${'a'.repeat(10_000)}`, {}, 4],
+    ['1’'.repeat(100_000), {}, 4],
+    [`5 ft${';'.repeat(200_000)}`, {}, 4],
+    [`5 ft${';'.repeat(200_000)}`, { type: 'height' }, 4],
+    [`5 ft;${'70 kg;'.repeat(50_000)}`, { type: 'weight' }, 6],
+    [`ｋg-1;${'a'.repeat(10_000)}`, {}, 4],
+    ['kg-1;'.repeat(120_000), { fuzzy: true }, 4],
+    [`kg-1;${'a'.repeat(10_000)}`, { fuzzy: true }, 4],
+    [`70 kg ;${'1'.repeat(10_000)}`, { fuzzy: true }, 3],
   ] as [string, ParseOptions, number][])(
-    'scans bounded chunks and characters for case %#',
-    (raw, options, expectedMaxEnd) => {
-      let maxEnd = 0;
-      let maxReadIdx = -1;
-      const originalSlice = String.prototype.slice;
-      const originalCharCodeAt = String.prototype.charCodeAt;
-      const sliceSpy = vi.spyOn(String.prototype, 'slice').mockImplementation(function (
-        this: string,
-        start?: number,
-        end?: number
-      ) {
-        if (this === raw) {
-          maxEnd = Math.max(maxEnd, end ?? this.length);
-        }
-        return originalSlice.call(this, start, end);
-      });
-      const charSpy = vi.spyOn(String.prototype, 'charCodeAt').mockImplementation(function (
-        this: string,
-        index: number
-      ) {
-        if (this === raw && index > maxReadIdx) maxReadIdx = index;
-        return originalCharCodeAt.call(this, index);
-      });
-      try {
-        expect(parseMeasurement(raw, { ...options, maxLength: Infinity })).toBeNull();
-        expect(maxEnd).toBe(expectedMaxEnd);
-        expect(maxReadIdx).toBeGreaterThanOrEqual(0);
-        expect(maxReadIdx).toBeLessThan(64);
-      } finally {
-        sliceSpy.mockRestore();
-        charSpy.mockRestore();
-      }
+    'stops reading case %# once no result is possible',
+    (raw, options, tokens) => {
+      const [result, work] = parseLong(raw, options);
+      expect(result).toBeNull();
+      expect(work.tokens).toBeLessThanOrEqual(tokens);
+      expect(work.lookups).toBeLessThanOrEqual(tokens);
     }
   );
 
@@ -181,57 +153,41 @@ describe('lazy chunking bounds characters scanned on valid-prefix invalid inputs
     [`5 ft (${'é'.repeat(2000)}`, { type: 'weight', maxLength: Infinity }],
     [`70 kg (${'é'.repeat(2000)}`, { type: 'height', maxLength: Infinity }],
   ] as [string, ParseOptions][])(
-    'scans an unclosed trailing bracket run only once for case %#',
+    'stops at the unknown word in the unclosed bracket of case %#',
     (raw, options) => {
-      let reads = 0;
-      const originalCharCodeAt = String.prototype.charCodeAt;
-      const charSpy = vi.spyOn(String.prototype, 'charCodeAt').mockImplementation(function (
-        this: string,
-        index: number
-      ) {
-        if (this === raw) reads++;
-        return originalCharCodeAt.call(this, index);
-      });
-      try {
-        expect(parseMeasurement(raw, options)).toBeNull();
-        expect(reads).toBeLessThan(3000);
-      } finally {
-        charSpy.mockRestore();
-      }
+      const [result, work] = parseLong(raw, options);
+      expect(result).toBeNull();
+      expect(work.tokens).toBe(4);
+      expect(work.lookups).toBe(4);
     }
   );
 });
 
-describe('tokenizer cleanup on normalization error', () => {
-  it('closes module state when chunk normalization throws in parseMeasurement', () => {
-    const close = vi.spyOn(tokenizeModule, 'closeTokens');
-    const fromCharCode = vi.spyOn(String, 'fromCharCode').mockImplementationOnce(() => {
+describe('an error in a built-in function', () => {
+  it('leaves no tokens after an error during normalization', () => {
+    const normalize = vi.spyOn(String.prototype, 'normalize').mockImplementationOnce(() => {
       throw new Error('boom');
     });
     try {
       expect(() => parseMeasurement('５ kg')).toThrow('boom');
-      expect(close).toHaveBeenCalledTimes(1);
-      expect(parseMeasurement('5 ft')).toMatchObject({ value: 5, unit: 'ft' });
+      expect(expression.at).toBeUndefined();
+      expect(parseMeasurement('5 ft.')).toMatchObject({ value: 5, unit: 'ft' });
     } finally {
-      fromCharCode.mockRestore();
-      close.mockRestore();
+      normalize.mockRestore();
     }
+    expect(readTokens('５ kg')[1]).toEqual(['5', 'kg']);
   });
 
-  it('releases module buffers after tokenize returns or throws', () => {
-    const fromCharCode = vi.spyOn(String, 'fromCharCode').mockImplementationOnce(() => {
-      throw new Error('boom');
-    });
-    try {
-      expect(() => tokenizeModule.tokenize('５ kg')).toThrow('boom');
-      expect(tokenizeModule.curKind()).toBe(tokenizeModule.T_EOF);
-      expect(tokenizeModule.tokenize('5 ft')).toEqual([
-        { kind: tokenizeModule.T_INT, value: 5, meta: 1 << 4 },
-        { kind: tokenizeModule.T_UNIT, value: tokenizeModule.U_FT, meta: 0 },
-      ]);
-      expect(tokenizeModule.curKind()).toBe(tokenizeModule.T_EOF);
-    } finally {
-      fromCharCode.mockRestore();
-    }
+  it('leaves no tokens after an error in the grammar', () => {
+    expect.assertions(4);
+    expect(() =>
+      expression.scan('5 ft', false, () => {
+        expression.token(1);
+        expect(textsAfter(expression.at)).toEqual(['5', 'ft']);
+        throw new Error('boom');
+      })
+    ).toThrow('boom');
+    expect(expression.at).toBeUndefined();
+    expect(parseMeasurement('5 ft.')).toMatchObject({ value: 5, unit: 'ft' });
   });
 });

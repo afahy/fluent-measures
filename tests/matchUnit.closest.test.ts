@@ -1,19 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../src/units', () => ({
-  UNIT_ALIASES: {
-    height: [
-      ['ft', 'measurxx'],
-      ['in', 'measures'],
-      ['cm', 'measurex'],
-      ['m', 'measuxex'],
-    ],
-  },
-  FUZZY_TYPOS: new Map(),
-  UNIT_TYPES: { ft: 'height', in: 'height', cm: 'height', m: 'height' },
-}));
+vi.mock('../src/units', async importActual => {
+  const names = { measurxx: 'ft', measures: 'in', measurex: 'cm', measuxex: 'm' } as const;
+  return {
+    ...(await importActual<typeof import('../src/units')>()),
+    NAMES: names,
+    FUZZY_NAMES: Object.keys(names),
+  };
+});
 
-import { matchUnit } from '../src/matchUnit';
+import { matchUnit } from './matchUnit';
 
 describe('closest fuzzy unit', () => {
   it('prefers an exact alias over earlier fuzzy candidates', () => {

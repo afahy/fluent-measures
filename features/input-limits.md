@@ -13,6 +13,10 @@ input length limit. The public TypeScript input parameter stays `string`.
   boundary is accepted; trailing spaces count before trimming or normalization.
 - A custom `maxLength` accepts numbers of at least 1, including fractions, or `Infinity` to
   disable the limit. Each string above the limit returns `null` after options are validated.
+- With `maxLength: Infinity`, entries of millions of characters give the same result as short ones,
+  without a `RangeError`: long comma groups, letters outside ASCII, long digit runs and fractions
+  with long numbers. A long text that isn't a measurement is rejected with little work, and
+  repeated letters, marks, units or spoken digits need less than 24 MiB of heap.
 - Invalid `maxLength` values throw an error whose message doesn't contain the supplied value.
   Options validation also runs for empty and overlong strings. Null options throw for all string
   input. Runtime empty strings and null `type`/`normalizedUnit` values remain absent. The order is options
@@ -29,7 +33,8 @@ input length limit. The public TypeScript input parameter stays `string`.
 - Source: `src/parseMeasurement.ts`, `src/types.ts`
 - Tests: `tests/parseMeasurement.nullOptionSentinels.test.ts`, `tests/parseMeasurement.defaultUnit.test.ts`, `tests/parseMeasurement.compactUnits.test.ts`, `tests/parseMeasurement.calculator.test.ts`,
   `tests/parseMeasurement.inputLimits.test.ts`, `tests/parseMeasurement.callIsolation.test.ts`,
-  `tests/timing.test.ts`
+  `tests/hugeInputs.test.ts`, `tests/tokenize.longInputs.test.ts`,
+  `tests/leadingRejectWork.test.ts`, `tests/timing.test.ts`
 - The existing long-input tests use `maxLength: Infinity` to continue exercising parsing and
   performance with their original inputs, expected results and time limits.
 - The corpus's surrounding-text length boundary and override entries cover the string inputs.

@@ -8,30 +8,22 @@ import { fullInventory, mutantKey } from './mutation-inventory.mjs';
 
 const parser = 'src/parseMeasurement.ts';
 const tokenizer = 'src/tokenize.ts';
-const vocab = 'src/vocab.ts';
+const grammar = 'src/expression.ts';
 const units = 'src/units.ts';
-const numberSpan = 'src/numberSpan.ts';
-const wordsToNumber = 'src/wordsToNumber.ts';
+const words = 'src/words.ts';
 const splits = {
-  [tokenizer]: [
-    ['1'],
-    ['2', 'function checkUnitPreceding('],
-    ['4', 'function scanOther('],
-    ['3', 'function scanPiece('],
-    ['5', 'export function openTokens('],
-  ],
-  [parser]: [
-    ['4'],
-    ['10', 'function canStart('],
-    ['11', 'function writeExp('],
+  [tokenizer]: [['1'], ['2', 'function read('], ['3', 'export function tokenize(']],
+  [parser]: [['4'], ['10', 'function prepare('], ['11', 'export function parseMeasurement(']],
+  [grammar]: [
+    ['7'],
     ['12', 'function readNumber('],
+    ['8', 'function readUnit('],
+    ['5', 'export function expression('],
   ],
-  [vocab]: [['7'], ['8', 'export const isHotMark =']],
 };
 const wholeFiles = {
   [units]: '6',
-  [numberSpan]: '9',
-  [wordsToNumber]: '9',
+  [words]: '9',
 };
 const others = '5';
 export const shards = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'];

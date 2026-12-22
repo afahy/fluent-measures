@@ -1,7 +1,7 @@
 {
   "run": "fixture-head",
   "attempt": 1,
-  "inventory": "a44acf6d38aa51556f19c89d4fa1a8f8f8acef913c3455c688bbfc796fa4258f",
+  "inventory": "5990687ba4228e3314a45e52344e868c545fb650d37ec021d58863dd1859db69",
   "shard": "4",
   "state": "complete",
   "report": {
@@ -73,55 +73,7 @@
             }
           }
         ],
-        "source": "export const negate = (value: boolean) => !value;\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nexport const edge = true;\nfunction canStart(value: boolean) { return !value; }\nfunction writeExp(value: boolean) { return !value; }\nexport function parseMeasurement(n: number) { return n > 0 ? 1 : 0; }\nfunction readNumber(value: boolean) { return !value; }\nexport { canStart, writeExp, readNumber };\n"
-      },
-      "src/tokenize.ts": {
-        "language": "typescript",
-        "mutants": [
-          {
-            "id": "3",
-            "mutatorName": "BlockStatement",
-            "replacement": "{}",
-            "statusReason": "expected undefined to be false // Object.is equality",
-            "status": "Killed",
-            "static": false,
-            "testsCompleted": 1,
-            "killedBy": ["10"],
-            "coveredBy": ["10"],
-            "location": {
-              "end": {
-                "column": 54,
-                "line": 3
-              },
-              "start": {
-                "column": 36,
-                "line": 3
-              }
-            }
-          },
-          {
-            "id": "4",
-            "mutatorName": "BooleanLiteral",
-            "replacement": "value",
-            "statusReason": "expected true to be false // Object.is equality",
-            "status": "Killed",
-            "static": false,
-            "testsCompleted": 1,
-            "killedBy": ["10"],
-            "coveredBy": ["10"],
-            "location": {
-              "end": {
-                "column": 51,
-                "line": 3
-              },
-              "start": {
-                "column": 45,
-                "line": 3
-              }
-            }
-          }
-        ],
-        "source": "export const tokenize = (value: boolean) => !value;\nfunction checkUnitPreceding(value: boolean) { return !value; }\nfunction scanOther(value: boolean) { return !value; }\nfunction scanPiece(value: boolean) { return !value; }\nexport function openTokens(value: boolean) { return !value; }\nexport { checkUnitPreceding, scanOther, scanPiece };\n"
+        "source": "export const negate = (value: boolean) => !value;\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nexport const edge = true;\nfunction prepare(value: boolean) { return !value; }\nexport function parseMeasurement(n: number) { return n > 0 ? 1 : 0; }\nexport function createParser(value: boolean) { return !value; }\nexport { prepare };\n"
       }
     },
     "schemaVersion": "1.0",
@@ -143,70 +95,62 @@
           },
           {
             "id": "2",
-            "name": "picks"
+            "name": "prepares"
           },
           {
             "id": "3",
-            "name": "tokenizes"
+            "name": "picks"
           },
           {
             "id": "4",
-            "name": "explains"
+            "name": "creates"
           },
           {
             "id": "5",
-            "name": "other"
+            "name": "splits"
           },
           {
             "id": "6",
-            "name": "starts"
-          },
-          {
-            "id": "7",
-            "name": "writes"
-          },
-          {
-            "id": "8",
             "name": "reads"
           },
           {
+            "id": "7",
+            "name": "tokenizes"
+          },
+          {
+            "id": "8",
+            "name": "skips"
+          },
+          {
             "id": "9",
-            "name": "checks unit preceding"
+            "name": "reads numbers"
           },
           {
             "id": "10",
-            "name": "scans other tokens"
+            "name": "reads units"
           },
           {
             "id": "11",
-            "name": "scans pieces"
+            "name": "reads expressions"
           },
           {
             "id": "12",
-            "name": "opens tokens"
-          },
-          {
-            "id": "13",
-            "name": "builds trie"
-          },
-          {
-            "id": "14",
-            "name": "checks marks"
-          },
-          {
-            "id": "15",
             "name": "converts units"
           },
           {
-            "id": "16",
-            "name": "reads span"
+            "id": "13",
+            "name": "knows words"
           },
           {
-            "id": "17",
-            "name": "reads words"
+            "id": "14",
+            "name": "explains"
+          },
+          {
+            "id": "15",
+            "name": "other"
           }
         ],
-        "source": "import { expect, it } from 'vitest';\nimport { negate, edge, parseMeasurement as pick, canStart, writeExp, readNumber } from '../src/parseMeasurement';\nimport { tokenize, checkUnitPreceding, scanOther, scanPiece, openTokens } from '../src/tokenize';\nimport { ensureTrie, isHotMark } from '../src/vocab';\nimport { unit } from '../src/units';\nimport { span } from '../src/numberSpan';\nimport { words } from '../src/wordsToNumber';\nimport { explained } from '../src/explained';\nimport { other } from '../src/other';\nconst inverts = (invert: (value: boolean) => boolean): void => {\n  expect(invert(true)).toBe(false);\n  expect(invert(false)).toBe(true);\n};\nit('negates', () => { inverts(negate); });\nit('edge', () => { expect(edge).toBe(true); });\nit('picks', () => { expect(pick(1)).toBeDefined(); });\nit('tokenizes', () => { inverts(tokenize); });\nit('explains', () => { expect(explained).toBe(true); });\nit('other', () => { inverts(other); });\nit('starts', () => { inverts(canStart); });\nit('writes', () => { inverts(writeExp); });\nit('reads', () => { inverts(readNumber); });\nit('checks unit preceding', () => { inverts(checkUnitPreceding); });\nit('scans other tokens', () => { inverts(scanOther); });\nit('scans pieces', () => { inverts(scanPiece); });\nit('opens tokens', () => { inverts(openTokens); });\nit('builds trie', () => { inverts(ensureTrie); });\nit('checks marks', () => { inverts(isHotMark); });\nit('converts units', () => { inverts(unit); });\nit('reads span', () => { inverts(span); });\nit('reads words', () => { inverts(words); });\n"
+        "source": "import { expect, it } from 'vitest';\nimport { negate, edge, prepare, parseMeasurement as pick, createParser } from '../src/parseMeasurement';\nimport { split, read, tokenize } from '../src/tokenize';\nimport { skip, readNumber, readUnit, expression } from '../src/expression';\nimport { unit } from '../src/units';\nimport { words } from '../src/words';\nimport { explained } from '../src/explained';\nimport { other } from '../src/other';\nconst inverts = (invert: (value: boolean) => boolean): void => {\n  expect(invert(true)).toBe(false);\n  expect(invert(false)).toBe(true);\n};\nit('negates', () => { inverts(negate); });\nit('edge', () => { expect(edge).toBe(true); });\nit('prepares', () => { inverts(prepare); });\nit('picks', () => { expect(pick(1)).toBeDefined(); });\nit('creates', () => { inverts(createParser); });\nit('splits', () => { inverts(split); });\nit('reads', () => { inverts(read); });\nit('tokenizes', () => { inverts(tokenize); });\nit('skips', () => { inverts(skip); });\nit('reads numbers', () => { inverts(readNumber); });\nit('reads units', () => { inverts(readUnit); });\nit('reads expressions', () => { inverts(expression); });\nit('converts units', () => { inverts(unit); });\nit('knows words', () => { inverts(words); });\nit('explains', () => { expect(explained).toBe(true); });\nit('other', () => { inverts(other); });\n"
       }
     },
     "framework": {
@@ -224,8 +168,8 @@
       "gh-output": false,
       "package.json": false,
       "src/explained.ts": false,
+      "src/expression.ts": false,
       "src/new.ts": false,
-      "src/numberSpan.ts": false,
       "src/other.ts": false,
       "src/parseMeasurement.ts": [
         {
@@ -239,23 +183,11 @@
           }
         }
       ],
-      "src/tokenize.ts": [
-        {
-          "start": {
-            "line": 2,
-            "column": 0
-          },
-          "end": {
-            "line": 2,
-            "column": 9007199254740991
-          }
-        }
-      ],
+      "src/tokenize.ts": false,
       "src/types.ts": false,
       "src/units.ts": false,
       "src/unrelated.test.ts": false,
-      "src/vocab.ts": false,
-      "src/wordsToNumber.ts": false,
+      "src/words.ts": false,
       "stryker.config.json": false,
       "tests/units.test.ts": false,
       "vitest.config.mjs": false

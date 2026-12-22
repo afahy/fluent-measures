@@ -339,9 +339,10 @@ parseMeasurement('5 foot 10 inches', { fuzzy: true }); // { value: 70, unit: 'in
 
 ### The Fuzzy Typo List
 
-These common typos read with `fuzzy: true`, although the one-error rule doesn't accept them. They
-live in `FUZZY_TYPOS` in `src/units.ts`. Without `fuzzy`, none of them reads. A unit typo reads
-wherever its unit can stand, so `Ibs: 180` reads as 180 lb.
+These common typos read with `fuzzy: true`, although the one-error rule doesn't accept them. The
+unit typos live in `src/units.ts`, and the number-word typos live in `src/tokenize.ts`. Without
+`fuzzy`, none of them reads. A unit typo reads wherever its unit can stand, so `Ibs: 180` reads as
+180 lb.
 
 | Typo          | Reads as | Reason                                                      |
 | ------------- | -------- | ----------------------------------------------------------- |

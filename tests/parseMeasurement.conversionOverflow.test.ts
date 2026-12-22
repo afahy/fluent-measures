@@ -55,4 +55,15 @@ describe('finite conversions with overflowing intermediates', () => {
   ] as const)('preserves ordinary rounding for %s to %s', (raw, normalizedUnit, expected) => {
     expect(parseMeasurement(raw, { normalizedUnit })?.value).toBe(expected);
   });
+
+  it.each([
+    ['ft', 'm', 1e307 * ((12 * 2.54) / 100), big],
+    ['in', 'm', 7.11e307 * (2.54 / 100), `711${'0'.repeat(305)}`],
+    ['m', 'ft', 2e306 / ((12 * 2.54) / 100), smaller],
+  ] as const)(
+    'multiplies or divides once by the smaller factor for %s to %s',
+    (from, normalizedUnit, expected, digits) => {
+      expect(parseMeasurement(`${digits} ${from}`, { normalizedUnit })?.value).toBe(expected);
+    }
+  );
 });

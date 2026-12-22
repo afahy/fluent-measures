@@ -78,6 +78,18 @@ describe('and a half', () => {
     expect(parseMeasurement(raw)).toBeNull();
   });
 
+  it.each([
+    'five and a ft',
+    'five and a hundred ft',
+    'one hundred and a five ft',
+    '5 and a 6 ft',
+    'ft five and a hundred',
+    'five point zero and a ft',
+    'ft five point zero and a 6',
+  ])('returns null for an article without half in %s', raw => {
+    expect(parseMeasurement(raw)).toBeNull();
+  });
+
   it('rejects the malformed half phrase instead of borrowing the final value', () => {
     expect(parseMeasurement('1.5 and a half thousand ft 4')).toBeNull();
   });

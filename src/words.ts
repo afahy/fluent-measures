@@ -1,0 +1,67 @@
+import type { Unit } from './types';
+import { FUZZY_NAMES, NAMES, oneEdit } from './units';
+
+export const enum K {
+  Number = 1,
+  Word = 2,
+  Times = 4,
+  And = 8,
+  A = 16,
+  An = 32,
+  Half = 64,
+  Point = 128,
+  Spoken = 254,
+  Numeric = 255,
+  I = 256,
+  Comma = 512,
+  Slash = 1024,
+  Colon = 2048,
+  Open = 4096,
+  Close = 8192,
+  Hash = 16384,
+  Is = 32768,
+  Other = 65536,
+  Unit = 131072,
+  Tall = 262144,
+  Dash = 524288,
+  Period = 1048576,
+  Am = 2097152,
+  Minus = 4194304,
+  Hyphen = 8388608,
+  Height = 16777216,
+  My = 33554432,
+  Weight = 67108864,
+  About = 134217728,
+  Weigh = 268435456,
+  Im = 536870912,
+}
+
+export interface Known {
+  kind: number;
+  value: number;
+  unit?: Unit;
+}
+
+export const NW =
+  'zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand';
+export const WORDS = new Map<string, Known>();
+
+const learn = (words: string, kind: number, shift = 0, value = (i: number): number => i): void =>
+  words
+    .split('|')
+    .forEach((word, i) => WORDS.set(word, { kind: kind << (shift && i), value: value(i) }));
+learn(NW, K.Word, 0, i => (i > 19 ? i * 10 - 180 : i));
+learn('hundred|thousand', K.Times, 0, i => 10 ** (i + 2));
+learn('about|around|roughly|approximately|approx.', K.About);
+learn("and|a|an|half|point|i|,|/|:|(|)|#|is|||tall||.|am|−||height|my|weight||weigh|i'm", K.And, 1);
+learn(' - | -|- |-', K.Hyphen);
+learn('', 0);
+learn('i’m', K.Im);
+learn(';|=|[|]', K.Slash, 1);
+learn('﹣', K.Minus);
+for (const name of Object.keys(NAMES))
+  WORDS.set(name, { value: 0, kind: K.Unit, unit: NAMES[name] });
+
+export const fuzzyWord = (word: string): Known | undefined =>
+  WORDS.get(`~${word}`) ??
+  WORDS.get(FUZZY_NAMES.find(name => word[0] === name[0] && oneEdit(word, name))!);

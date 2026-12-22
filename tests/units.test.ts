@@ -1,20 +1,21 @@
-import { describe, it, expect } from 'vitest';
-import {
-  FUZZY_TYPOS,
-  UNIT_ALIASES,
-  UNIT_TYPES,
-  ftToIn,
-  inToFt,
-  mToCm,
-  cmToM,
-  inToCm,
-  cmToIn,
-  ftToCm,
-  cmToFt,
-  lbToKg,
-  kgToLb,
-} from '../src/units';
+import { describe, expect, it } from 'vitest';
+import { convert, FACTOR, NAMES, typeOf, UNIT_ALIASES } from '../src/units';
 import type { Unit } from '../src/types';
+
+const from =
+  (unit: Unit, to: Unit) =>
+  (value: number): number =>
+    convert(value, unit, to);
+const ftToIn = from('ft', 'in');
+const inToFt = from('in', 'ft');
+const mToCm = from('m', 'cm');
+const cmToM = from('cm', 'm');
+const inToCm = from('in', 'cm');
+const cmToIn = from('cm', 'in');
+const ftToCm = from('ft', 'cm');
+const cmToFt = from('cm', 'ft');
+const lbToKg = from('lb', 'kg');
+const kgToLb = from('kg', 'lb');
 
 describe('unit conversions', () => {
   describe('height conversions', () => {
@@ -74,11 +75,11 @@ describe('unit conversions', () => {
 
 describe('unit table invariants', () => {
   it('never starts a unit alias or unit-typo key with a digit or period', () => {
-    const aliases = Object.values(UNIT_ALIASES).flatMap(groups => groups.flat());
-    const unitTypos = [...FUZZY_TYPOS.entries()]
-      .filter(([, target]) => Boolean(UNIT_TYPES[target as Unit]))
-      .map(([typo]) => typo);
-    const bad = [...aliases, ...unitTypos].filter(word => /^[0-9.]/.test(word));
+    const words = Object.keys(NAMES).map(name => name.replace('~', ''));
+    expect(words).toEqual(
+      expect.arrayContaining(Object.values(UNIT_ALIASES).flatMap(groups => groups.flat()))
+    );
+    const bad = words.filter(word => /^[0-9.]/.test(word));
     expect(bad).toEqual([]);
   });
 
@@ -96,5 +97,11 @@ describe('unit table invariants', () => {
       .flat()
       .filter(alias => alias.length > 3 && heightStarts.has(alias[0]));
     expect(sharedStarts).toEqual([]);
+  });
+
+  it('gives each unit the type of its aliases', () => {
+    expect(Object.keys(FACTOR).sort()).toEqual(['cm', 'ft', 'in', 'kg', 'lb', 'm']);
+    expect(UNIT_ALIASES.height.map(([unit]) => typeOf(unit))).toEqual(Array(4).fill('height'));
+    expect(UNIT_ALIASES.weight.map(([unit]) => typeOf(unit))).toEqual(Array(2).fill('weight'));
   });
 });

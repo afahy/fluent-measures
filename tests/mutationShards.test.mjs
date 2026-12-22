@@ -8,23 +8,28 @@ const range = (from, to) => ({
 });
 const parser = [
   'helper',
-  'function canStart() {}',
+  'function prepare() {}',
   'helper',
-  'function writeExp() {}',
   'export function parseMeasurement(input) { return input; }',
-  'function readNumber() {}',
+  'helper',
   '',
 ].join('\n');
 const tokenizer = [
   'helper',
-  'function checkUnitPreceding() {}',
+  'function read() {}',
   'helper',
-  'function scanOther() {}',
-  'function scanPiece() {}',
-  'export function openTokens() {}',
+  'export function tokenize() {}',
   '',
 ].join('\n');
-const vocab = ['helper', 'export const isHotMark = () => false;', ''].join('\n');
+const grammar = [
+  'helper',
+  'function readNumber() {}',
+  'helper',
+  'function readUnit() {}',
+  'function readPart() {}',
+  'export function expression() {}',
+  '',
+].join('\n');
 
 describe('whole-file mutation coverage', () => {
   it('proves complementary ranges cover all source text', () => {
@@ -74,19 +79,19 @@ describe('mutation shard boundaries', () => {
       8: false,
       9: false,
       10: [range(1, 2)],
-      11: [range(3, 4)],
-      12: [range(5, 6)],
+      11: [range(3, 5)],
+      12: false,
     });
   });
 
   it('starts a range at the first overload of its function', () => {
     const overloaded = parser.replace(
-      'function writeExp() {}',
-      'function writeExp(a: number): void;\nfunction writeExp() {}'
+      'export function parseMeasurement(',
+      'export function parseMeasurement(input: string): void;\nexport function parseMeasurement('
     );
+    expect(selection('4', 'src/parseMeasurement.ts', overloaded)).toEqual([range(0, 0)]);
     expect(selection('10', 'src/parseMeasurement.ts', overloaded)).toEqual([range(1, 2)]);
-    expect(selection('11', 'src/parseMeasurement.ts', overloaded)).toEqual([range(3, 5)]);
-    expect(selection('12', 'src/parseMeasurement.ts', overloaded)).toEqual([range(6, 7)]);
+    expect(selection('11', 'src/parseMeasurement.ts', overloaded)).toEqual([range(3, 6)]);
   });
 
   it('follows the top-level tokenizer boundaries after helpers move', () => {
@@ -96,9 +101,9 @@ describe('mutation shard boundaries', () => {
     expect(selected).toEqual({
       1: [range(0, 0)],
       2: [range(1, 2)],
-      3: [range(4, 4)],
-      4: [range(3, 3)],
-      5: [range(5, 6)],
+      3: [range(3, 4)],
+      4: false,
+      5: false,
       6: false,
       7: false,
       8: false,
@@ -109,35 +114,36 @@ describe('mutation shard boundaries', () => {
     });
   });
 
-  it('splits src/vocab.ts cleanly across shards 7 and 8', () => {
+  it('follows the top-level grammar boundaries after helpers move', () => {
     const selected = Object.fromEntries(
-      shards.map(shard => [shard, selection(shard, 'src/vocab.ts', vocab)])
+      shards.map(shard => [shard, selection(shard, 'src/expression.ts', grammar)])
     );
     expect(selected).toEqual({
       1: false,
       2: false,
       3: false,
       4: false,
-      5: false,
+      5: [range(5, 6)],
       6: false,
       7: [range(0, 0)],
-      8: [range(1, 2)],
+      8: [range(3, 4)],
       9: false,
       10: false,
       11: false,
-      12: false,
+      12: [range(1, 2)],
     });
   });
 
   it('assigns dedicated whole files and gives each other file, whole, to shard 5', () => {
-    expect.assertions(14);
-    expect(shards.filter(shard => selection(shard, 'src/units.ts', 'export {};\n'))).toEqual(['6']);
-    expect(selection('6', 'src/units.ts', 'export {};\n')).toBe(true);
-    for (const file of ['src/numberSpan.ts', 'src/wordsToNumber.ts']) {
-      expect(shards.filter(shard => selection(shard, file, 'export {};\n'))).toEqual(['9']);
-      expect(selection('9', file, 'export {};\n')).toBe(true);
+    expect.assertions(12);
+    for (const [shard, file] of [
+      ['6', 'src/units.ts'],
+      ['9', 'src/words.ts'],
+    ]) {
+      expect(shards.filter(name => selection(name, file, 'export {};\n'))).toEqual([shard]);
+      expect(selection(shard, file, 'export {};\n')).toBe(true);
     }
-    for (const file of ['src/matchUnit.ts', 'src/new.ts', 'constructor', 'toString']) {
+    for (const file of ['src/index.ts', 'src/new.ts', 'constructor', 'toString']) {
       expect(shards.filter(shard => selection(shard, file, 'export {};\n'))).toEqual(['5']);
       expect(selection('5', file, 'export {};\n')).toBe(true);
     }
@@ -146,25 +152,22 @@ describe('mutation shard boundaries', () => {
   it.each([
     [
       'a missing boundary',
-      parser.replace('function readNumber() {}\n', ''),
-      /no line starts with "function readNumber\("/,
+      parser.replace('function prepare() {}\n', ''),
+      /no line starts with "function prepare\("/,
     ],
     [
       'an indented boundary',
-      parser.replace('function canStart', '  function canStart'),
-      /no line starts with "function canStart\("/,
+      parser.replace('function prepare', '  function prepare'),
+      /no line starts with "function prepare\("/,
     ],
     [
       'a boundary on the first line',
-      parser.replace('helper\nfunction canStart() {}', 'function canStart() {}\nhelper'),
+      parser.replace('helper\nfunction prepare() {}', 'function prepare() {}\nhelper'),
       /out of order/,
     ],
     [
       'boundaries in another order',
-      parser
-        .replace('function writeExp() {}', 'function swap() {}')
-        .replace('function readNumber() {}', 'function writeExp() {}')
-        .replace('function swap() {}', 'function readNumber() {}'),
+      `helper\n${parser.split('\n').slice(3).join('\n')}function prepare() {}\n`,
       /out of order/,
     ],
   ])('rejects %s in each shard', (_name, source, message) => {
@@ -188,10 +191,9 @@ describe('mutation shard boundaries', () => {
       expect.arrayContaining([
         'src/parseMeasurement.ts',
         'src/tokenize.ts',
-        'src/vocab.ts',
+        'src/expression.ts',
         'src/units.ts',
-        'src/numberSpan.ts',
-        'src/wordsToNumber.ts',
+        'src/words.ts',
       ])
     );
   });
@@ -211,8 +213,9 @@ describe('mutation shard boundaries', () => {
   });
 
   it('starts each range of the split files at a top-level declaration', () => {
-    expect.assertions(9);
-    const starts = ['src/parseMeasurement.ts', 'src/tokenize.ts', 'src/vocab.ts'].flatMap(file => {
+    expect.assertions(8);
+    const files = ['src/parseMeasurement.ts', 'src/tokenize.ts', 'src/expression.ts'];
+    const starts = files.flatMap(file => {
       const lines = readFileSync(file, 'utf8').split('\n');
       return shards
         .map(shard => selection(shard, file, lines.join('\n')))
@@ -222,7 +225,7 @@ describe('mutation shard boundaries', () => {
         .slice(1)
         .map(line => lines[line]);
     });
-    expect(starts).toHaveLength(8);
+    expect(starts).toHaveLength(7);
     for (const line of starts) expect(line).toMatch(/^(?:export )?(?:function \w+\(|const \w+ =)/);
   });
 });

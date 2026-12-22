@@ -337,14 +337,18 @@ describe('approved complete-entry contract', () => {
     });
   });
 
-  it.each(['(kg]70', '70 (kg]', '((70 kg)), 180 cm', 'weigh in 180 lbs', 'weigh-in 180 lbs'])(
-    'rejects the malformed wrapper or introduction %s',
-    raw => {
-      expect(parseMeasurement(raw)).toBeNull();
-      expect(parseMeasurement(raw, { type: 'height' })).toBeNull();
-      expect(parseMeasurement(raw, { type: 'weight' })).toBeNull();
-    }
-  );
+  it.each([
+    '(kg]70',
+    '70 (kg]',
+    '((70 kg)), 180 cm',
+    'weigh in 180 lbs',
+    'weigh-in 180 lbs',
+    'weigh in about 180 lbs',
+  ])('rejects the malformed wrapper or introduction %s', raw => {
+    expect(parseMeasurement(raw)).toBeNull();
+    expect(parseMeasurement(raw, { type: 'height' })).toBeNull();
+    expect(parseMeasurement(raw, { type: 'weight' })).toBeNull();
+  });
 
   it.each([
     ['6 ft', 6, 'ft'],
@@ -361,6 +365,7 @@ describe('approved complete-entry contract', () => {
     ['weight 72,5 kg', 72.5, 'kg'],
     ['Weigh in: 180 lbs', 180, 'lb'],
     ['weigh-in: 180 lbs', 180, 'lb'],
+    ['weigh in: about 180 lbs', 180, 'lb'],
     ['Height (in): 72', 72, 'in'],
     ['m: 1.8', 1.8, 'm'],
     ['in = 72', 72, 'in'],

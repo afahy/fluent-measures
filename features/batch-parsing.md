@@ -5,7 +5,7 @@
 `parseMeasurements` reads an array of strings and returns a matching array of `ParsedValue | null`
 results using one shared options check. `parseMeasurementsColumnar` reads an array of strings into
 compact typed arrays (`Float64Array` values and `Uint8Array` unit and type codes) with `NaN` and `0`
-for invalid entries, avoiding per-row result objects on the ASCII fast path.
+for invalid entries.
 
 ## How a user reaches it
 
@@ -28,6 +28,7 @@ for invalid entries, avoiding per-row result objects on the ASCII fast path.
 ## How to verify it
 
 - Source: `src/parseMeasurement.ts`, `src/units.ts`, `src/types.ts`, `src/index.ts`
-- Tests: `tests/parseMeasurements.test.ts`, `tests/batchFastPath.test.ts`
+- Tests: `tests/parseMeasurements.test.ts`, `tests/batchFastPath.test.ts`, `tests/hugeInputs.test.ts`
+  (the memory of a columnar parse)
 - Corpus parity is checked across all entries in `tests/corpus/measurements.jsonl` grouped by
   options.

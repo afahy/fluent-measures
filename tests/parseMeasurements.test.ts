@@ -14,6 +14,7 @@ import {
   type ParsedValue,
   type Unit,
 } from '../src';
+import { wordTable } from './wordTable';
 
 interface CorpusMeasurement {
   value: number;
@@ -113,6 +114,7 @@ function runWithReentrantMapGet<T>(nestedInput: string, fn: () => T): T {
     return fn();
   } finally {
     spy.mockRestore();
+    expect(fired).toBe(true);
   }
 }
 
@@ -132,26 +134,28 @@ function runWithReentrantToLowerCase<T>(nestedInput: string, fn: () => T): T {
     return fn();
   } finally {
     spy.mockRestore();
+    expect(fired).toBe(true);
   }
 }
 
-function runWithReentrantCharCodeAt<T>(triggerIndex: number, nestedInput: string, fn: () => T): T {
-  const original = Reflect.get(String.prototype, 'charCodeAt');
+function runWithReentrantExec<T>(nestedInput: string, fn: () => T): T {
+  const original = Reflect.get(RegExp.prototype, 'exec');
   let fired = false;
-  const spy = vi.spyOn(String.prototype, 'charCodeAt').mockImplementation(function (
-    this: string,
-    index: number
-  ): number {
-    if (!fired && index === triggerIndex) {
+  const spy = vi.spyOn(RegExp.prototype, 'exec').mockImplementation(function (
+    this: RegExp,
+    text: string
+  ): RegExpExecArray | null {
+    if (!fired) {
       fired = true;
       parseMeasurement(nestedInput);
     }
-    return original.call(this, index);
+    return original.call(this, text);
   });
   try {
     return fn();
   } finally {
     spy.mockRestore();
+    expect(fired).toBe(true);
   }
 }
 
@@ -498,6 +502,30 @@ describe('batch and columnar parsing behavior', () => {
       { value: NaN, unit: 0, type: 0 },
       { value: 180, unit: UNIT_CODES.lb, type: TYPE_CODES.weight },
     ]);
+  });
+
+  it.each([
+    ['parseMeasurements', parseMeasurements],
+    ['parseMeasurementsColumnar', parseMeasurementsColumnar],
+  ])('reads the length and each index once and in order in %s', (_name, run) => {
+    const reads: PropertyKey[] = [];
+    const inputs = new Proxy(['175 cm', 'bad', '5’11”'], {
+      get(target, key, receiver): unknown {
+        reads.push(key);
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    run(inputs);
+    expect(reads).toEqual(['length', '0', '1', '2']);
+
+    const failing = ['175 cm', '180 lbs'];
+    Object.defineProperty(failing, 1, {
+      get(): never {
+        throw new Error('index 1');
+      },
+    });
+    expect(() => run(failing)).toThrow('index 1');
+    expect(parseMeasurement('about 5 ft')).toMatchObject({ value: 5, unit: 'ft' });
   });
 
   it('enforces maxLength per element on both default and custom limits', () => {
@@ -947,7 +975,7 @@ describe('batch call isolation and re-entrancy', () => {
     assertExactColumnParity(parseMeasurementsColumnar(followUpInputs), expectedFollowUp);
   });
 
-  it('stays isolated when options getters, array getters, or Number.isInteger re-enter', () => {
+  it('stays isolated when options getters, array getters, or token lookups re-enter', () => {
     expect.assertions(11);
     const reentrantOpts = {
       type: 'height' as const,
@@ -983,20 +1011,20 @@ describe('batch call isolation and re-entrancy', () => {
       { value: 175, unit: UNIT_CODES.cm, type: TYPE_CODES.height },
     ]);
 
-    const originalIsInteger = Number.isInteger;
+    const original = wordTable.get.bind(wordTable);
     const nested: MeasurementColumns[] = [];
-    const spy = vi.spyOn(Number, 'isInteger').mockImplementationOnce(value => {
+    const spy = vi.spyOn(wordTable, 'get').mockImplementationOnce(word => {
       nested.push(parseMeasurementsColumnar(['1 m 80 cm']));
-      return originalIsInteger(value);
+      return original(word);
     });
     try {
-      const outer = parseMeasurements(['5 ft 11 in']);
+      const outer = parseMeasurements(['5 ft 11 in.']);
       expect(outer).toEqual([
         {
           value: 71,
           unit: 'in',
           type: 'height',
-          raw: '5 ft 11 in',
+          raw: '5 ft 11 in.',
           matches: [
             { value: 5, unit: 'ft' },
             { value: 11, unit: 'in' },
@@ -1111,7 +1139,7 @@ describe('batch call isolation and re-entrancy', () => {
       )
     ).toEqual([{ value: NaN, unit: UNIT_CODES.none, type: TYPE_CODES.none }]);
 
-    expect(runWithReentrantCharCodeAt(2, '8 kg', () => parseMeasurement('6 ft'))).toEqual({
+    expect(runWithReentrantExec('8 kg', () => parseMeasurement('6 ft'))).toEqual({
       value: 6,
       unit: 'ft',
       type: 'height',
@@ -1119,7 +1147,7 @@ describe('batch call isolation and re-entrancy', () => {
       matches: [{ value: 6, unit: 'ft' }],
     });
     expect(
-      runWithReentrantCharCodeAt(2, '8 kg', () => parseMeasurement('72 ', { defaultUnit: 'in' }))
+      runWithReentrantExec('8 kg', () => parseMeasurement('72 ', { defaultUnit: 'in' }))
     ).toEqual({
       value: 72,
       unit: 'in',
@@ -1129,7 +1157,7 @@ describe('batch call isolation and re-entrancy', () => {
     });
     expect(
       toColumnRows(
-        runWithReentrantCharCodeAt(2, '8 kg', () =>
+        runWithReentrantExec('8 kg', () =>
           parseMeasurementsColumnar(['72 '], { defaultUnit: 'in' })
         )
       )

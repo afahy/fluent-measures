@@ -81,6 +81,14 @@ describe('fractions', () => {
     expect(parseMeasurement(raw, options)).toMatchObject({ value, unit });
   });
 
+  it.each(['5 1 ↉/2 ft', '5 1 ↉⁄2 ft', '5 1 ↉/2 kg'])(
+    'rejects a slash after a zero fraction in %s',
+    raw => {
+      expect(parseMeasurement(raw)).toBeNull();
+      expect(parseMeasurement(raw, { fuzzy: true })).toBeNull();
+    }
+  );
+
   it('returns null for a negative Unicode fraction', () => {
     expect(parseMeasurement('-½ lb')).toBeNull();
   });

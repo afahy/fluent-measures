@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { parseMeasurement } from '../src';
-import { T_DEC, T_UNIT, tokenize, UNITS } from '../src/tokenize';
+import { tokenTags } from './tokenView';
 
 describe('decimal commas without a leading zero', () => {
   it.each(['kg;,5'])('rejects the complete entry %s (AFA-250)', raw => {
@@ -18,10 +18,7 @@ describe('decimal commas without a leading zero', () => {
 
   it('keeps both decimal digits', () => {
     expect(parseMeasurement(',05kg')?.value).toBe(0.05);
-    expect(tokenize(',05kg').map(({ kind, value }) => [kind, value])).toEqual([
-      [T_DEC, 0.05],
-      [T_UNIT, UNITS.indexOf('kg')],
-    ]);
+    expect(tokenTags(',05kg')).toEqual(['dec:0.05', 'unit:kg']);
   });
 
   it.each(['5 ft ,5 in', '5-foot-,5-inches', "5',5"])('preserves fractional inches in %s', raw => {
