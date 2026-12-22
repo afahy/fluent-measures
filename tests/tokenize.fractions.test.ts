@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { tokenTags } from './tokenView';
+import { readable, tokenTags } from './tokenView';
 
 describe('tokenize: fractions', () => {
   it.each([
@@ -27,7 +27,7 @@ describe('tokenize: fractions', () => {
     ['½ and ¼', ['dec:0.5', 'and', 'dec:0.25']],
     ['7,1/2', ['other']],
   ])('reads %s as the tokens of the converted text', (input, expected) => {
-    expect(tokenTags(input)).toEqual(expected);
+    expect(tokenTags(input)).toEqual(readable(input, expected));
   });
 
   it.each([
@@ -40,6 +40,6 @@ describe('tokenize: fractions', () => {
     ['blood pressure 120/80', ['other', 'other', 'int:120:3', '/', 'int:80:2']],
     ['150 lbs', ['int:150:3', 'unit:lb']],
   ])('reads %s with its fractions unchanged', (input, expected) => {
-    expect(tokenTags(input)).toEqual(expected);
+    expect(tokenTags(input)).toEqual(readable(input, expected));
   });
 });

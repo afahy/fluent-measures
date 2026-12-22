@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { matchAnyUnit, matchUnit } from '../src/matchUnit';
+import { matchAnyUnit, matchUnit } from './matchUnit';
 
 describe('matchUnit', () => {
   describe('basic unit matching', () => {
@@ -150,11 +150,11 @@ describe('matchUnit', () => {
       }
     );
 
-    it('keeps prime marks out of matchUnit and includes them in matchAnyUnit', () => {
-      expect(matchUnit('′', 'height', false)).toBeNull();
-      expect(matchUnit('″', 'height', false)).toBeNull();
-      expect(matchUnit('′', 'height', true)).toBeNull();
-      expect(matchUnit('″', 'height', true)).toBeNull();
+    it('reads prime marks as units', () => {
+      expect(matchUnit('′', 'height', false)).toBe('ft');
+      expect(matchUnit('″', 'height', false)).toBe('in');
+      expect(matchUnit('′', 'height', true)).toBe('ft');
+      expect(matchUnit('″', 'height', true)).toBe('in');
       expect(matchAnyUnit('′', false)).toBe('ft');
       expect(matchAnyUnit('″', false)).toBe('in');
       expect(matchAnyUnit('′', true)).toBe('ft');

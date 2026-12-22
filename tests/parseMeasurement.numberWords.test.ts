@@ -1,8 +1,8 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { parseMeasurement } from '../src';
-import * as numberSpan from '../src/numberSpan';
-import * as tokenizer from '../src/tokenize';
-import { closeTokens, curKind, openTokens } from '../src/tokenize';
+import { kindAt, scan, wholeNumber } from '../src/expression';
+import { K } from '../src/words';
+import { countWork } from './parserWork';
 
 describe('measurement number phrases', () => {
   it.each([
@@ -10,6 +10,12 @@ describe('measurement number phrases', () => {
     ['one hundred and 50 pounds', 150],
     ['twenty-one pounds', 21],
     ['ten and one pounds', 11],
+    ['five twenty pounds', 520],
+    ['twenty 9.5 pounds', 29.5],
+    ['twenty-9.5 pounds', 29.5],
+    ['twenty 9.25 pounds', 29.25],
+    ['twenty 9½ pounds', 29.5],
+    ['one hundred twenty 9.5 pounds', 129.5],
     ['1 hundred and fifty pounds', 150],
     ['one thousand two hundred and fifty pounds', 1250],
     ['a thousand pounds', 1000],
@@ -41,6 +47,11 @@ describe('measurement number phrases', () => {
     'one thousand and two thousand pounds',
     'ten twenty pounds',
     'five twenty hundred pounds',
+    'five nineteen pounds',
+    'twenty 10 pounds',
+    'twenty 10.5 pounds',
+    'ft: twenty 9.5 in',
+    'ft five nineteen',
     'one hundred 100 pounds',
     'one a pounds',
     'one an pounds',
@@ -94,63 +105,33 @@ describe('measurement number phrases', () => {
     ['1 ', '1 '.repeat(1000) + '1 pounds'],
     ['1 and ', '1 ' + 'and '.repeat(1000) + '1 pounds'],
   ])('bounds phrase parsing work for a long run of %s', (_label, raw) => {
-    const parser = vi.spyOn(numberSpan, 'readNumberSpan');
-    const adv = vi.spyOn(tokenizer, 'advance');
-    try {
-      expect(parseMeasurement(raw, { maxLength: Infinity })).toBeNull();
-      expect(parser.mock.calls.length).toBeGreaterThan(0);
-      expect(parser.mock.calls.length).toBeLessThanOrEqual(2);
-      expect(adv.mock.calls.length).toBeLessThan(20);
-    } finally {
-      parser.mockRestore();
-      adv.mockRestore();
-    }
+    const [result, work] = countWork(() => parseMeasurement(raw, { maxLength: Infinity }));
+    expect(result).toBeNull();
+    expect(work.scans).toBe(1);
+    expect(work.lookups).toBe(work.tokens);
+    expect(work.reads).toBeLessThan(30);
   });
 
-  it('rejects a leading run of and without calling readNumberSpan', () => {
+  it('rejects a leading run of and without reading a number', () => {
     const raw = 'and '.repeat(1000) + '1 pounds';
-    const parser = vi.spyOn(numberSpan, 'readNumberSpan');
-    try {
-      expect(parseMeasurement(raw, { maxLength: Infinity })).toBeNull();
-      expect(parser).not.toHaveBeenCalled();
-    } finally {
-      parser.mockRestore();
-    }
+    const [result, work] = countWork(() => parseMeasurement(raw, { maxLength: Infinity }));
+    expect(result).toBeNull();
+    expect(work.reads).toBeLessThan(10);
   });
 
-  it('handles single-token boundaries and nested cursor frames in readNumberSpan', () => {
+  it('handles single-token boundaries and nested scans in wholeNumber', () => {
+    const read = (text: string): number | null => scan(text, false, wholeNumber) || null;
     expect(parseMeasurement('a-five pounds')?.value).toBe(5);
-    openTokens('a', false, 0);
-    try {
-      expect(curKind()).toBeGreaterThan(0);
-      expect(numberSpan.readNumberSpan(false)).toBeNull();
-    } finally {
-      closeTokens();
-    }
+    expect(read('a')).toBeNull();
     expect(parseMeasurement('a five pounds')?.value).toBe(5);
-    openTokens('a', false, 0);
-    try {
-      expect(curKind()).toBeGreaterThan(0);
-      expect(numberSpan.readNumberSpan(false)).toBeNull();
-    } finally {
-      closeTokens();
-    }
+    expect(read('a')).toBeNull();
     expect(parseMeasurement('5-hundred pounds')?.value).toBe(500);
     expect(parseMeasurement('5-', { defaultUnit: 'lb' })).toBeNull();
-    openTokens('half', false, 0);
-    try {
-      expect(curKind()).toBeGreaterThan(0);
-      expect(numberSpan.readNumberSpan(false)).toBeNull();
-      openTokens('5', false, 0);
-      try {
-        expect(curKind()).toBeGreaterThan(0);
-        expect(numberSpan.readNumberSpan(false)).toBe(5);
-      } finally {
-        closeTokens();
-      }
-    } finally {
-      closeTokens();
-    }
+    expect(read('half')).toBeNull();
+    expect(
+      scan('six feet', false, () => [read('5'), !!(kindAt() & K.Word), wholeNumber()])
+    ).toEqual([5, true, 0]);
+    expect(read('unknown')).toBeNull();
   });
 
   it('handles streaming decimal, half, and hyphenated phrase edge cases', () => {

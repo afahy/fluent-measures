@@ -1,76 +1,63 @@
-import {
-  type IntToken,
-  T_A,
-  T_AM,
-  T_AN,
-  T_AND,
-  T_DEC,
-  T_HALF,
-  T_HEIGHT,
-  T_I,
-  T_IM,
-  T_INT,
-  T_IS,
-  T_MULT,
-  T_MY,
-  T_NUM_WORD,
-  T_OTHER,
-  T_POINT,
-  T_QUAL,
-  T_TALL,
-  T_TDOT_NUM,
-  T_UDASH,
-  T_UMINUS,
-  T_UNIT,
-  T_WEIGH,
-  T_WEIGHT,
-  TF_ADJ,
-  TF_DOT,
-  TF_MARK,
-  TF_NEEDS_LABEL,
-  tokenize,
-  UNITS,
-} from '../src/tokenize';
+import { tokenize } from '../src/tokenize';
+import { K } from '../src/words';
 
-const WORD_KINDS: Record<number, string> = {
-  [T_AND]: 'and',
-  [T_A]: 'a',
-  [T_AN]: 'an',
-  [T_HALF]: 'half',
-  [T_POINT]: 'point',
-  [T_I]: 'i',
-  [T_AM]: 'am',
-  [T_WEIGH]: 'weigh',
-  [T_MY]: 'my',
-  [T_HEIGHT]: 'height',
-  [T_WEIGHT]: 'weight',
-  [T_IS]: 'is',
-  [T_QUAL]: 'qual',
-  [T_TALL]: 'tall',
-  [T_IM]: "i'm",
-  [T_UMINUS]: '−',
-  [T_UDASH]: 'udash',
-};
+const WORDS: readonly (readonly [number, string])[] = [
+  [K.And, 'and'],
+  [K.A, 'a'],
+  [K.An, 'an'],
+  [K.Half, 'half'],
+  [K.Point, 'point'],
+  [K.I, 'i'],
+  [K.Am, 'am'],
+  [K.Weigh, 'weigh'],
+  [K.My, 'my'],
+  [K.Height, 'height'],
+  [K.Weight, 'weight'],
+  [K.Is, 'is'],
+  [K.About, 'qual'],
+  [K.Tall, 'tall'],
+  [K.Im, "i'm"],
+  [K.Minus, '−'],
+  [K.Dash, 'udash'],
+];
+const KNOWN =
+  /^(?:(?:int|dec|tdot|word|mult|unit|mark)[:.].*|and|an?|half|point|i|am|weigh|my|height|weight|is|qual\.?|tall\.?|i'm|−|udash|[-,.:;/=()[\]#])$/;
 
-export function formatToken({ kind, value, meta }: IntToken, includeAdj = false): string {
-  const prefix = includeAdj && meta & TF_ADJ ? '^' : '';
-  if (kind === T_INT) return `${prefix}int:${value}:${meta >>> 4}`;
-  if (kind === T_DEC) return `${prefix}dec:${value}`;
-  if (kind === T_TDOT_NUM) return `${prefix}tdot:${value}`;
-  if (kind === T_NUM_WORD) return `${prefix}word:${value}`;
-  if (kind === T_MULT) return `${prefix}mult:${value}`;
-  if (kind === T_UNIT) {
-    const u = UNITS[value] ?? '?';
-    if (meta & TF_MARK) return `${prefix}mark:${u}`;
-    if (meta & TF_DOT) return `${prefix}unit.${u}`;
-    return `${prefix}unit:${u}${meta & TF_NEEDS_LABEL ? '!' : ''}`;
-  }
-  if (kind === T_OTHER) return `${prefix}${meta & TF_DOT ? 'other.' : 'other'}`;
-  if (kind > 32) return `${prefix}${String.fromCharCode(kind)}`;
-  const word = WORD_KINDS[kind] ?? `?${kind}`;
-  return `${prefix}${word}${meta & TF_DOT ? '.' : ''}`;
+function numberTag(text: string, value: number): string {
+  if (text.endsWith('.')) return `tdot:${value}`;
+  if (text.includes('.')) return `dec:${value}`;
+  return `int:${value}:${text.length > 15 ? 0 : text.length}`;
 }
 
-export function tokenTags(input: string, fuzzy = false, includeAdj = false): string[] {
-  return tokenize(input, fuzzy).map(token => formatToken(token, includeAdj));
+function unitTag(text: string, unit: string): string {
+  if (/^\W/.test(text)) return `mark:${unit}`;
+  if (text.endsWith('.')) return `unit.${unit}`;
+  return `unit:${unit}${text === 'in' || text === 'm' ? '!' : ''}`;
+}
+
+export function tokenTags(input: string, fuzzy = false, includeAdj = false): string[] | null {
+  const found = tokenize(input, fuzzy);
+  if (!found) return null;
+  const [tokens, texts] = found;
+  return texts.map((text, i) => {
+    const { kind, value, unit } = tokens[i];
+    const touches =
+      includeAdj &&
+      i > 0 &&
+      ((kind & K.Hyphen && !text.startsWith(' ')) ||
+        (tokens[i - 1].kind & K.Hyphen && !texts[i - 1].endsWith(' ')));
+    const prefix = touches ? '^' : '';
+    if (kind & K.Number) return prefix + numberTag(text, value);
+    if (kind & K.Word) return `${prefix}word:${value}`;
+    if (kind & K.Times) return `${prefix}mult:${value}`;
+    if (unit) return prefix + unitTag(text, unit);
+    const word = WORDS.find(([known]) => known === kind)?.[1];
+    return prefix + (word ? word + (text.endsWith('.') ? '.' : '') : text.trim());
+  });
+}
+
+export function readable(input: string, tags: readonly string[]): string[] | null {
+  const bare = tags.map(tag => tag.replace(/^\^(?=.)/, ''));
+  if (!bare.every(tag => KNOWN.test(tag)) || (!tags.length && input.trim())) return null;
+  return tags.map((tag, i) => (bare[i] === '-' || bare[i - 1] === '-' ? tag : bare[i]));
 }

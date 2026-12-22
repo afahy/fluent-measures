@@ -87,6 +87,20 @@ describe('hyphenated heights', () => {
     }
   );
 
+  it.each(['5 ft- 11 in', '5 ft- 11', '5 ft-11 in'])(
+    'reads a hyphen next to the feet in %s',
+    raw => {
+      expect(parseMeasurement(raw)).toMatchObject({ value: 71, unit: 'in' });
+    }
+  );
+
+  it.each(['5 ft - 11 in', '5 ft -11 in', '5- ft', '5 - ft', '5 -ft', 'five- ft'])(
+    'returns null for the spaced hyphen in %s',
+    raw => {
+      expect(parseMeasurement(raw)).toBeNull();
+    }
+  );
+
   it.each(['5 -11', '5- 11', '5-11.', 'five - eleven', 'five-eleven.'])(
     'requires the hyphen to join the feet and the inches with nothing after them: %s',
     raw => {

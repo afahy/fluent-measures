@@ -10,7 +10,7 @@ A TypeScript library for parsing heights and weights people type or say. It unde
 original units or convert every entry to the unit your app uses.
 
 The package has no runtime dependencies and supports ESM and CommonJS. Each build is at most
-9.0 kB minified and compressed with Brotli.
+4.5 kB minified and compressed with Brotli.
 
 ## Installation
 

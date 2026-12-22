@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { MULTIPLIERS, parseDecimal, wordsToNumber } from '../src/wordsToNumber';
+import { WORDS } from '../src/words';
+import { wordsToNumber } from './wordsToNumber';
 
 describe('wordsToNumber', () => {
   it.each(['one point oh five', 'one point five oh', 'one point five point two'])(
@@ -155,9 +156,9 @@ describe('wordsToNumber', () => {
   });
 
   it('rejects non-tens compound pairs, ten after tens, and parses digit 9', () => {
-    expect(MULTIPLIERS.get('hundred')).toBe(100);
-    expect(MULTIPLIERS.get('thousand')).toBe(1000);
-    expect(parseDecimal('9')).toBe(9);
+    expect(WORDS.get('hundred')?.value).toBe(100);
+    expect(WORDS.get('thousand')?.value).toBe(1000);
+    expect(wordsToNumber('9')).toBe(9);
     expect(wordsToNumber('eleven five')).toBeNull();
     expect(wordsToNumber('twenty ten')).toBeNull();
   });

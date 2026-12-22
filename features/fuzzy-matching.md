@@ -31,14 +31,14 @@ Without it, a unit name must be exact.
 
 ## How to verify it
 
-- Source: `src/matchUnit.ts`, `src/levenshtein.ts`, `src/units.ts` (the aliases and the fuzzy typo list),
-  `src/vocab.ts` (compiled trie typos and one-edit fuzzy matcher), `src/tokenize.ts`
+- Source: `src/units.ts` (the aliases, the fuzzy typo list and the one-edit check), `src/words.ts`
+  (the word table and the fuzzy lookup), `src/tokenize.ts` (the number-word typos)
 - Tests: `tests/matchUnit.oneEdit.test.ts`, `tests/parseMeasurement.fuzzyTypos.test.ts`,
   `tests/parseMeasurement.compoundBoundaries.test.ts`,
   `tests/matchUnit.test.ts`, `tests/parseMeasurement.britishUnits.test.ts`,
   `tests/parseMeasurement.completeEntry.test.ts`, `tests/parseMeasurement.completeEntryWork.test.ts`, `tests/numberReading.test.ts`, `tests/parseMeasurement.signedOtherTypeOwnership.test.ts`, `tests/parseMeasurement.signedWeightOwnership.test.ts`, `tests/parseMeasurement.rangeUnits.test.ts`, `tests/parseMeasurement.fuzzyUnits.test.ts`, `tests/matchUnit.closest.test.ts`, `tests/parseMeasurement.calculator.test.ts`, `tests/parseMeasurement.wordedRanges.test.ts`,
   `tests/parseMeasurement.numberWordCommas.test.ts`, `tests/parseMeasurement.commaBetweenWords.test.ts`,
-  `tests/parseAsciiFast.test.ts`, `tests/levenshtein.test.ts`
+  `tests/plainInputs.test.ts`, `tests/levenshtein.test.ts`
 - Properties: "generated single measurements" in `tests/properties.test.ts`
 - Properties: "generated fuzzy boundaries" in `tests/properties.test.ts`
 - Corpus categories: `typos`

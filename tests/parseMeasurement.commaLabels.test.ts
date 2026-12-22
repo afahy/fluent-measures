@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { parseMeasurement } from '../src';
-import { T_INT, T_OTHER, T_UNIT, tokenize, UNITS } from '../src/tokenize';
+import { tokenTags } from './tokenView';
 
 describe('commas separating labels from measurements', () => {
   it.each([
@@ -27,11 +27,12 @@ describe('commas separating labels from measurements', () => {
   it('preserves the height measurement after a digit-suffixed label', () => {
     const raw = 'phase2,180 cm';
     expect(parseMeasurement(raw)).toBeNull();
-    expect(tokenize(raw).map(({ kind, value }) => [kind, value])).toEqual([
-      [T_OTHER, 0],
-      [44, 0],
-      [T_INT, 180],
-      [T_UNIT, UNITS.indexOf('cm')],
+    expect(tokenTags(raw)).toBeNull();
+    expect(tokenTags(raw.replace('phase2', 'height'))).toEqual([
+      'height',
+      ',',
+      'int:180:3',
+      'unit:cm',
     ]);
   });
 

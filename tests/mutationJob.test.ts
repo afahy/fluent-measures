@@ -842,18 +842,17 @@ function allKilled(): Bundle[] {
 describe('merged mutation reports', () => {
   it('merges the current complete inventory and checks one aggregate score', () => {
     const result = mergeFixture();
-    expect(result.output).toContain('38/38 mutants, complete');
-    expect(result.output).toContain('Aggregate mutation score 86.49; break 98');
+    expect(result.output).toContain('34/34 mutants, complete');
+    expect(result.output).toContain('Aggregate mutation score 84.85; break 98');
     expect(result.status).toBe(1);
     const merged = JSON.parse(
       readFileSync(join(result.directory, 'reports/mutation/mutation.json'), 'utf8')
     ) as Report;
-    expect(merged.files['src/parseMeasurement.ts'].mutants).toHaveLength(14);
-    expect(merged.files['src/tokenize.ts'].mutants).toHaveLength(10);
-    expect(merged.files['src/vocab.ts'].mutants).toHaveLength(4);
+    expect(merged.files['src/parseMeasurement.ts'].mutants).toHaveLength(12);
+    expect(merged.files['src/tokenize.ts'].mutants).toHaveLength(6);
+    expect(merged.files['src/expression.ts'].mutants).toHaveLength(8);
     expect(merged.files['src/units.ts'].mutants).toHaveLength(2);
-    expect(merged.files['src/numberSpan.ts'].mutants).toHaveLength(2);
-    expect(merged.files['src/wordsToNumber.ts'].mutants).toHaveLength(2);
+    expect(merged.files['src/words.ts'].mutants).toHaveLength(2);
     expect(merged.filesRead?.['src/parseMeasurement.ts']).toBe(true);
     expect(merged.filesRead?.['src/types.ts']).toBe(true);
     expect(merged.files['src/new.ts'].mutants).toHaveLength(1);
@@ -879,8 +878,8 @@ describe('merged mutation reports', () => {
       readFileSync(join(result.directory, 'reports/stryker-incremental.json'), 'utf8')
     ) as Report;
     const mutants = Object.values(merged.files).flatMap(file => file.mutants);
-    expect(new Set(mutants.map(mutant => mutant.id)).size).toBe(38);
-    expect(merged.testFiles['tests/units.test.ts'].tests).toHaveLength(18);
+    expect(new Set(mutants.map(mutant => mutant.id)).size).toBe(34);
+    expect(merged.testFiles['tests/units.test.ts'].tests).toHaveLength(16);
     const tests = new Map(
       merged.testFiles['tests/units.test.ts'].tests.map(test => [test.id, test.name])
     );
@@ -892,13 +891,11 @@ describe('merged mutation reports', () => {
       'negates',
       'negates',
       'edge',
-      'starts',
-      'starts',
-      'writes',
-      'writes',
+      'prepares',
+      'prepares',
       'picks',
-      'reads',
-      'reads',
+      'creates',
+      'creates',
     ]);
   });
 
@@ -1055,7 +1052,7 @@ describe('merged mutation reports', () => {
     const merged = JSON.parse(
       readFileSync(join(result.directory, 'reports/stryker-incremental.json'), 'utf8')
     ) as Report;
-    expect(merged.testFiles['tests/units.test.ts'].tests).toHaveLength(18);
+    expect(merged.testFiles['tests/units.test.ts'].tests).toHaveLength(16);
     expect(merged.files['src/parseMeasurement.ts'].mutants[0].killedBy).not.toEqual(
       merged.files['src/parseMeasurement.ts'].mutants[2].killedBy
     );
@@ -1064,7 +1061,7 @@ describe('merged mutation reports', () => {
   it('accepts successful same-run artifacts when GitHub re-runs only failed jobs', () => {
     const result = mergeFixture(allKilled(), structuredClone(inventoryFixture), 2);
     expect(result.status).toBe(0);
-    expect(result.output).toContain('38/38 mutants, complete');
+    expect(result.output).toContain('34/34 mutants, complete');
   });
 
   it('fails closed when the independent full inventory loses its actual file selection', () => {
@@ -1103,13 +1100,13 @@ describe('merged mutation reports', () => {
     delete stopped.report.filesRead;
     const result = mergeFixture(bundles);
     expect(result.status).toBe(1);
-    expect(result.output).toContain('37/38 mutants, stopped');
+    expect(result.output).toContain('33/34 mutants, stopped');
     expect(existsSync(join(result.directory, 'reports/mutation/mutation.json'))).toBe(false);
     const cached = JSON.parse(
       readFileSync(join(result.directory, 'reports/stryker-incremental.json'), 'utf8')
     ) as Report;
     expect(cached.filesRead).toBeUndefined();
-    expect(Object.values(cached.files).flatMap(file => file.mutants)).toHaveLength(37);
+    expect(Object.values(cached.files).flatMap(file => file.mutants)).toHaveLength(33);
     expect(readFileSync(join(result.directory, 'output'), 'utf8')).toBe(
       'valid=true\nstopped=true\n'
     );
@@ -1131,20 +1128,20 @@ describe('mutation shard selection', () => {
   it.each([
     ['1', 'src/tokenize.ts:1-1', 2],
     ['2', 'src/tokenize.ts:2-2', 2],
-    ['3', 'src/tokenize.ts:4-4', 2],
-    ['4', 'src/parseMeasurement.ts:1-341,src/tokenize.ts:3-3', 5],
+    ['3', 'src/tokenize.ts:3-5', 2],
+    ['4', 'src/parseMeasurement.ts:1-341', 3],
     [
       '5',
-      'src/**/!(*.spec|*.test).ts,!src/tokenize.ts,!src/parseMeasurement.ts,!src/vocab.ts,!src/units.ts,!src/numberSpan.ts,!src/wordsToNumber.ts,src/tokenize.ts:5-7',
+      'src/**/!(*.spec|*.test).ts,!src/tokenize.ts,!src/parseMeasurement.ts,!src/expression.ts,!src/units.ts,!src/words.ts,src/expression.ts:4-6',
       6,
     ],
     ['6', 'src/units.ts', 2],
-    ['7', 'src/vocab.ts:1-1', 2],
-    ['8', 'src/vocab.ts:2-3', 2],
-    ['9', 'src/numberSpan.ts,src/wordsToNumber.ts', 4],
+    ['7', 'src/expression.ts:1-1', 2],
+    ['8', 'src/expression.ts:3-3', 2],
+    ['9', 'src/words.ts', 2],
     ['10', 'src/parseMeasurement.ts:342-342', 2],
-    ['11', 'src/parseMeasurement.ts:343-344', 7],
-    ['12', 'src/parseMeasurement.ts:345-347', 2],
+    ['11', 'src/parseMeasurement.ts:343-346', 7],
+    ['12', 'src/expression.ts:2-2', 2],
   ])('selects shard %s and trims its restored cache', (name, patterns, count) => {
     const merged = mergeFixture(allKilled());
     const directory = merged.directory;

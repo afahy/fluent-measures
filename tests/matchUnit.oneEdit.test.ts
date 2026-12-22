@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement, type MeasurementType, type Unit } from '../src';
-import { matchUnit } from '../src/matchUnit';
-import { FUZZY_TYPOS as SOURCE_TYPOS } from '../src/units';
+import { tokenize } from '../src/tokenize';
+import { NAMES } from '../src/units';
+import { matchUnit } from './matchUnit';
 import {
   FUZZY_TYPOS,
   NUMBER_TYPOS,
@@ -81,11 +82,14 @@ describe('the fuzzy typo list', () => {
   });
 
   it('has the documented entries in the source', () => {
-    expect(Object.fromEntries(SOURCE_TYPOS)).toEqual({
+    expect.assertions(3);
+    const typos = Object.entries(NAMES).filter(([name]) => name.startsWith('~'));
+    expect(Object.fromEntries(typos.map(([name, unit]) => [name.slice(1), unit]))).toEqual({
       ...FUZZY_TYPOS.height,
       ...FUZZY_TYPOS.weight,
-      ...Object.fromEntries(Object.entries(NUMBER_TYPOS).map(([typo, { word }]) => [typo, word])),
     });
+    for (const [typo, { word }] of Object.entries(NUMBER_TYPOS))
+      expect(tokenize(`${typo} 5 ${typo}`, true)).toEqual(tokenize(`${word} 5 ${word}`));
   });
 
   it.each(Object.entries(NUMBER_TYPOS))(

@@ -8,14 +8,20 @@ import {
   type ParseOptions,
   type Unit,
 } from '../src';
-import * as numberSpan from '../src/numberSpan';
-import { parseAsciiFast } from '../src/parseMeasurement';
-import * as tokenizer from '../src/tokenize';
+import { countWork } from './parserWork';
 
 const PARITY_RUNS = {
   numRuns: env.STRYKER_MUTATOR_WORKER === undefined ? 500 : 40,
   seed: 20261219,
 };
+
+const SHORT_FORMS = [
+  '5’11”',
+  '72,5 kg',
+  '1000000000000000 kg',
+  '0000000000000001 kg',
+  '0.000000000000001 kg',
+];
 
 function stripRaw(result: ParsedValue | null): Omit<ParsedValue, 'raw'> | null {
   if (!result) return null;
@@ -23,9 +29,9 @@ function stripRaw(result: ParsedValue | null): Omit<ParsedValue, 'raw'> | null {
   return rest;
 }
 
-describe('parseAsciiFast direct behavior', () => {
+describe('plain inputs', () => {
   it.each(['', ' ', '   ', '\t\n\v\f\r '])('returns null for empty or ASCII whitespace %j', raw => {
-    expect(parseAsciiFast(raw, undefined, undefined, undefined)).toBeNull();
+    expect(parseMeasurement(raw)).toBeNull();
   });
 
   it.each([
@@ -85,8 +91,8 @@ describe('parseAsciiFast direct behavior', () => {
     ['000000000000001 kg', 1, 'kg', 'weight'],
     ['.123456789012345 kg', 0.123456789012345, 'kg', 'weight'],
     ['5.00000000000001 m', 5.00000000000001, 'm', 'height'],
-  ] as const)('parses scalar %j on the fast path', (raw, value, unit, type) => {
-    expect(parseAsciiFast(raw, undefined, undefined, undefined)).toEqual({
+  ] as const)('parses scalar %j', (raw, value, unit, type) => {
+    expect(parseMeasurement(raw)).toEqual({
       value,
       unit,
       type,
@@ -132,8 +138,8 @@ describe('parseAsciiFast direct behavior', () => {
     ['1.0m80', 1, 'm', 80, 'cm', 180],
     ['1 m 99.5', 1, 'm', 99.5, 'cm', 199.5],
     ['1 meter 80 centimeters', 1, 'm', 80, 'cm', 180],
-  ] as const)('parses compound %j on the fast path', (raw, v1, u1, v2, u2, value) => {
-    expect(parseAsciiFast(raw, undefined, undefined, undefined)).toEqual({
+  ] as const)('parses compound %j', (raw, v1, u1, v2, u2, value) => {
+    expect(parseMeasurement(raw)).toEqual({
       value,
       unit: u2,
       type: 'height',
@@ -188,7 +194,7 @@ describe('parseAsciiFast direct behavior', () => {
   ] as const)(
     'handles options for %j',
     (raw, onlyType, defaultUnit, normalizedUnit, value, unit, type, matches) => {
-      const actual = parseAsciiFast(raw, onlyType, defaultUnit, normalizedUnit);
+      const actual = parseMeasurement(raw, { type: onlyType, defaultUnit, normalizedUnit });
       expect(actual).toMatchObject({ unit, type, raw, matches });
       expect(actual?.value).toBeCloseTo(value, 10);
     }
@@ -220,7 +226,7 @@ describe('parseAsciiFast direct behavior', () => {
   ])[])(
     'returns null deterministically for %j (%s, %s, %s)',
     (raw, onlyType, defaultUnit, normalizedUnit) => {
-      expect(parseAsciiFast(raw, onlyType, defaultUnit, normalizedUnit)).toBeNull();
+      expect(parseMeasurement(raw, { type: onlyType, defaultUnit, normalizedUnit })).toBeNull();
     }
   );
 
@@ -335,12 +341,16 @@ describe('parseAsciiFast direct behavior', () => {
     '5\'"',
     '1 m cm',
     '5 ft 11.',
-  ])('bails out to the general parser for %j', raw => {
-    expect(parseAsciiFast(raw, undefined, undefined, undefined)).toBeUndefined();
+  ])('gives %j the same result as the general parser', raw => {
+    const [result, work] = countWork(() => parseMeasurement(raw));
+    const [general, generalWork] = countWork(() => parseMeasurement(`\u00a0${raw}`));
+    expect(stripRaw(result)).toEqual(stripRaw(general));
+    expect(work.scans).toBe(SHORT_FORMS.includes(raw) ? 0 : 1);
+    expect(generalWork.scans).toBe(1);
   });
 });
 
-describe('parseMeasurement ASCII fast path integration', () => {
+describe('the fast path and the general parser', () => {
   it('preserves parseMeasurement function arity', () => {
     expect(parseMeasurement.length).toBe(1);
   });
@@ -360,7 +370,6 @@ describe('parseMeasurement ASCII fast path integration', () => {
     '5$\u6674',
     '5 ft 11 $\u696e',
   ])('rejects non-ASCII code points whose lower bits collide with ASCII units: %j', raw => {
-    expect(parseAsciiFast(raw, undefined, undefined, undefined)).toBeUndefined();
     expect(parseMeasurement(raw)).toBeNull();
   });
 
@@ -371,32 +380,47 @@ describe('parseMeasurement ASCII fast path integration', () => {
     ['5\'11"', undefined, 71, 'in', 'height'],
     ['5 ft 11 in', undefined, 71, 'in', 'height'],
     ['5ft11', undefined, 71, 'in', 'height'],
-    ['1 m 80 cm', undefined, 180, 'cm', 'height'],
-    ["6'", undefined, 6, 'ft', 'height'],
-    ['72"', undefined, 72, 'in', 'height'],
-    ['185#', undefined, 185, 'lb', 'weight'],
-    ['72', { defaultUnit: 'in' }, 72, 'in', 'height'],
+    ['5ft11in', undefined, 71, 'in', 'height'],
+    ['10 ft 2 in', undefined, 122, 'in', 'height'],
+    ['180lb', undefined, 180, 'lb', 'weight'],
     ['180 lbs', { fuzzy: true }, 180, 'lb', 'weight'],
   ] as readonly (readonly [string, ParseOptions | undefined, number, Unit, MeasurementType])[])(
-    'parses %j without calling openTokens, tokenize, or readNumberSpan',
+    'parses %j without tokens',
     (raw, options, value, unit, type) => {
-      const openSpy = vi.spyOn(tokenizer, 'openTokens');
-      const tokenizeSpy = vi.spyOn(tokenizer, 'tokenize');
-      const numberSpy = vi.spyOn(numberSpan, 'readNumberSpan');
-      try {
-        expect(parseMeasurement(raw, options)).toMatchObject({ value, unit, type, raw });
-        expect(openSpy).not.toHaveBeenCalled();
-        expect(tokenizeSpy).not.toHaveBeenCalled();
-        expect(numberSpy).not.toHaveBeenCalled();
-      } finally {
-        openSpy.mockRestore();
-        tokenizeSpy.mockRestore();
-        numberSpy.mockRestore();
-      }
+      const [result, work] = countWork(() => parseMeasurement(raw, options));
+      expect(result).toMatchObject({ value, unit, type, raw });
+      expect(work.scans).toBe(0);
     }
   );
 
   it.each([
+    ['five feet eleven inches', undefined, 71, 'in'],
+    ['about 5 feet 11 inches tall', undefined, 71, 'in'],
+    ['weight: 180 pounds', undefined, 180, 'lb'],
+    ['72', { defaultUnit: 'in' }, 72, 'in'],
+  ] as readonly (readonly [string, ParseOptions | undefined, number, Unit])[])(
+    'reads the common ASCII words in %j without a text replacement',
+    (raw, options, value, unit) => {
+      const replace = vi.spyOn(String.prototype, 'replace');
+      let result: ParsedValue | null;
+      let calls: number;
+      try {
+        result = parseMeasurement(raw, options);
+        calls = replace.mock.calls.length;
+      } finally {
+        replace.mockRestore();
+      }
+      expect(result).toMatchObject({ value, unit, raw });
+      expect(calls).toBe(0);
+    }
+  );
+
+  it.each([
+    ['1 m 80 cm', undefined, 180, 'cm'],
+    ["6'", undefined, 6, 'ft'],
+    ['72"', undefined, 72, 'in'],
+    ['185#', undefined, 185, 'lb'],
+    ['72', { defaultUnit: 'in' }, 72, 'in'],
     ['1m.80', undefined, 180, 'cm'],
     ['1 m.80', undefined, 180, 'cm'],
     ['5ft.5', undefined, 65, 'in'],
@@ -406,18 +430,14 @@ describe('parseMeasurement ASCII fast path integration', () => {
     ['180 ponds', { fuzzy: true }, 180, 'lb'],
     ['72.5 kg.', undefined, 72.5, 'kg'],
     ['5\'11", 180 lbs', { type: 'weight' }, 180, 'lb'],
-    ['1000000000000000 kg', undefined, 1e15, 'kg'],
-    ['0000000000000001 kg', undefined, 1, 'kg'],
+    ['1000000000000000 kgs', undefined, 1e15, 'kg'],
+    ['0000000000000001 kgs', undefined, 1, 'kg'],
   ] as readonly (readonly [string, ParseOptions | undefined, number, Unit])[])(
-    'falls back to the general parser cleanly for %j',
+    'parses %j in one scan',
     (raw, options, value, unit) => {
-      const openSpy = vi.spyOn(tokenizer, 'openTokens');
-      try {
-        expect(parseMeasurement(raw, options)).toMatchObject({ value, unit, raw });
-        expect(openSpy).toHaveBeenCalledTimes(1);
-      } finally {
-        openSpy.mockRestore();
-      }
+      const [result, work] = countWork(() => parseMeasurement(raw, options));
+      expect(result).toMatchObject({ value, unit, raw });
+      expect(work.scans).toBe(1);
     }
   );
 

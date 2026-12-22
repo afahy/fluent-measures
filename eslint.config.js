@@ -37,7 +37,6 @@ const SCRIPT_FILES = projectFiles(SCRIPTS_PROJECT);
 const TYPE_CHECKED_CONFIGS = SCRIPT_FILES.filter(file => file.endsWith('.ts'));
 const TYPE_CHECKED_SCRIPTS = SCRIPT_FILES.filter(file => !file.endsWith('.ts'));
 const EXAMPLE_TESTS = ['tests/{docsExamples,docsPage,readme}.test.ts'];
-const EXEC_SPY_TESTS = ['tests/{leadingRejectWork,tokenize.scan}.test.ts'];
 const NODE_SCRIPTS = [
   'eslint.config.js',
   'commitlint*.js',
@@ -220,11 +219,6 @@ export default [
     // These tests evaluate the code examples of the README and the docs page.
     files: EXAMPLE_TESTS,
     rules: { '@typescript-eslint/no-implied-eval': 'off' },
-  },
-  {
-    // The spies on `RegExp.prototype.exec` call the original with `.call(this, value)`.
-    files: EXEC_SPY_TESTS,
-    rules: { '@typescript-eslint/unbound-method': 'off' },
   },
   {
     // The regex test needs a RegExp call that never runs, so a condition here is always true.

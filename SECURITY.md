@@ -79,8 +79,9 @@ Gaps:
 - A large `maxLength` weakens the limit, and `Infinity` removes it. A large `cacheSize` or
   `maxCachedInputLength` likewise weakens the cache memory bound, and a `cacheSize` above the
   JavaScript engine's `Map` capacity (2^24 entries in V8) can throw once that capacity is reached.
-  String representation and detachment depend on the JavaScript engine. The repository states no
-  safe upper value.
+  String representation and detachment depend on the JavaScript engine. A number with millions of
+  comma groups can make a regular expression throw a `RangeError`. The repository states no safe
+  upper value.
 - The other timing tests cover only the patterns that they list, and the strings of
   `tests/unicodeFuzz.test.ts` are random. The regular expression test does not check slow code
   outside regular expressions, a string that code passes to `match` or `search` as a pattern, or an
@@ -143,9 +144,10 @@ Mitigations:
   `tests/parseMeasurement.createParser.test.ts`.
 - An error message of the parser does not repeat an unknown value. When two valid options conflict,
   the message can name the unit and the type.
-- The unit tables that check an option have no prototype, so `__proto__` and `constructor` are not
-  units. See `src/units.ts`. Per-parser caches use a `Map`, so prototype property names cannot
-  collide with cached entries.
+- The parser compares a unit option with the own property names of the unit table, so `__proto__`
+  and `constructor` are not units. See `src/parseMeasurement.ts` and `src/units.ts`. The word table
+  and the per-parser caches use a `Map`, so prototype property names cannot collide with a word or
+  a cached entry.
 - The parser reads each option one time per call (once at creation for `createMeasurementParser`,
   and once per batch for `parseMeasurements` and `parseMeasurementsColumnar`). An option getter
   that throws, or that calls the parser, does not change a later result.

@@ -81,31 +81,31 @@ it with `true` and `false`. Stryker thus makes two mutants for it, the empty blo
 function) and `value`, and the test kills both. The expectations follow from the test assertions
 and directives, independently of the merger:
 
-- Shards 1, 2 and 3 each have one line of `tokenize.ts`: two killed mutants each.
+- Shards 1, 2 and 3 each have one function of `tokenize.ts`: two killed mutants each. The export
+  list on the last line has no mutant.
 - Shard 4 has the first parser range, lines 1 to 341: the two killed `negate` mutants and the
-  killed boolean on line 341. It also has line 3 of `tokenize.ts`, with two killed mutants.
-- Shard 5 has the last range of `tokenize.ts`, with two killed mutants, and each other unsplit
+  killed boolean on line 341.
+- Shard 5 has the last range of `expression.ts`, with two killed mutants, and each other unsplit
   file. Both `other.ts` mutants are killed. `new.ts`'s unimported boolean has no coverage.
   `explained.ts`'s boolean is ignored with a reason. `types.ts` has no mutants but is fully
   selected.
 - Shard 6 has the whole `units.ts` file: two killed mutants.
-- Shards 7 and 8 split `vocab.ts`: two killed mutants each.
-- Shard 9 has the whole `numberSpan.ts` and `wordsToNumber.ts` files: four killed mutants total.
-- Shards 10 and 12 each have one parser function: two killed mutants each. The export list on
-  the last line has no mutant.
-- Shard 11 has `writeExp` (two killed mutants) and `parseMeasurement` on line 344. Its empty block
-  is killed; its four condition changes survive because the test only checks for a defined result.
+- Shards 7, 12 and 8 have the first three functions of `expression.ts`: two killed mutants each.
+- Shard 9 has the whole `words.ts` file: two killed mutants.
+- Shard 10 has the parser function `prepare`: two killed mutants.
+- Shard 11 has `parseMeasurement` on line 343 and `createParser` (two killed mutants). The empty
+  block of `parseMeasurement` is killed; its four condition changes survive because the test only
+  checks for a defined result.
 
-There are 38 mutants: 32 killed, 4 survived, 1 with no coverage and 1 ignored. The aggregate score
-is 32/37 = 86.4864…%, so merge exits 1 at 98. Each shard exits 0 with its break check disabled.
+There are 34 mutants: 28 killed, 4 survived, 1 with no coverage and 1 ignored. The aggregate score
+is 28/33 = 84.8484…%, so merge exits 1 at 98. Each shard exits 0 with its break check disabled.
 The ordinary full run also exits 1 at the same score. Stryker IDs restart in each shard; identity
 uses file, location, mutator and replacement instead. Test IDs are remapped with their definitions.
 
 Using the merged report as the next shared input reuses each result of each shard but shard 5,
 which reuses 5/6. The ignored result is an early result rather than a reused one. Removing the
-changed parser from that shared input via `mutation-check.mjs --prepare` forces the four parser
-ranges to retest, while shard 4 still reuses its two tokenizer results and other files still reuse
-theirs. Ordinary fixture tests require neither a second Stryker run nor network access.
+changed parser from that shared input via `mutation-check.mjs --prepare` forces the three parser
+ranges to retest, while the other files still reuse their results. Ordinary fixture tests require neither a second Stryker run nor network access.
 `tests/mutationJob.test.ts` exercises the real merge and prepare commands against these reports,
 including missing, duplicate, stale, stopped and incomplete artifacts;
 `tests/mutationShards.test.mjs` checks the shard boundaries and the whole-file coverage proof

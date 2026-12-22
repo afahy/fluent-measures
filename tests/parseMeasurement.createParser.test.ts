@@ -10,6 +10,7 @@ import {
   type ParseOptions,
   type Unit,
 } from '../src';
+import { wordTable } from './wordTable';
 
 interface ExpectedMeasurement {
   value: number;
@@ -481,7 +482,7 @@ describe('createMeasurementParser uncached behavior', () => {
       r2 = zero('6 ft');
       zero('6 ft');
       setCalls = setSpy.mock.calls.length;
-      getCalls = getSpy.mock.calls.length;
+      getCalls = getSpy.mock.contexts.filter(map => map !== wordTable).length;
     } finally {
       setSpy.mockRestore();
       getSpy.mockRestore();
@@ -900,7 +901,7 @@ describe('createMeasurementParser bounded clone-safe cache', () => {
       ];
       parser('6 ft');
       setCalls = setSpy.mock.calls.length;
-      getCalls = getSpy.mock.calls.length;
+      getCalls = getSpy.mock.contexts.filter(map => map !== wordTable).length;
     } finally {
       setSpy.mockRestore();
       getSpy.mockRestore();
@@ -953,13 +954,13 @@ describe('createMeasurementParser bounded clone-safe cache', () => {
     expect(crossSets).toBe(2);
     expect(crossDeletes).toBe(0);
 
-    const original = Number.isInteger;
+    const original = wordTable.get.bind(wordTable);
     const nested: (ParsedValue | null)[] = [];
     const reentrant = createMeasurementParser({ normalizedUnit: 'cm', cacheSize: 1 });
-    const spy = vi.spyOn(Number, 'isInteger').mockImplementationOnce(value => {
+    const spy = vi.spyOn(wordTable, 'get').mockImplementationOnce(word => {
       nested.push(reentrant('about 6 ft 2 in'));
       nested.push(parseMeasurement('180 lbs', { normalizedUnit: 'kg' }));
-      return original(value);
+      return original(word);
     });
     try {
       const outer = reentrant('about 5 ft 11 in');
@@ -984,25 +985,26 @@ describe('createMeasurementParser bounded clone-safe cache', () => {
 
   it('does not evict an unrelated entry on same-key re-entrancy', () => {
     const parser = createMeasurementParser({ cacheSize: 2 });
-    const original = Number.isInteger;
+    const original = wordTable.get.bind(wordTable);
+    const getSpy = vi.spyOn(wordTable, 'get');
     const delSpy = vi.spyOn(Map.prototype, 'delete');
     const setSpy = vi.spyOn(Map.prototype, 'set');
     let deletes: number;
     let setsAfterWarmA: number;
     let outer: ParsedValue | null;
     let nested: ParsedValue | null = null;
-    const intSpy = vi.spyOn(Number, 'isInteger').mockImplementationOnce(value => {
-      nested = parser('about 5 ft 2 in');
-      return original(value);
-    });
     try {
       expect(parser('5 ft')).toMatchObject({ value: 5, unit: 'ft' });
+      getSpy.mockImplementationOnce(word => {
+        nested = parser('about 5 ft 2 in');
+        return original(word);
+      });
       outer = parser('about 5 ft 2 in');
       expect(parser('5 ft')).toMatchObject({ value: 5, unit: 'ft' });
       deletes = delSpy.mock.calls.length;
       setsAfterWarmA = setSpy.mock.calls.length;
     } finally {
-      intSpy.mockRestore();
+      getSpy.mockRestore();
       delSpy.mockRestore();
       setSpy.mockRestore();
     }

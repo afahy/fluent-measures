@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
 it('loads the table of number words', async () => {
-  const { wordsToNumber } = await import('../src/wordsToNumber');
+  const { wordsToNumber } = await import('./wordsToNumber');
   expect(wordsToNumber('twenty')).toBe(20);
 });

@@ -733,8 +733,8 @@
               <p class="code-note">
                 <svg class="icon icon-sm" aria-hidden="true"><use href="#i-package-check" /></svg>
                 <span
-                  ><strong>Small footprint.</strong> No runtime dependencies. At most 9.0 kB for ESM
-                  and 9.0 kB for CommonJS, minified and compressed with Brotli.</span
+                  ><strong>Small footprint.</strong> No runtime dependencies. At most 4.5 kB for ESM
+                  and 4.5 kB for CommonJS, minified and compressed with Brotli.</span
                 >
               </p>
             </div>
@@ -1513,10 +1513,10 @@ const strict = parseMeasurement(
             </div>
             <div class="stack">
               <p class="measure">
-                Reads an array of strings into compact typed arrays. It skips per-row result objects
-                on the ASCII fast path. Non-array input throws a <code>TypeError</code> before
-                reading options. Invalid or non-string items write <code>NaN</code> to
-                <code>values</code> and <code>0</code> to <code>units</code> and <code>types</code>.
+                Reads an array of strings into compact typed arrays. Non-array input throws a
+                <code>TypeError</code> before reading options. Invalid or non-string items write
+                <code>NaN</code> to <code>values</code> and <code>0</code> to <code>units</code> and
+                <code>types</code>.
               </p>
               <div class="api-card">
                 <p class="decl">

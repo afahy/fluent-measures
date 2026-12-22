@@ -39,6 +39,21 @@ describe('long runs of periods and semicolons', () => {
     }
   );
 
+  it('rejects signs after words and numbers with a second period', () => {
+    expect(parseMeasurement('a a −1−1')).toBeNull();
+    expect(parseMeasurement('one. one. one.')).toBeNull();
+    expect(parseMeasurement('5.. kg')).toBeNull();
+    expect(parseMeasurement('one.. kg')).toBeNull();
+  });
+
+  it.skipIf(underStryker).each([
+    ['signs after words', `${'a '.repeat(50_000)}${'−1'.repeat(50_000)}`],
+    ['number words with periods', 'one. '.repeat(300_000)],
+    ['decimals with periods', '1.5. '.repeat(300_000)],
+  ])('bounds a long run of %s', (_name, raw) => {
+    expect(parseWithin(raw, 500, { maxLength: Infinity })).toBeNull();
+  });
+
   it.skipIf(underStryker)('bounds alternating letter-digit runs after a valid prefix', () => {
     expect(parseWithin(`5 ft ${'a5'.repeat(40_000)}`, 500, { maxLength: Infinity })).toBeNull();
   });

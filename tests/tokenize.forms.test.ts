@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { tokenize } from '../src/tokenize';
 import { parseWithin, underStryker } from './timing';
-import { tokenTags } from './tokenView';
+import { readable, tokenTags } from './tokenView';
 
 describe('tokenize: character forms', () => {
   it.each([
@@ -55,7 +55,7 @@ describe('tokenize: character forms', () => {
     ['often −5 ft', ['other', '-', 'int:5:1', 'unit:ft']],
     ['Someone −5 ft', ['other', '-', 'int:5:1', 'unit:ft']],
   ])('reads %s as the tokens of the converted text', (input, expected) => {
-    expect(tokenTags(input)).toEqual(expected);
+    expect(tokenTags(input)).toEqual(readable(input, expected));
   });
 
   it.each([
@@ -78,23 +78,25 @@ describe('tokenize: character forms', () => {
     ['½ lb−180 lbs', ['dec:0.5', 'unit:lb', '−', 'int:180:3', 'unit:lb']],
     ['one hundred−5', ['word:1', 'mult:100', '−', 'int:5:1']],
   ])('reads %s with its characters unchanged', (input, expected) => {
-    expect(tokenTags(input)).toEqual(expected);
+    expect(tokenTags(input)).toEqual(readable(input, expected));
   });
 
   it('reads a long run of curly marks', () => {
-    expect(tokenize('1’'.repeat(100_000))).toHaveLength(200_000);
+    expect(tokenize('1’'.repeat(100_000))?.[1]).toHaveLength(200_000);
   });
 
   it('reads a long letter run before a signed number', () => {
-    expect(tokenTags(`${'a'.repeat(100_000)}−5`)).toEqual(['other', '-', 'int:5:1']);
+    expect(tokenTags(`${'a'.repeat(100_000)}−5`)).toEqual(
+      readable(`${'a'.repeat(100_000)}−5`, ['other', '-', 'int:5:1'])
+    );
   });
 
   it('reads many signed numbers', () => {
-    expect(tokenize('−1 '.repeat(50_000))).toHaveLength(100_000);
+    expect(tokenize('−1 '.repeat(50_000))?.[1]).toHaveLength(100_000);
   });
 
   it('reads many unsigned minus signs before letters', () => {
-    expect(tokenize('−a'.repeat(100_000))).toHaveLength(200_000);
+    expect(tokenize('−a'.repeat(100_000))?.[1]).toHaveLength(200_000);
   });
 
   it.skipIf(underStryker)('handles a long run of marks quickly', () => {

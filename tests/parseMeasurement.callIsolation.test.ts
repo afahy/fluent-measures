@@ -1,5 +1,67 @@
 import { describe, expect, it, vi } from 'vitest';
-import { parseMeasurement, type ParseOptions } from '../src';
+import {
+  createMeasurementParser,
+  parseMeasurement,
+  parseMeasurements,
+  parseMeasurementsColumnar,
+  type ParsedValue,
+  type ParseOptions,
+} from '../src';
+import { wordTable } from './wordTable';
+
+type Result = ParsedValue | null;
+let readsBeforeError = Infinity;
+
+function parseWithNestedCall(
+  raw: string,
+  options: ParseOptions | undefined,
+  nested: () => Result,
+  read: number
+): [Result, Result[]] {
+  const nestedResults: Result[] = [];
+  let reads = 0;
+  let inNested = false;
+  const spy = vi.spyOn(wordTable, 'get').mockImplementation(word => {
+    const known = Map.prototype.get.call(wordTable, word) as ReturnType<typeof wordTable.get>;
+    return (
+      known &&
+      new Proxy(known, {
+        get(target, key): unknown {
+          if (inNested) {
+            if (--readsBeforeError < 0) throw new Error('boom');
+          } else if (++reads === read) {
+            inNested = true;
+            nestedResults.push(nested());
+            inNested = false;
+          }
+          return Reflect.get(target, key);
+        },
+      })
+    );
+  });
+  try {
+    return [parseMeasurement(raw, options), nestedResults];
+  } finally {
+    spy.mockRestore();
+  }
+}
+
+function expectSameWithNestedCalls(
+  raw: string,
+  options: ParseOptions | undefined,
+  nested: () => Result,
+  expected: Result,
+  expectedNested: Result
+): void {
+  let read = 0;
+  for (let calls = 1; calls; ) {
+    const [result, nestedResults] = parseWithNestedCall(raw, options, nested, ++read);
+    expect(result).toEqual(expected);
+    calls = nestedResults.length;
+    if (calls) expect(nestedResults).toEqual([expectedNested]);
+  }
+  expect(read).toBeGreaterThan(10);
+}
 
 describe('call isolation across hoisted parser state', () => {
   it('preserves runtime arity of 1 for parseMeasurement', () => {
@@ -121,72 +183,97 @@ describe('call isolation across hoisted parser state', () => {
     expect(parseMeasurement('5 foots 10 inc')).toBeNull();
   });
 
-  it.each([
-    ['5 ft 11 in', '180 lbs'],
-    ['about 5 ft 11 in', 'about 180 lbs'],
-  ] as const)(
-    'restores outer parser state on re-entrant calls during token processing (%s)',
-    (outerRaw, innerRaw) => {
-      const original = Number.isInteger;
-      const nestedResults: ReturnType<typeof parseMeasurement>[] = [];
-      const spy = vi.spyOn(Number, 'isInteger').mockImplementationOnce(value => {
-        nestedResults.push(parseMeasurement(innerRaw, { normalizedUnit: 'kg', fuzzy: true }));
-        return original(value);
-      });
-      try {
-        const outer = parseMeasurement(outerRaw, { normalizedUnit: 'cm' });
-        expect(outer).toMatchObject({
-          unit: 'cm',
-          type: 'height',
-          raw: outerRaw,
-          matches: [
-            { value: 5, unit: 'ft' },
-            { value: 11, unit: 'in' },
-          ],
-        });
-        expect(outer?.value).toBeCloseTo(180.34, 10);
-        expect(nestedResults).toHaveLength(1);
-        expect(nestedResults[0]).toMatchObject({ unit: 'kg', type: 'weight', raw: innerRaw });
-        expect(nestedResults[0]?.value).toBeCloseTo(81.6466266, 6);
-        expect(parseMeasurement('5 foots 10 inc')).toBeNull();
-      } finally {
-        spy.mockRestore();
-      }
-    }
-  );
-
-  it('restores lazy tokenizer state when outer input has unscanned tokens after a re-entrant call', () => {
-    const original = Number.isInteger;
-    const nestedResults: ReturnType<typeof parseMeasurement>[] = [];
-    const spy = vi.spyOn(Number, 'isInteger').mockImplementationOnce(value => {
-      nestedResults.push(parseMeasurement('about 180 lbs', { normalizedUnit: 'kg' }));
-      return original(value);
+  it('gives both results when a plain parse runs inside another plain parse', () => {
+    const original = Object.getOwnPropertyDescriptor(RegExp.prototype, 'exec')!.value as (
+      this: RegExp,
+      value: string
+    ) => RegExpExecArray | null;
+    const nestedResults: Result[] = [];
+    const spy = vi.spyOn(RegExp.prototype, 'exec').mockImplementationOnce(function (
+      this: RegExp,
+      value: string
+    ) {
+      nestedResults.push(parseMeasurement('180 lbs', { normalizedUnit: 'kg', fuzzy: true }));
+      return original.call(this, value);
     });
     try {
-      expect(parseMeasurement('about 5 ft 11 in, 70 kg', { type: 'weight' })).toEqual({
-        value: 70,
-        unit: 'kg',
-        type: 'weight',
-        raw: 'about 5 ft 11 in, 70 kg',
-        matches: [{ value: 70, unit: 'kg' }],
+      const outer = parseMeasurement('5 ft 11 in', { normalizedUnit: 'cm' });
+      expect(outer).toMatchObject({
+        unit: 'cm',
+        type: 'height',
+        raw: '5 ft 11 in',
+        matches: [
+          { value: 5, unit: 'ft' },
+          { value: 11, unit: 'in' },
+        ],
       });
+      expect(outer?.value).toBeCloseTo(180.34, 10);
       expect(nestedResults).toHaveLength(1);
-      expect(nestedResults[0]).toMatchObject({ unit: 'kg', type: 'weight', raw: 'about 180 lbs' });
+      expect(nestedResults[0]).toMatchObject({ unit: 'kg', type: 'weight', raw: '180 lbs' });
       expect(nestedResults[0]?.value).toBeCloseTo(81.6466266, 6);
+      expect(parseMeasurement('5 foots 10 inc')).toBeNull();
     } finally {
       spy.mockRestore();
     }
   });
 
-  it('restores number-reading state on re-entrant calls inside readNumber', () => {
-    const original = Number.isInteger;
-    const nestedResults: ReturnType<typeof parseMeasurement>[] = [];
-    const spy = vi.spyOn(Number, 'isInteger').mockImplementationOnce(value => {
-      nestedResults.push(parseMeasurement('ft five eleven and weight 70 kg', { type: 'height' }));
-      return original(value);
-    });
-    try {
-      expect(parseMeasurement('5 ft one point five and 70 kg', { type: 'height' })).toEqual({
+  it('restores outer parser state on a re-entrant call at each token read', () => {
+    expect.hasAssertions();
+    expectSameWithNestedCalls(
+      'about 5 ft 11 in',
+      { normalizedUnit: 'in' },
+      () => parseMeasurement('about 70 kilos', { normalizedUnit: 'kg', fuzzy: true }),
+      {
+        value: 71,
+        unit: 'in',
+        type: 'height',
+        raw: 'about 5 ft 11 in',
+        matches: [
+          { value: 5, unit: 'ft' },
+          { value: 11, unit: 'in' },
+        ],
+      },
+      {
+        value: 70,
+        unit: 'kg',
+        type: 'weight',
+        raw: 'about 70 kilos',
+        matches: [{ value: 70, unit: 'kg' }],
+      }
+    );
+    expect(parseMeasurement('5 foots 10 inc')).toBeNull();
+  });
+
+  it('restores tokens after a re-entrant call when the outer input has a second measurement', () => {
+    expect.hasAssertions();
+    expectSameWithNestedCalls(
+      'about 5 ft 11 in, 70 kg',
+      { type: 'weight' },
+      () => parseMeasurement('about 180 lbs'),
+      {
+        value: 70,
+        unit: 'kg',
+        type: 'weight',
+        raw: 'about 5 ft 11 in, 70 kg',
+        matches: [{ value: 70, unit: 'kg' }],
+      },
+      {
+        value: 180,
+        unit: 'lb',
+        type: 'weight',
+        raw: 'about 180 lbs',
+        matches: [{ value: 180, unit: 'lb' }],
+      }
+    );
+  });
+
+  it('restores number-reading state on re-entrant calls inside a number', () => {
+    expect.hasAssertions();
+    expectSameWithNestedCalls(
+      '5 ft one point five and 70 kg',
+      { type: 'height' },
+      () => parseMeasurement('ft five eleven and weight 70 kg', { type: 'height' }),
+      {
         value: 61.5,
         unit: 'in',
         type: 'height',
@@ -195,22 +282,40 @@ describe('call isolation across hoisted parser state', () => {
           { value: 5, unit: 'ft' },
           { value: 1.5, unit: 'in' },
         ],
-      });
-      expect(nestedResults).toEqual([
-        {
-          value: 71,
-          unit: 'in',
-          type: 'height',
-          raw: 'ft five eleven and weight 70 kg',
-          matches: [
-            { value: 5, unit: 'ft' },
-            { value: 11, unit: 'in' },
-          ],
-        },
-      ]);
-    } finally {
-      spy.mockRestore();
-    }
+      },
+      {
+        value: 71,
+        unit: 'in',
+        type: 'height',
+        raw: 'ft five eleven and weight 70 kg',
+        matches: [
+          { value: 5, unit: 'ft' },
+          { value: 11, unit: 'in' },
+        ],
+      }
+    );
+  });
+
+  it('restores outer parser state after a nested call that throws', () => {
+    expect.hasAssertions();
+    expectSameWithNestedCalls(
+      'about 6 ft',
+      undefined,
+      () => {
+        readsBeforeError = 6;
+        expect(() => parseMeasurement('about 70 kilos')).toThrow('boom');
+        readsBeforeError = Infinity;
+        return null;
+      },
+      {
+        value: 6,
+        unit: 'ft',
+        type: 'height',
+        raw: 'about 6 ft',
+        matches: [{ value: 6, unit: 'ft' }],
+      },
+      null
+    );
   });
 
   it('ignores inherited Object.prototype unit keys during compound unit lookups', () => {
@@ -242,6 +347,28 @@ describe('call isolation across hoisted parser state', () => {
       expect(getterCalls).toBe(0);
     } finally {
       delete (Object.prototype as Record<string, unknown>).lb;
+    }
+  });
+
+  it.each([
+    ['type', 'weight'],
+    ['normalizedUnit', 'kg'],
+    ['defaultUnit', 'kg'],
+    ['fuzzy', 7],
+    ['maxLength', 1],
+    ['cacheSize', -1],
+    ['maxCachedInputLength', -1],
+    ['fuzziness', 1],
+  ])('ignores an inherited Object.prototype.%s in calls without options', (name, value) => {
+    const expected = { value: 6, unit: 'ft', type: 'height' };
+    Object.defineProperty(Object.prototype, name, { configurable: true, value });
+    try {
+      expect(parseMeasurement('6 ft')).toMatchObject(expected);
+      expect(createMeasurementParser()('6 ft')).toMatchObject(expected);
+      expect(parseMeasurements(['6 ft'])[0]).toMatchObject(expected);
+      expect(parseMeasurementsColumnar(['6 ft']).values[0]).toBe(6);
+    } finally {
+      delete (Object.prototype as Record<string, unknown>)[name];
     }
   });
 
@@ -389,14 +516,20 @@ describe('call isolation across hoisted parser state', () => {
     ).toMatchObject({ value: 180, unit: 'cm' });
   });
 
-  it('keeps parser registers isolated during re-entrant calls triggered by normalization', () => {
-    const origFromCharCode = String.fromCharCode;
+  it('keeps parser state isolated during re-entrant calls triggered by normalization', () => {
+    const original = Object.getOwnPropertyDescriptor(String.prototype, 'normalize')!.value as (
+      this: string,
+      form?: string
+    ) => string;
     let nested1: ReturnType<typeof parseMeasurement> | undefined;
-    const fromSpy = vi.spyOn(String, 'fromCharCode').mockImplementation((...args: number[]) => {
+    const fromSpy = vi.spyOn(String.prototype, 'normalize').mockImplementation(function (
+      this: string,
+      form?: string
+    ) {
       if (nested1 === undefined) {
         nested1 = parseMeasurement('about 180 lbs');
       }
-      return origFromCharCode(...args);
+      return original.call(this, form);
     });
     try {
       expect(parseMeasurement('5 ft １１ in')).toEqual({
@@ -415,11 +548,14 @@ describe('call isolation across hoisted parser state', () => {
     }
 
     let nested2: ReturnType<typeof parseMeasurement> | undefined;
-    const fromSpy2 = vi.spyOn(String, 'fromCharCode').mockImplementation((...args: number[]) => {
+    const fromSpy2 = vi.spyOn(String.prototype, 'normalize').mockImplementation(function (
+      this: string,
+      form?: string
+    ) {
       if (nested2 === undefined) {
         nested2 = parseMeasurement('175 cm');
       }
-      return origFromCharCode(...args);
+      return original.call(this, form);
     });
     try {
       expect(parseMeasurement('70 kg (5 ft)．', { type: 'height' })).toEqual({
@@ -541,48 +677,34 @@ describe('call isolation across hoisted parser state', () => {
     ReturnType<typeof parseMeasurement>,
     ReturnType<typeof parseMeasurement>,
   ][])(
-    'keeps parser registers isolated during slice-triggered re-entry on %j',
+    'keeps parser state isolated during re-entry at each token read on %j',
     (outer, opts, nested, expected, expectedNested) => {
-      let nestedResult: ReturnType<typeof parseMeasurement> | undefined;
-      const sliceSpy = vi.spyOn(String.prototype, 'slice').mockImplementation(function (
-        this: string,
-        start?: number,
-        end?: number
-      ) {
-        if (this === outer && nestedResult === undefined) {
-          nestedResult = parseMeasurement(nested);
-        }
-        return this.substring(start ?? 0, end);
-      });
-      try {
-        expect(parseMeasurement(outer, opts)).toEqual(expected);
-        expect(nestedResult).toEqual(expectedNested);
-      } finally {
-        sliceSpy.mockRestore();
-      }
+      expect.hasAssertions();
+      expectSameWithNestedCalls(
+        outer,
+        opts,
+        () => parseMeasurement(nested),
+        expected,
+        expectedNested
+      );
     }
   );
 
-  it('does not leave the lexer active when openTokens throws while slicing leading spaces', () => {
+  it('parses again after an error stops the first step of a parse', () => {
     const throwingInput = ' ５ kg';
-    const origSlice = Object.getOwnPropertyDescriptor(String.prototype, 'slice')!.value as (
-      this: string,
-      start?: number,
-      end?: number
+    const original = Object.getOwnPropertyDescriptor(String.prototype, 'trim')!.value as (
+      this: string
     ) => string;
-    const sliceSpy = vi.spyOn(String.prototype, 'slice').mockImplementation(function (
-      this: string,
-      start?: number,
-      end?: number
-    ) {
-      if (this === throwingInput) throw new Error('slice-boom');
-      return origSlice.call(this, start, end);
+    const trimSpy = vi.spyOn(String.prototype, 'trim').mockImplementation(function (this: string) {
+      if (this === throwingInput) throw new Error('trim-boom');
+      return original.call(this);
     });
     try {
-      expect(() => parseMeasurement(throwingInput)).toThrow('slice-boom');
+      expect(() => parseMeasurement(throwingInput)).toThrow('trim-boom');
     } finally {
-      sliceSpy.mockRestore();
+      trimSpy.mockRestore();
     }
+    expect(parseMeasurement(throwingInput)).toMatchObject({ value: 5, unit: 'kg' });
 
     const pushSpy = vi.spyOn(Array.prototype, 'push');
     try {
