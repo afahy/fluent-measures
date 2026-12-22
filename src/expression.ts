@@ -205,8 +205,8 @@ export function expression(bracket?: boolean, defaultUnit?: Unit): Part[] | unde
       else if (!skip(K.Am)) return;
     } else if (skip(K.Weigh)) {
       skip(K.Hyphen);
-      if (!(kindAt(1) & K.Colon) || texts[at] !== 'in') return;
-      at += 2;
+      token(1);
+      if (texts[at++] !== 'in' || texts[at++] !== ':') return;
       named = 'weight';
     } else if (!skip(K.Im)) {
       const my = skip(K.My);

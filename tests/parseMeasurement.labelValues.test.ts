@@ -105,3 +105,27 @@ describe('a label reads the number after it', () => {
     expect(parseMeasurement('M: 5\'11"')).toBeNull();
   });
 });
+
+describe('the weigh-in label', () => {
+  it.each(['weigh in: ', 'weigh-in: ', 'weigh in:', 'weigh in： '])(
+    'reads the weight after %j',
+    label => {
+      expect(parseMeasurement(`${label}70 kg`)).toMatchObject({ value: 70, unit: 'kg' });
+      expect(parseMeasurement(`${label}70 kg`, { type: 'height' })).toBeNull();
+    }
+  );
+
+  it.each(['weigh in= ', 'weigh-in= ', 'weigh-in=', 'weigh in ＝ ', 'weigh in; ', 'weigh in, '])(
+    'rejects %j before a weight',
+    label => {
+      expect(parseMeasurement(`${label}70 kg`)).toBeNull();
+      expect(parseMeasurement(`${label}70 kg`, { type: 'weight' })).toBeNull();
+      expect(parseMeasurement(`${label}kg 70`, { type: 'weight' })).toBeNull();
+    }
+  );
+
+  it('keeps the equals sign after the other labels', () => {
+    expect(parseMeasurement('weight= 70 kg')).toMatchObject({ value: 70, unit: 'kg' });
+    expect(parseMeasurement('kg= 70')).toMatchObject({ value: 70, unit: 'kg' });
+  });
+});

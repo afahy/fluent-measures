@@ -21,7 +21,7 @@ const SLASH_FRACTION = new RegExp(
   'g'
 );
 const PIECE = new RegExp(
-  ` ?- ?| #|i['’]m\\b|[${LETTER}_][${LETTER}\\d_]*\\.?|[\\d.]+|[\\ud800-\\udbff]?[^ ]|$`,
+  ` ?- ?| #|i['’]m\\b|[${LETTER}_][${LETTER}\\d_]*\\.?|[\\d.]+|[\\ud800-\\udbff][\\udc00-\\udfff]|[^ ]|$`,
   'g'
 );
 

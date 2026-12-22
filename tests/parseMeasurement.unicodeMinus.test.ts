@@ -50,3 +50,27 @@ describe('Unicode minus signs', () => {
     ]);
   });
 });
+
+describe('dashes next to surrogates', () => {
+  it('reads a dash above U+FFFF between two parts', () => {
+    expect(parseMeasurement('5 ft \u{10ead}11 in')).toMatchObject({ value: 71, unit: 'in' });
+    expect(parseMeasurement('5 ft\u{10ead}11 in')).toMatchObject({ value: 71, unit: 'in' });
+    expect(parseMeasurement('1 m \u{10ead}56 cm')).toMatchObject({ value: 156, unit: 'cm' });
+    expect(parseMeasurement('5 ft \u{10eac}11 in')).toBeNull();
+  });
+
+  it.each(['-', '\u2011', '–', '—', '−', '﹣', '－', '\u{10ead}'])(
+    'rejects an unpaired surrogate next to the dash %j',
+    dash => {
+      expect.assertions(13);
+      expect(parseMeasurement(`5 ft${dash}11 in`)?.value).toBe(71);
+      for (const surrogate of ['\ud800', '\udbff', '\udc00', '\udfff'])
+        for (const separator of [
+          `${surrogate}${dash}`,
+          ` ${surrogate}${dash}`,
+          ` ${dash}${surrogate}`,
+        ])
+          expect(parseMeasurement(`5 ft${separator}11 in`)).toBeNull();
+    }
+  );
+});
