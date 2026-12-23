@@ -5,16 +5,16 @@ const LETTER = 'a-zſ';
 const NUM = '((?:\\d*\\.)?\\d+)';
 const fraction = (text: string, whole = '', n: string, d: string): string => {
   const value = String(+whole + +n / +d);
-  return +n < +d && !text.includes('.') && !value.includes('e') ? value : 'x';
+  return +n < +d && !value.includes('e') && !text.includes('.') ? value : 'x';
 };
-const GATE = /[^ -~‐-‘“′″]| {2}|[\d.]\/|,\d|['′]{2}|[a-z]\.?\d|fourty|ninty/;
 const TYPOS = /\b(?:fourty|ninty)\b/g;
+const GATE = /[^ -~‐-‘“′″]| {2}|[\d.]\/|,\d|['′]{2}|[a-z]\.?\d|fourty|ninty/;
 type Replacement = string | ((...matches: string[]) => string);
 type Rule = readonly [pattern: RegExp, replacement: Replacement, guard?: RegExp];
 type ReplaceRule = (pattern: RegExp, replacement: Replacement) => string;
 const RULES: readonly Rule[] = [
-  [/[！-～㎝㎏]+/g, (form: string): string => form.normalize('NFKC'), /[！-～㎝㎏]/],
-  [/\s{2,}|[^\S ]/g, ' ', /\s\s|[^\S ]/],
+  [/[！-～㎝㎏]+/g, (form: string): string => form.normalize('NFKC')],
+  [/\s{2,}|[^\S ]/g, ' '],
   [/[´ʹ]/g, '′'],
   [/ʺ/g, '″'],
   [TYPOS, (word: string): string => (word[0] === 'f' ? 'forty' : 'ninety')],
@@ -118,7 +118,7 @@ export function tokenize(input: string, fuzzy?: boolean): () => Token {
         for (const [pattern, replacement, guard = pattern] of RULES) {
           const index = pattern.lastIndex;
           try {
-            if (text.search(guard) >= 0 && (fuzzy || pattern !== TYPOS))
+            if ((fuzzy || pattern !== TYPOS) && text.search(guard) >= 0)
               text = (text.replace as ReplaceRule)(pattern, replacement);
           } finally {
             pattern.lastIndex = index;

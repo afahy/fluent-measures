@@ -50,8 +50,8 @@ const learn = (words: string, kind: number, shift = 0, value = (i: number): numb
   words
     .split('|')
     .forEach((word, i) => WORDS.set(word, { kind: kind << (shift && i), value: value(i) }));
-learn(NW, K.Word, 0, i => (i > 19 ? i * 10 - 180 : i));
-learn('hundred|thousand', K.Times, 0, i => 10 ** (i + 2));
+learn(NW, K.Word, 0, i => (i > 19 ? (i - 18) * 10 : i));
+learn('hundred|thousand', K.Times, 0, i => (i ? 1000 : 100));
 learn('about|around|roughly|approximately|approx.', K.About);
 learn("and|a|an|half|point|i|,|/|:|(|)|#|is|||tall||.|am|−||height|my|weight||weigh|i'm", K.And, 1);
 learn(' - | -|- |-', K.Hyphen);

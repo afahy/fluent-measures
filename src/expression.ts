@@ -8,18 +8,18 @@ export interface Part {
   unit: Unit;
 }
 
-export type Parts = [Part] | [Part, Part];
+export type Parts = [Part, Part?];
 
 export let at: Token;
 let pull: () => Token;
 
-export function scan<T>(input: string, fuzzy: boolean | undefined, run: () => T): T {
+export function scan<T>(input: string, fuzzy: boolean | undefined, run: (input: string) => T): T {
   const from = at;
   const source = pull;
   try {
     at = { text: '', next: undefined } as Token;
     pull = tokenize(input, fuzzy);
-    return run();
+    return run(input);
   } finally {
     at = from;
     pull = source;
@@ -31,11 +31,7 @@ export const token = (ahead?: number, from = at): Token => {
 };
 export const kindAt = (ahead?: number): number => token(ahead).known.kind;
 const advance = (): Token => (at = token());
-export const skip = (kinds: number): boolean => {
-  if (!(kindAt() & kinds)) return false;
-  advance();
-  return true;
-};
+export const skip = (kinds: number): boolean => !!(kindAt() & kinds && advance());
 
 function step(): void {
   const digits = advance().known.kind & K.Number;
@@ -57,20 +53,22 @@ function andAHalf(): boolean {
 }
 
 function readNumber(brief?: boolean): number {
+  let starts = K.Number | K.Word | K.Times | K.Point;
   if (kindAt() & (K.A | K.An)) {
     step();
-    if (!(kindAt() & (K.Word | K.Times))) return NaN;
-  } else if (!(kindAt() & (K.Number | K.Word | K.Times | K.Point))) return NaN;
+    starts = K.Word | K.Times;
+  }
+  if (!(kindAt() & starts)) return NaN;
   let total = 0;
   let current = 0;
   let count = 0;
   let last = 0;
   let scale = 0;
-  let hundred = false;
-  let thousand = false;
+  let hundred: boolean | undefined;
+  let thousand: boolean | undefined;
   let and: Token | undefined;
-  let point = false;
-  let half = false;
+  let point: boolean | undefined;
+  let half: boolean | undefined;
   while (!point) {
     const { kind, value } = token().known;
     if (kind & K.And) {
@@ -89,14 +87,14 @@ function readNumber(brief?: boolean): number {
         if (count < 2 && last > 0 && last < 10 && spoken > 19) {
           current *= 100;
           hundred = true;
-        } else if (scale ? value >= scale : last < 10 || last % 10 || value <= 0 || value >= 10)
+        } else if (scale ? value >= scale : last % 10 || last < 10 || value <= 0 || value >= 10)
           break;
       }
       current += value;
       last = spoken;
       scale = 0;
     } else if (kind & K.Times) {
-      if (value > 100 ? thousand : hundred) break;
+      if (value === 100 ? hundred : thousand) break;
       current = (current || 1) * value;
       hundred = value < 1000;
       if (!hundred) {

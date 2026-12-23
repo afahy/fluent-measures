@@ -36,6 +36,16 @@ fractions, decimal commas and thousands groups.
 
 ## How to verify it
 
+`PLAIN` validates short unit spellings and feet with whole inches before the parser
+reads digits directly. The parser uses native decimal conversion when the sum of the
+unscaled value and its decimal scale reaches `1e15`. Below that cutoff both integers
+are exact, so a single division gives the rounded value.
+
+The first unit character, folded with `| 32`, indexes the keys of `FACTOR` with
+`(code ^ 889) % 7`. Keep those keys in the order `in, ft, kg, cm, m, lb`. Both
+apostrophes map to the same slot as `f`. When changing the pattern or the table,
+check all six units and both apostrophes in `tests/plainInputs.test.ts`.
+
 - Source: `src/words.ts`, `src/tokenize.ts`, `src/expression.ts`, `src/parseMeasurement.ts`
 - Tests: `tests/plainInputs.test.ts`, `tests/parseMeasurement.curlyInchPair.test.ts`, `tests/parseMeasurement.curlyWrapperComposition.test.ts`, `tests/parseMeasurement.curlyQuoteOwnership.test.ts`, `tests/parseMeasurement.curlyScalarClose.test.ts`, `tests/parseMeasurement.curlyEntryClose.test.ts`, `tests/curlyEntryCloseTokens.test.ts`, `tests/parseMeasurement.completeEntryRoundFive.test.ts`, `tests/parseMeasurement.completeEntryQuoteSurvivors.test.ts`, `tests/parseMeasurement.completeEntryQuotes.test.ts`, `tests/parseMeasurement.completeEntryRoundThree.test.ts`, `tests/parseMeasurement.completeEntryRoundTwo.test.ts`, `tests/parseMeasurement.completeEntryReview.test.ts`, `tests/parseMeasurement.completeEntryPrefix.test.ts`, `tests/parseMeasurement.completeEntry.test.ts`, `tests/parseMeasurement.completeEntryDecimals.test.ts`, `tests/parseMeasurement.completeEntryWork.test.ts`, `tests/numberReading.test.ts`, `tests/numberReadingWork.test.ts`, `tests/parseMeasurement.signedOtherTypeOwnership.test.ts`, `tests/parseMeasurement.signedWeightOwnership.test.ts`, `tests/parseMeasurement.quoteContext.test.ts`, `tests/parseMeasurement.fractionBoundaries.test.ts`, `tests/parseMeasurement.rangeUnits.test.ts`, `tests/parseMeasurement.andAHalf.test.ts`, `tests/parseMeasurement.commaBoundaries.test.ts`, `tests/parseMeasurement.compactUnits.test.ts`, `tests/parseMeasurement.spokenDecimalFields.test.ts`, `tests/parseMeasurement.spokenDecimalSemicolons.test.ts`, `tests/parseMeasurement.spokenDecimalReview.test.ts`, `tests/parseMeasurement.calculator.test.ts`, `tests/parseMeasurement.spokenDecimalBoundaries.test.ts`, `tests/parseMeasurement.spokenDecimals.test.ts`, `tests/parseMeasurement.unicodeMinusCost.test.ts`, `tests/parseMeasurement.unicodeMinusLabels.test.ts`, `tests/parseMeasurement.wordedRangeBoundaries.test.ts`, `tests/parseMeasurement.wordedRanges.test.ts`,
   `tests/parseMeasurement.numberWordCommas.test.ts`, `tests/parseMeasurement.commaBetweenWords.test.ts`,
