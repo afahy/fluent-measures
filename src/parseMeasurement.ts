@@ -7,11 +7,11 @@ import type {
   ParsedValue,
   Unit,
 } from './types';
-import { expression, kindAt, type Part, scan, skip, token } from './expression';
+import { ended, expression, kindAt, type Part, type Parts, scan, skip, token } from './expression';
 import { convert, FACTOR, TYPE_CODES, typeOf, UNIT_CODES } from './units';
 import { K, WORDS } from './words';
 
-const both = (feet: number, inches: number): Part[] => [
+const both = (feet: number, inches: number): [Part, Part] => [
   { value: feet, unit: 'ft' },
   { value: inches, unit: 'in' },
 ];
@@ -22,6 +22,10 @@ const fail: (message: string, Type?: ErrorConstructor) => never = (message, Type
 };
 
 const NO_OPTIONS = Object.create(null) as CreateMeasurementParserOptions;
+
+const validUnits = Object.keys(FACTOR);
+const checkUnit = (unit: Unit, name: string): Unit =>
+  validUnits.includes(unit) ? unit : fail(`${name} must be ft, in, cm, m, lb or kg`);
 
 function prepare(
   options: ParseOptions | null = NO_OPTIONS
@@ -34,14 +38,10 @@ function prepare(
   const type: MeasurementType | '' = options.type ?? '';
   if ((type as string) !== '' && (type as string) !== 'height' && (type as string) !== 'weight')
     fail('type must be height or weight');
-  const check = (value: unknown, name: string): Unit =>
-    Object.keys(FACTOR).includes(value as Unit)
-      ? (value as Unit)
-      : fail(`${name} must be ft, in, cm, m, lb or kg`);
-  const wanted: unknown = options.normalizedUnit ?? '';
-  const normalizedUnit = wanted === '' ? undefined : check(wanted, 'normalizedUnit');
+  const wanted = options.normalizedUnit ?? '';
+  const normalizedUnit = wanted === '' ? undefined : checkUnit(wanted, 'normalizedUnit');
   const { defaultUnit } = options;
-  if (defaultUnit !== undefined) check(defaultUnit, 'defaultUnit');
+  if (defaultUnit !== undefined) checkUnit(defaultUnit, 'defaultUnit');
   const { fuzzy } = options;
   if (fuzzy !== undefined && (fuzzy as unknown) !== !!(fuzzy as unknown))
     fail('fuzzy must be true or false');
@@ -58,11 +58,13 @@ function prepare(
   if (defaultUnit && only && typeOf(defaultUnit) !== only)
     fail('defaultUnit must match the requested measurement type', Error);
 
-  const result = (input: string, parts: Part[]): ParsedValue | null => {
-    const type = typeOf(parts[0].unit);
-    const unit = unitType === type ? normalizedUnit! : parts[parts.length - 1].unit;
-    let value = 0;
-    for (const part of parts) value += convert(part.value, part.unit, unit);
+  const result = (input: string, parts: Parts): ParsedValue | null => {
+    const first = parts[0],
+      last = parts[parts.length - 1];
+    const type = typeOf(first.unit);
+    const unit = unitType === type ? normalizedUnit! : last.unit;
+    let value = convert(first.value, first.unit, unit);
+    if (first !== last) value += convert(last.value, last.unit, unit);
     return value > 0 && value < Infinity ? { value, unit, type, raw: input, matches: parts } : null;
   };
 
@@ -73,7 +75,7 @@ function prepare(
       const value = plain[1];
       const inches = +plain[4];
       if (value || (inches < 12 && (plain[5] || inches))) {
-        const parts = value
+        const parts: Parts = value
           ? [
               {
                 value: +value || +value.replace(',', '.'),
@@ -85,30 +87,29 @@ function prepare(
       }
     }
 
-    return scan(input, fuzzy, () => full(input));
-  };
-  const full = (input: string): ParsedValue | null => {
-    const { kind, value } = token().known;
-    if (
-      (kind & K.Word ? value > 2 && value < 9 : kind & K.Number && !token().text.includes('.')) &&
-      token(1).text === '-' &&
-      kindAt(2) === kind &&
-      !token(2).text.endsWith('.') &&
-      !kindAt(3)
-    ) {
-      const inches = token(2).known.value;
-      return type === 'height' && inches < 12 ? result(input, both(value, inches)) : null;
-    }
+    return scan(input, fuzzy, () => {
+      const { kind, value } = token().known;
+      if (
+        (kind & K.Word ? value > 2 && value < 9 : kind & K.Number && !token().text.includes('.')) &&
+        token(1).text === '-' &&
+        kindAt(2) === kind &&
+        !ended(token(2)) &&
+        !kindAt(3)
+      ) {
+        const inches = token(2).known.value;
+        return type === 'height' && inches < 12 ? result(input, both(value, inches)) : null;
+      }
 
-    const parts = expression(false, defaultUnit);
-    if (!parts) return null;
-    const one = result(input, parts);
-    if (!one || !kindAt()) return only && one?.type !== only ? null : one;
-    const bracket = !!(kindAt() & K.Open);
-    if (!only || !(bracket || skip(K.Comma | K.Slash | K.And))) return null;
-    const more = expression(bracket);
-    const other = more && result(input, more);
-    return !other || kindAt() || other.type === one.type ? null : one.type === only ? one : other;
+      const parts = expression(false, defaultUnit);
+      if (!parts) return null;
+      const one = result(input, parts);
+      if (!one || !kindAt()) return only && one?.type !== only ? null : one;
+      const bracket = !!(kindAt() & K.Open);
+      if (!only || !(bracket || skip(K.Comma | K.Slash | K.And))) return null;
+      const more = expression(bracket);
+      const other = more && result(input, more);
+      return !other || kindAt() || other.type === one.type ? null : one.type === only ? one : other;
+    });
   };
   return [parse, maxLength];
 }
@@ -159,7 +160,7 @@ export function createMeasurementParser(
   };
   const size = setting('cacheSize', 0, 0);
   const longest = Math.min(setting('maxCachedInputLength', 64, 1), maxLength);
-  if (!size) return input => parse(input);
+  if (!size) return parse;
   const cache = new Map<string, ParsedValue | null>();
   return input => {
     if (typeof input !== 'string' || input.length > longest) return parse(input);
@@ -226,14 +227,16 @@ export function parseMeasurementsColumnar(
 ): MeasurementColumns {
   const parse = batchParser(inputs, options);
   const units = new Uint8Array(inputs.length);
-  const values = new Float64Array(units).fill(NaN);
-  const types = new Uint8Array(values.length);
-  values.forEach((_, i) => {
+  const len = units.length;
+  const values = new Float64Array(len);
+  const types = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
     const row = parse(inputs[i]);
-    if (!row) return;
-    values[i] = row.value;
-    units[i] = UNIT_CODES[row.unit!];
-    types[i] = TYPE_CODES[row.type];
-  });
+    if (row) {
+      values[i] = row.value;
+      units[i] = UNIT_CODES[row.unit!];
+      types[i] = TYPE_CODES[row.type];
+    } else values[i] = NaN;
+  }
   return { values, units, types };
 }

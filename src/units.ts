@@ -15,24 +15,27 @@ export const UNIT_CODES = Object.freeze({
 export const TYPE_CODES = Object.freeze({ none: 0, height: 1, weight: 2 } as const);
 
 type Names = [Unit, ...string[]];
-const namesOf = (lists: string): Names[] => lists.split('|').map(list => list.split(' ') as Names);
+const ALL_NAMES =
+  'ft feet foot \' ′|in inch inches " ″|cm cms centimeter centimeters centimetre centimetres ~cenitmeters|m meter meters metre metres|lb lbs pound pounds ~lbss ~ibs|kg kgs kilo kilos kilogram kilograms kilogramme kilogrammes ~kilgrm';
+const namesOf = (start: number, end: number): Names[] =>
+  ALL_NAMES.split('|')
+    .slice(start, end)
+    .map(list => list.split(' ').filter(name => !/[′″~]/.test(name)) as Names);
 
 export const UNIT_ALIASES: Record<MeasurementType, Names[]> = {
-  height: namesOf(
-    'ft feet foot \'|in inch inches "|cm cms centimeter centimeters centimetre centimetres|m meter meters metre metres'
-  ),
-  weight: namesOf(
-    'lb lbs pound pounds|kg kgs kilo kilos kilogram kilograms kilogramme kilogrammes'
-  ),
+  get height(): Names[] {
+    return namesOf(0, 4);
+  },
+  get weight(): Names[] {
+    return namesOf(4, 6);
+  },
 };
 
 export const NAMES = Object.create(null) as Partial<Record<string, Unit>>;
-for (const names of [
-  ...UNIT_ALIASES.height,
-  ...UNIT_ALIASES.weight,
-  ...namesOf('ft ′|in ″|cm ~cenitmeters|lb ~lbss ~ibs|kg ~kilgrm'),
-])
-  for (const name of names) NAMES[name] = names[0];
+for (const list of ALL_NAMES.split('|')) {
+  const names = list.split(' ');
+  for (const name of names) NAMES[name] = names[0] as Unit;
+}
 export const FUZZY_NAMES = Object.keys(NAMES).filter(
   name => name.length > 3 && !/tre|mme|~/.test(name)
 );
@@ -43,18 +46,20 @@ export const oneEdit = (a: string, b: string): boolean =>
     : a.slice(1) === b.slice(1) || a === b.slice(1) || a.slice(1) === b;
 
 export const FACTOR: Record<Unit, number> = { ft: 12, in: 1, cm: 1, m: 100, kg: 1, lb: 0.45359237 };
-const inch = (unit: Unit): number => (/[fi]/.test(unit) ? 2.54 : 1);
+const inch = (unit: Unit): number => (unit === 'ft' || unit === 'in' ? 2.54 : 1);
 export const convert = (v: number, from: Unit, to: Unit): number => {
   if (from === to) return v;
   let x = inch(from),
     y = inch(to);
   if (x === y) x = y = 1;
-  const p = FACTOR[from] * x,
+  const scale = FACTOR[from],
+    p = scale * x,
     q = FACTOR[to] * y,
-    result = (v * FACTOR[from] * x) / q;
+    result = (v * scale * x) / q;
   if (result < Infinity) return result;
   // Stryker disable next-line EqualityOperator: both formulas give v when p equals q
   return p > q ? v / (q / p) : v * (p / q);
 };
 
-export const typeOf = (unit: Unit): MeasurementType => (/[bg]/.test(unit) ? 'weight' : 'height');
+export const typeOf = (unit: Unit): MeasurementType =>
+  unit === 'lb' || unit === 'kg' ? 'weight' : 'height';

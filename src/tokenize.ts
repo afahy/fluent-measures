@@ -2,24 +2,73 @@ import { fuzzyWord, K, type Known, NW, WORDS } from './words';
 
 const FR = '¼-¾⅐-⅞↉';
 const LETTER = 'a-zſ';
-const NUM = '(\\.\\d+|\\d+(?:\\.\\d+)?)';
-const SIGNED = new RegExp(`[−﹣](?=[.,]?\\d|[${FR}]|(?:an?[ -]+)?(?:${NW})\\b)`);
-const NUMBER = new RegExp(`\\d|[${FR}]|\\b(?:${NW})\\b`);
-const MARKS = new RegExp(
-  `(?<=[\\d${FR}])['’′]{2}|[’”](?:(?<=[\\d${FR}]['’′]? ?.)|(?![a-z](?!\\u0307))(?<=(?:(?:\\d|\\b(?:${NW}))[ -]+and[ -]+a[ -]+half|\\b(?:${NW})) ?.))`,
-  'g'
-);
-const WIDE_WORD = new RegExp(`[^\\P{L}${LETTER}]|[^\\P{N}\\d${FR}]|\\p{M}`, 'gu');
-const SPLIT = new RegExp(
-  `(?:i['’]m|(?=[fm])(?<![${LETTER}_][\\d.${FR}]*|[${FR}][\\d.]*[\\d.${FR}]|\\.\\d*\\.\\d*[${FR}]?|\\.[${FR}]?)(?:f(?:oo|ee)?t|m(?:et(?:er|re)[sſ]?)?))\\.?(?=[\\d${FR}])`,
-  'g'
-);
-const COMMAS = new RegExp(`[${LETTER}_][\\d.${FR}]*,|[.,]?\\d(?:[\\d.,]*\\d)?`, 'g');
-const UNICODE_FRACTION = new RegExp(`(?<![\\d/.])(?:${NUM} ?)?([${FR}])(\\d+)?`, 'g');
-const SLASH_FRACTION = new RegExp(
-  `(?<![\\d/⁄.])(?:${NUM} |(?<![${LETTER}'"′″] ?(?:/? {2})?))${NUM}[/⁄]${NUM}(?![\\d/⁄])`,
-  'g'
-);
+const NUM = '((?:\\d*\\.)?\\d+)';
+const fraction = (text: string, whole = '', n: string, d: string): string => {
+  const value = String(+whole + +n / +d);
+  return +n < +d && !text.includes('.') && !value.includes('e') ? value : 'x';
+};
+const GATE = /[^ -~‐-‘“′″]| {2}|['′]{2}|[a-z,]\.?\d|[\d.]\/|fourty|ninty/;
+const TYPOS = /\b(?:fourty|ninty)\b/g;
+type Replacement = string | ((...matches: string[]) => string);
+type Rule = readonly [pattern: RegExp, replacement: Replacement, guard?: RegExp];
+type ReplaceRule = (pattern: RegExp, replacement: Replacement) => string;
+const RULES: readonly Rule[] = [
+  [/[！-～㎝㎏]+|\s{2,}|[^\S ]/g, (form: string): string => form.trim().normalize('NFKC') || ' '],
+  [/[´ʹ]/g, '′'],
+  [/ʺ/g, '″'],
+  [TYPOS, (word: string): string => (word[0] === 'f' ? 'forty' : 'ninety')],
+  [
+    new RegExp(
+      `[−﹣](?=[.,]?\\d|[${FR}]|(?:an?[ -]+)?(?:${NW})\\b)(?<!(?:\\d|[${FR}]|\\b(?:${NW})\\b)[^]*?.)`
+    ),
+    '-',
+  ],
+  [
+    new RegExp(
+      `(?<=[\\d${FR}])['’′]{2}|[’”](?:(?<=[\\d${FR}]['’′]? ?.)|(?![a-z](?!\\u0307))(?<=(?:\\d|\\b(?:${NW}))(?:[ -]+and[ -]+a[ -]+half)? ?.))`,
+      'g'
+    ),
+    (mark: string): string => (mark === '’' ? "'" : '″'),
+  ],
+  [
+    new RegExp(`(?=[^ -~ſ${FR}‐-″])(?:([^\\P{L}${LETTER}]{1,256})|[\\p{N}\\p{M}])`, 'gu'),
+    (char: string, letter?: string): string => (letter ? 'q' : '_').repeat(char.length),
+  ],
+  [
+    new RegExp(
+      `(?:i['’]m|(?=[fm])(?<![${LETTER}_][\\d.${FR}]*|[${FR}][\\d.]*[\\d.${FR}]|\\.(?:\\d*\\.\\d*)?[${FR}]?)(?:f(?:oo|ee)?t|m(?:et(?:er|re)[sſ]?)?))\\.?(?=[\\d${FR}])`,
+      'g'
+    ),
+    '$& ',
+  ],
+  [
+    new RegExp(`[${LETTER}_][\\d.${FR}]*,|[.,]?\\d(?:[\\d.,]*\\d)?`, 'g'),
+    (number: string): string =>
+      /^(\d{1,3}(?:,\d{3})+|\d*)(,\d\d?|\.\d*)?$/.test(number)
+        ? number.replace(/,(?=\d{3})/g, '').replace(',', '.')
+        : /,\d{1,3}(?!\d)/.test(number)
+          ? 'x'
+          : number,
+    /,\d/,
+  ],
+  [/ (?=\d+ ↉)/g, '  '],
+  [
+    new RegExp(`(?<![\\d/.])(?:${NUM} ?)?([${FR}])(\\d+)?`, 'g'),
+    (match: string, whole: string = '', char: string, after?: string): string =>
+      after || whole.includes('.')
+        ? 'x.'
+        : fraction(match, whole, ...(char.normalize('NFKD').split('⁄') as [string, string])),
+    new RegExp(`[${FR}]`),
+  ],
+  [
+    new RegExp(
+      `(?<![\\d/⁄.])(?:${NUM} |(?<![${LETTER}'"′″] ?(?:/? {2})?))${NUM}[/⁄]${NUM}(?![\\d/⁄])`,
+      'g'
+    ),
+    fraction,
+  ],
+];
+
 const PIECE = new RegExp(
   ` ?- ?| #|i['’]m\\b|[${LETTER}_][${LETTER}\\d_]*\\.?|[\\d.]+|[\\ud800-\\udbff][\\udc00-\\udfff]|[^ ]|$`
 );
@@ -29,11 +78,6 @@ const enum Scan {
   Context = 1000,
   Growth = 9,
 }
-
-const fraction = (text: string, whole = '', n: string, d: string): string => {
-  const value = String(+whole + +n / +d);
-  return +n < +d && !text.includes('.') && !value.includes('e') ? value : 'x';
-};
 
 export interface Token {
   known: Known;
@@ -68,10 +112,17 @@ export function tokenize(input: string, fuzzy?: boolean): () => Token {
   return () => {
     while (end > settled) {
       size *= Scan.Growth;
-      text = rewrite(trimmed.slice(0, size), fuzzy);
-      settled = text.length - Scan.Context;
-      if (size >= trimmed.length) settled = Infinity;
-      else if (/[\d.,]{99}/.test(text.slice(-Scan.Context))) settled = -1;
+      text = trimmed.slice(0, size).toLowerCase();
+      if (GATE.test(text))
+        for (const [pattern, replacement, guard = pattern] of RULES)
+          if (text.search(guard) >= 0 && (fuzzy || pattern !== TYPOS))
+            text = (text.replace as ReplaceRule)(pattern, replacement);
+      settled =
+        size >= trimmed.length
+          ? Infinity
+          : /[\d.,]{99}/.test(text.slice(-Scan.Context))
+            ? -1
+            : text.length - Scan.Context;
       if (end) seek();
     }
     from = end;
@@ -90,38 +141,4 @@ export function tokenize(input: string, fuzzy?: boolean): () => Token {
     }
     return { known, text: piece, next: undefined };
   };
-}
-
-function rewrite(input: string, fuzzy?: boolean): string {
-  const text = input.toLowerCase();
-  if (!/[^ -~]| {2}|,\d|[\d.]\/|''|[a-z]\.?\d|fourty|ninty/.test(text)) return text;
-  return text
-    .replace(/[！-～㎝㎏]+/g, form => form.normalize('NFKC'))
-    .replace(/[´ʹ]/g, '′')
-    .replace(/ʺ/g, '″')
-    .replace(/\s{2,}|[^\S ]/g, ' ')
-    .replace(/\b(?:fourty|ninty)\b/g, word =>
-      fuzzy ? word.replace('u', '').replace('in', 'ine') : word
-    )
-    .replace(SIGNED, (sign, at: number, whole: string) =>
-      // Stryker disable next-line EqualityOperator: no number starts at the index of a sign
-      at < whole.search(NUMBER) ? '-' : sign
-    )
-    .replace(MARKS, mark => (mark === '’' ? "'" : '″'))
-    .replace(WIDE_WORD, char => (/\p{L}/u.test(char) ? 'q' : '_').repeat(char.length))
-    .replace(SPLIT, '$& ')
-    .replace(COMMAS, number =>
-      !/,\d{1,3}(?!\d)/.test(number)
-        ? number
-        : /^(\d{1,3}(?:,\d{3})+|\d*)(,\d\d?|\.\d*)?$/.test(number)
-          ? number.replace(/,(?=\d{3})/g, '').replace(',', '.')
-          : 'x'
-    )
-    .replace(/ (?=\d+ ↉)/g, '  ')
-    .replace(UNICODE_FRACTION, (match: string, whole: string = '', char: string, after?: string) =>
-      after || whole.includes('.')
-        ? 'x.'
-        : fraction(match, whole, ...(char.normalize('NFKD').split('⁄') as [string, string]))
-    )
-    .replace(SLASH_FRACTION, fraction);
 }
