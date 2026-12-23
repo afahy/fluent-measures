@@ -851,6 +851,63 @@ describe('a parse inside a patched RegExp.prototype.exec', () => {
     text: string
   ) => RegExpExecArray | null;
 
+  it.each([
+    ['five  kg', 'two  lb', '5 kg from 1', '2 lb from 1'],
+    ['５ kg', '２ lb', '5 kg from 1', '2 lb from 1'],
+    ['fourty kg', 'fourty lb', '40 kg from 1', '40 lb from 1'],
+    ['five’', 'two’', '5 ft from 1', '2 ft from 1'],
+    ['5´ 11"', '6´ 3"', '71 in from 2', '75 in from 2'],
+    ['70ʺ', '62ʺ', '70 in from 1', '62 in from 1'],
+    ['ft:5 10 ↉/20', 'ft:4 10 ↉/20', '60.5 in from 2', '48.5 in from 2'],
+  ])(
+    'advances past each match when normalization of %j re-enters',
+    (raw, inner, expected, other) => {
+      const nested: (string | null)[] = [];
+      let result: Result;
+      RegExp.prototype.exec = function (text): RegExpExecArray | null {
+        if (text === raw && this.lastIndex && nested.length < 3)
+          nested.push(summary(parseMeasurement(inner, { fuzzy: true })));
+        return execute.call(this, text);
+      };
+      try {
+        result = parseMeasurement(raw, { fuzzy: true });
+      } finally {
+        RegExp.prototype.exec = execute;
+      }
+      expect(summary(result)).toBe(expected);
+      expect(nested).toEqual([other]);
+    }
+  );
+
+  it.each([
+    ['５ kg', 'about １２ kg', 5],
+    ['５ kg', '２ lb', 5],
+    ['70\tkg', 'a\t\tb', 70],
+  ] as const)('preserves %j when a nested match on %j throws', (outer, inner, value) => {
+    const failure = new Error('inner match');
+    let caught: unknown;
+    let result: Result;
+    RegExp.prototype.exec = function (text): RegExpExecArray | null {
+      if (text === outer && this.global && !caught) {
+        try {
+          parseMeasurement(inner);
+        } catch (error) {
+          caught = error;
+        }
+      }
+      const match = execute.call(this, text);
+      if (text === inner && this.lastIndex && match) throw failure;
+      return match;
+    };
+    try {
+      result = parseMeasurement(outer);
+    } finally {
+      RegExp.prototype.exec = execute;
+    }
+    expect(caught).toBe(failure);
+    expect(result).toMatchObject({ value, unit: 'kg' });
+  });
+
   function readInsideExec(
     call: number,
     before: boolean,

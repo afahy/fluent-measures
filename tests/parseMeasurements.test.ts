@@ -528,6 +528,22 @@ describe('batch and columnar parsing behavior', () => {
     expect(parseMeasurement('about 5 ft')).toMatchObject({ value: 5, unit: 'ft' });
   });
 
+  it('stops reading at the allocated column length for a fractional proxy length', () => {
+    const reads: PropertyKey[] = [];
+    const inputs = new Proxy(['175 cm', 'bad', '180 lbs'], {
+      get(target, key, receiver): unknown {
+        reads.push(key);
+        return key === 'length' ? 2.5 : Reflect.get(target, key, receiver);
+      },
+    });
+    const columns = parseMeasurementsColumnar(inputs);
+    expect(reads).toEqual(['length', '0', '1']);
+    expect(toColumnRows(columns)).toEqual([
+      { value: 175, unit: UNIT_CODES.cm, type: TYPE_CODES.height },
+      { value: NaN, unit: UNIT_CODES.none, type: TYPE_CODES.none },
+    ]);
+  });
+
   it('enforces maxLength per element on both default and custom limits', () => {
     const exactDefault = '5 ft' + ' '.repeat(996);
     const overDefault = '5 ft' + ' '.repeat(997);

@@ -334,7 +334,10 @@ describe('tokens of long inputs', () => {
 describe('work on long inputs', () => {
   const unlimited = { maxLength: Infinity };
 
-  function textsGivenTo(method: 'normalize' | 'toLowerCase', run: () => unknown): string[] {
+  function textsGivenTo(
+    method: 'normalize' | 'toLowerCase' | 'replace',
+    run: () => unknown
+  ): string[] {
     const spy = vi.spyOn(String.prototype, method);
     try {
       run();
@@ -425,6 +428,33 @@ describe('work on long inputs', () => {
     expect(texts.slice(-2)).toEqual(['6', 'ft']);
   });
 
+  it('skips replacements on plain digits alongside a comma group', () => {
+    expect.assertions(2);
+    const raw = 'kg: five point seven 0,000' + ' 0'.repeat(400);
+    const calls = textsGivenTo('replace', () => {
+      expect(parseMeasurement(raw)).toMatchObject({ value: 5.7, unit: 'kg' });
+    });
+    expect(calls).not.toContain('0');
+  });
+
+  it('skips replacements on unrelated digits after a decimal comma', () => {
+    expect.assertions(2);
+    const raw = '1,5 kg ' + '72 '.repeat(330);
+    const calls = textsGivenTo('replace', () => {
+      expect(parseMeasurement(raw)).toBeNull();
+    });
+    expect(calls).not.toContain('72');
+  });
+
+  it('collapses whitespace in a label without Unicode normalization', () => {
+    expect.assertions(2);
+    const raw = `(${' '.repeat(950)}in) 72`;
+    const normalized = textsGivenTo('normalize', () => {
+      expect(parseMeasurement(raw)).toMatchObject({ value: 72, unit: 'in' });
+    });
+    expect(normalized).toEqual([]);
+  });
+
   it('normalizes a run of full-width characters in one call', () => {
     expect.assertions(2);
     const raw = `${'０'.repeat(200)}１８０ｋｇ`;
@@ -432,6 +462,15 @@ describe('work on long inputs', () => {
       expect(parseMeasurement(raw)).toMatchObject({ value: 180, unit: 'kg' });
     });
     expect(normalized).toEqual([raw]);
+  });
+
+  it('normalizes only the full-width runs on either side of a single space', () => {
+    expect.assertions(2);
+    const digits = `${'０'.repeat(200)}７０`;
+    const normalized = textsGivenTo('normalize', () => {
+      expect(parseMeasurement(`${digits} ㎏`)).toMatchObject({ value: 70, unit: 'kg' });
+    });
+    expect(normalized).toEqual([digits, '㎏']);
   });
 
   it.each(['ft 6 point x in', 'ft: six point foo in', '5 ft 6 point kg in', 'm 1 point , cm'])(

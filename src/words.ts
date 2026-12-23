@@ -59,8 +59,7 @@ learn('', 0);
 learn('i’m', K.Im);
 learn(';|=|[|]', K.Slash, 1);
 learn('﹣', K.Minus);
-for (const name of Object.keys(NAMES))
-  WORDS.set(name, { value: 0, kind: K.Unit, unit: NAMES[name] });
+for (const name in NAMES) WORDS.set(name, { kind: K.Unit, value: 0, unit: NAMES[name] });
 
 export const fuzzyWord = (word: string): Known | undefined =>
   WORDS.get(`~${word}`) ??

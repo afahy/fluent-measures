@@ -396,24 +396,49 @@ describe('the fast path and the general parser', () => {
   it.each([
     ['five feet eleven inches', undefined, 71, 'in'],
     ['about 5 feet 11 inches tall', undefined, 71, 'in'],
+    ['about 5\'11"', undefined, 71, 'in'],
+    ['5′ 11″', undefined, 71, 'in'],
     ['weight: 180 pounds', undefined, 180, 'lb'],
     ['72', { defaultUnit: 'in' }, 72, 'in'],
   ] as readonly (readonly [string, ParseOptions | undefined, number, Unit])[])(
-    'reads the common ASCII words in %j without a text replacement',
+    'reads %j without searching for or replacing text to normalize',
     (raw, options, value, unit) => {
+      const search = vi.spyOn(String.prototype, 'search');
       const replace = vi.spyOn(String.prototype, 'replace');
       let result: ParsedValue | null;
-      let calls: number;
+      let searches: number;
+      let replacements: number;
       try {
         result = parseMeasurement(raw, options);
-        calls = replace.mock.calls.length;
+        searches = search.mock.calls.length;
+        replacements = replace.mock.calls.length;
       } finally {
         replace.mockRestore();
+        search.mockRestore();
       }
       expect(result).toMatchObject({ value, unit, raw });
-      expect(calls).toBe(0);
+      expect(searches).toBe(0);
+      expect(replacements).toBe(0);
     }
   );
+
+  it.each([
+    ['70 1/2 kg', 70.5, 'kg'],
+    ['1m80', 180, 'cm'],
+    ['７０ ㎏', 70, 'kg'],
+  ] as const)('normalizes %j in at most one replacement pass', (raw, value, unit) => {
+    const replace = vi.spyOn(String.prototype, 'replace');
+    let result: ParsedValue | null;
+    let calls: number;
+    try {
+      result = parseMeasurement(raw);
+      calls = replace.mock.calls.length;
+    } finally {
+      replace.mockRestore();
+    }
+    expect(result).toMatchObject({ value, unit, raw });
+    expect(calls).toBeLessThanOrEqual(1);
+  });
 
   it.each([
     ['1 m 80 cm', undefined, 180, 'cm'],

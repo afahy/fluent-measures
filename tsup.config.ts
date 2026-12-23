@@ -6,6 +6,9 @@ export default defineConfig({
   dts: true,
   splitting: false,
   sourcemap: true,
+  esbuildOptions(opts) {
+    opts.mangleProps = /^(?:known|kind|text)$/;
+  },
   clean: true,
   minify: true,
   treeshake: true,
