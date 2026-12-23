@@ -12,7 +12,7 @@ import { convert, FACTOR, TYPE_CODES, typeOf, UNIT_CODES } from './units';
 import { K } from './words';
 
 const PLAIN =
-  /^\d+((,\d\d?|\.\d+)? ?(kg|lbs?|c?m|ft|in)|(['’]| ?ft) ?(?!0*$)0*(1[01]|\d)(["”]| ?in)?)$/i;
+  /^(?:(\d+(?:,\d\d?|\.\d+)?) ?(?:kg|lbs?|c?m|ft|in)|(\d+)(['’]| ?ft) ?(?!0*$)0*(1[01]|\d)(["”]| ?in)?)$/i;
 const NO_OPTIONS = Object.create(null) as CreateMeasurementParserOptions;
 const fail: (message: string, Type?: ErrorConstructor) => never = (message, Type = TypeError) => {
   throw Type(message);
@@ -66,7 +66,8 @@ function prepare(
 
   const parse = (input: string): ParsedValue | null => {
     if (typeof input !== 'string' || input.length > maxLength) return null;
-    if (PLAIN.test(input)) {
+    let longMatch: RegExpExecArray | null | undefined;
+    if (input.length > 22 ? (longMatch = PLAIN.exec(input)) : PLAIN.test(input)) {
       const CASE_BIT = 32;
       const SPACE = 32;
       const COMMA = 44;
@@ -76,11 +77,13 @@ function prepare(
       const UNIT_MASK = 889;
       const UNIT_MODULUS = 7;
       const PRECISION_LIMIT = 1e15;
+      const UNIT_AND_INCHES = 6;
 
       let first: Part | undefined;
+      let i = longMatch ? (longMatch[1] || longMatch[2]).length : 0;
       let scale = 0;
-      let value = 0;
-      for (let i = 0; i < input.length; i++) {
+      let value = i ? Infinity : 0;
+      for (; i < input.length; i++) {
         const code = CASE_BIT | input.charCodeAt(i);
         if (code >= ZERO && code <= NINE) {
           value = code - ZERO + value * 10;
@@ -96,6 +99,7 @@ function prepare(
           };
           scale = 1;
           value = 0;
+          i = Math.max(i, input.length - UNIT_AND_INCHES);
         }
       }
       return only && typeOf(first!.unit) !== only

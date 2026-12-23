@@ -1,0 +1,39 @@
+import { NW } from './words';
+
+const FR = '¼-¾⅐-⅞↉';
+const LETTER = 'a-zſ';
+const NUM = '((?:\\d*\\.)?\\d+)';
+
+export const MINUS = new RegExp(
+  `[−﹣](?=[.,]?\\d|[${FR}]|(?:an?[ -]+)?(?:${NW})\\b)(?<!(?:\\d|[${FR}]|\\b(?:${NW})\\b)[^]*?.)`
+);
+
+export const QUOTES = new RegExp(
+  `(?<=[\\d${FR}])['’′]{2}|[’”](?:(?<=[\\d${FR}]['’′]? ?.)|(?![a-z](?!\\u0307))(?<=(?:\\d|\\b(?:${NW}))(?:[ -]+and[ -]+a[ -]+half)? ?.))`,
+  'g'
+);
+
+export const LETTERS = new RegExp(
+  `(?=[^ -~ſ${FR}‐-″])(?:([^\\P{L}${LETTER}]{1,256})|[\\p{N}\\p{M}])`,
+  'gu'
+);
+
+export const COMPACT = new RegExp(
+  `(?:i['’]m|(?=[fm])(?<![${LETTER}_][\\d.${FR}]*|[${FR}][\\d.]*[\\d.${FR}]|\\.(?:\\d*\\.\\d*)?[${FR}]?)(?:f(?:oo|ee)?t|m(?:et(?:er|re)[sſ]?)?))\\.?(?=[\\d${FR}])`,
+  'g'
+);
+
+export const COMMAS = new RegExp(`[${LETTER}_][\\d.${FR}]*,|[.,]?\\d(?:[\\d.,]*\\d)?`, 'g');
+
+export const FRACTIONS = new RegExp(`(?<![\\d\\/.])(?:${NUM} ?)?([${FR}])(\\d+)?`, 'g');
+
+export const VULGAR = new RegExp(`[${FR}]`);
+
+export const RATIO = new RegExp(
+  `(?<![\\d\\/⁄.])(?:${NUM} |(?<![${LETTER}'"′″] ?(?:\\/? {2})?))${NUM}[\\/⁄]${NUM}(?![\\d\\/⁄])`,
+  'g'
+);
+
+export const PIECE = new RegExp(
+  ` ?- ?| #|i['’]m\\b|[${LETTER}_][\\wſ]*\\.?|[\\d.]+|[\\ud800-\\udbff][\\udc00-\\udfff]|[^ ]|$`
+);

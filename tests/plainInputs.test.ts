@@ -396,6 +396,58 @@ describe('the fast path and the general parser', () => {
     expect(parseWithin(raw, 500, { maxLength: Infinity })).toMatchObject({ value: 67, unit: 'in' });
   });
 
+  it.each([
+    [`70.${'1'.repeat(990)} kg`, 70.11111111111111, 'kg'],
+    [`${'0'.repeat(990)}90,25 kg`, 90.25, 'kg'],
+    [`5'${'0'.repeat(995)}7"`, 67, 'in'],
+    [`5 ft ${'0'.repeat(990)}11 in`, 71, 'in'],
+    [`${'0'.repeat(990)}5’11”`, 71, 'in'],
+    [`${'0'.repeat(18)}70 kg`, 70, 'kg'],
+  ] as const)('bounds digit reads after validating %j', (raw, value, unit) => {
+    const read = vi.spyOn(String.prototype, 'charCodeAt');
+    let result: ParsedValue | null;
+    let calls: number;
+    try {
+      result = parseMeasurement(raw);
+      calls = read.mock.calls.length;
+    } finally {
+      read.mockRestore();
+    }
+    expect(result).toMatchObject({ value, unit, raw });
+    expect(calls).toBeLessThanOrEqual(7);
+  });
+
+  it('reads a 17-digit decimal and a three-letter unit directly', () => {
+    const raw = '163.00000000000001 lbs';
+    const read = vi.spyOn(String.prototype, 'charCodeAt');
+    let result: ParsedValue | null;
+    let calls: number;
+    try {
+      result = parseMeasurement(raw);
+      calls = read.mock.calls.length;
+    } finally {
+      read.mockRestore();
+    }
+    expect(result).toMatchObject({ value: 163, unit: 'lb', raw });
+    expect(calls).toBe(raw.length);
+  });
+
+  it('checks only the first pair of spaces before collapsing a long run', () => {
+    const raw = `175${' '.repeat(990)}cm`;
+    const search = vi.spyOn(String.prototype, 'search');
+    let result: ParsedValue | null;
+    let guards: RegExp[];
+    try {
+      result = parseMeasurement(raw);
+      guards = search.mock.calls.flatMap(([guard]) => (guard instanceof RegExp ? [guard] : []));
+    } finally {
+      search.mockRestore();
+    }
+    expect(result).toMatchObject({ value: 175, unit: 'cm', raw });
+    const matches = guards.flatMap(guard => raw.match(guard)?.[0] ?? []);
+    expect(matches).toEqual(['  ']);
+  });
+
   it('reads each character of a plain decimal once without rewriting the number', () => {
     const raw = '70,25 kg';
     const read = vi.spyOn(String.prototype, 'charCodeAt');

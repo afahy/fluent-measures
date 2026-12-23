@@ -1,7 +1,7 @@
 import { type Token, tokenize } from './tokenize';
 import type { MeasurementType, Unit } from './types';
 import { FACTOR, typeOf } from './units';
-import { K } from './words';
+import { Bit, K } from './words';
 
 export interface Part {
   value: number;
@@ -32,6 +32,10 @@ export const token = (ahead?: number, from = at): Token => {
 export const kindAt = (ahead?: number): number => token(ahead).known.kind;
 const advance = (): Token => (at = token());
 export const skip = (kinds: number): boolean => !!(kindAt() & kinds && advance());
+
+function skipBit(index: Bit): boolean {
+  return skip(1 << index);
+}
 
 function step(): void {
   const digits = advance().known.kind & K.Number;
@@ -153,16 +157,16 @@ function readNumber(brief?: boolean): number {
 }
 
 const closes = (from: Token): boolean =>
-  token().known.value === from.next!.known.value + 1 && skip(K.Close);
+  token().known.value === from.next!.known.value + 1 && skipBit(Bit.Close);
 
 function readUnit(prefix: boolean): Unit | undefined {
   const from = at;
-  const open = skip(K.Open);
+  const open = skipBit(Bit.Open);
   if (kindAt() & (prefix ? K.Unit : K.Unit | K.Hash)) {
     const { known, text } = advance();
     if (
       (!open || closes(from)) &&
-      (!prefix || skip(K.Colon) || open || (text.length > 1 && text !== 'in'))
+      (!prefix || skipBit(Bit.Colon) || open || (text.length > 1 && text !== 'in'))
     )
       return known.kind & K.Unit ? known.unit : 'lb';
   }
@@ -195,13 +199,12 @@ export function expression(bracket?: boolean, defaultUnit?: Unit): Parts | undef
     advance();
     const inner = expression();
     if (inner) {
-      const { known } = at;
-      const dot = ended();
+      const end = at;
       if (closes(from)) {
-        const tall = skip(K.Tall);
-        if (tall && (typeOf(inner[0].unit) === 'weight' || known.kind & (K.Period | K.Tall)))
+        const tall = skipBit(Bit.Tall);
+        if (tall && (typeOf(inner[0].unit) === 'weight' || end.known.kind & (K.Period | K.Tall)))
           return;
-        if ((tall || !dot) && !ended()) skip(K.Period);
+        if ((tall || !ended(end)) && !ended()) skipBit(Bit.Period);
         return inner;
       }
     }
@@ -209,22 +212,22 @@ export function expression(bracket?: boolean, defaultUnit?: Unit): Parts | undef
   }
   let named: MeasurementType | undefined;
   if (kindAt() >= 256) {
-    if (skip(K.I)) {
-      if (skip(K.Weigh)) named = 'weight';
-      else if (!skip(K.Am)) return;
-    } else if (skip(K.Weigh)) {
-      skip(K.Hyphen);
+    if (skipBit(Bit.I)) {
+      if (skipBit(Bit.Weigh)) named = 'weight';
+      else if (!skipBit(Bit.Am)) return;
+    } else if (skipBit(Bit.Weigh)) {
+      skipBit(Bit.Hyphen);
       if (token().text !== 'in' || token(1).text !== ':') return;
       at = token(1);
       named = 'weight';
-    } else if (!skip(K.Im)) {
-      const my = skip(K.My);
+    } else if (!skipBit(Bit.Im)) {
+      const my = skipBit(Bit.My);
       if (kindAt() & (K.Height | K.Weight)) {
         named = advance().text as MeasurementType;
         skip(K.Is | K.Colon);
       } else if (my) return;
     }
-    skip(K.About);
+    skipBit(Bit.About);
   }
 
   const prefixed = kindAt() & (K.Unit | K.Open);
@@ -239,7 +242,7 @@ export function expression(bracket?: boolean, defaultUnit?: Unit): Parts | undef
   if (kind & (K.Hyphen | K.Minus | K.Dash) && (prefixed || token().text[0] === ' ')) return;
   if (smaller) {
     let open = kind & K.Open;
-    if (skip(K.Comma)) skip(K.Minus);
+    if (skipBit(Bit.Comma)) skipBit(Bit.Minus);
     else skip(K.Open | K.And | K.Hyphen | K.Minus | K.Dash);
     let next = readPart(kind & (K.Open | K.Comma) ? undefined : smaller);
     if (!next && open) {
@@ -251,7 +254,7 @@ export function expression(bracket?: boolean, defaultUnit?: Unit): Parts | undef
       matches = [first, next];
     else at = join;
   }
-  if ((named ?? type) !== type || (skip(K.Tall) && type === 'weight')) return;
-  if (!ended()) skip(K.Period);
+  if ((named ?? type) !== type || (skipBit(Bit.Tall) && type === 'weight')) return;
+  if (!ended()) skipBit(Bit.Period);
   return matches;
 }
