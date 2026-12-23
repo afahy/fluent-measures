@@ -168,10 +168,10 @@ Mitigations:
   `tests/parseMeasurements.test.ts` test this.
 - A numeric property that other code adds to `Object.prototype`, `Array.prototype` or
   `String.prototype` does not change how the parser reads a text. The parser reads no character
-  after the end of a string, and links its tokens without an array. A parse that runs inside a
-  patched `RegExp.prototype.exec` does not change the parse around it, because no regular
-  expression keeps a position between two calls. `tests/parseMeasurement.callIsolation.test.ts` and
-  `tests/hugeInputs.test.ts` test this.
+  after the end of a string, and links its tokens without an array. A patched
+  `RegExp.prototype.exec` can trigger another parse while a match is in progress. The
+  tokenizer saves and restores each normalization pattern’s position, even if the nested call
+  throws. See `tests/parseMeasurement.callIsolation.test.ts` and `tests/hugeInputs.test.ts`.
 
 Gaps:
 

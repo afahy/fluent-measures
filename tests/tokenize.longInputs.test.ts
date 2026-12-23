@@ -334,7 +334,10 @@ describe('tokens of long inputs', () => {
 describe('work on long inputs', () => {
   const unlimited = { maxLength: Infinity };
 
-  function textsGivenTo(method: 'normalize' | 'toLowerCase', run: () => unknown): string[] {
+  function textsGivenTo(
+    method: 'normalize' | 'toLowerCase' | 'replace',
+    run: () => unknown
+  ): string[] {
     const spy = vi.spyOn(String.prototype, method);
     try {
       run();
@@ -423,6 +426,24 @@ describe('work on long inputs', () => {
     const [, texts] = readTokens(`${'; '.repeat(3990)}5 kg ${'a'.repeat(2000)} 6 ft`);
     expect(texts).toHaveLength(3995);
     expect(texts.slice(-2)).toEqual(['6', 'ft']);
+  });
+
+  it('skips replacements on plain digits alongside a comma group', () => {
+    expect.assertions(2);
+    const raw = 'kg: five point seven 0,000' + ' 0'.repeat(400);
+    const calls = textsGivenTo('replace', () => {
+      expect(parseMeasurement(raw)).toMatchObject({ value: 5.7, unit: 'kg' });
+    });
+    expect(calls).not.toContain('0');
+  });
+
+  it('collapses whitespace in a label without Unicode normalization', () => {
+    expect.assertions(2);
+    const raw = `(${' '.repeat(950)}in) 72`;
+    const normalized = textsGivenTo('normalize', () => {
+      expect(parseMeasurement(raw)).toMatchObject({ value: 72, unit: 'in' });
+    });
+    expect(normalized).toEqual([]);
   });
 
   it('normalizes a run of full-width characters in one call', () => {

@@ -7,13 +7,14 @@ const fraction = (text: string, whole = '', n: string, d: string): string => {
   const value = String(+whole + +n / +d);
   return +n < +d && !text.includes('.') && !value.includes('e') ? value : 'x';
 };
-const GATE = /[^ -~‐-‘“′″]| {2}|['′]{2}|[a-z,]\.?\d|[\d.]\/|fourty|ninty/;
+const GATE = /[^ -~‐-‘“′″]| {2}|[\d.]\/|,\d|['′]{2}|[a-z]\.?\d|fourty|ninty/;
 const TYPOS = /\b(?:fourty|ninty)\b/g;
 type Replacement = string | ((...matches: string[]) => string);
 type Rule = readonly [pattern: RegExp, replacement: Replacement, guard?: RegExp];
 type ReplaceRule = (pattern: RegExp, replacement: Replacement) => string;
 const RULES: readonly Rule[] = [
-  [/[！-～㎝㎏]+|\s{2,}|[^\S ]/g, (form: string): string => form.trim().normalize('NFKC') || ' '],
+  [/[！-～㎝㎏]+/g, (form: string): string => form.normalize('NFKC'), /[！-～㎝㎏]/],
+  [/\s{2,}|[^\S ]/g, ' ', /\s\s|[^\S ]/],
   [/[´ʹ]/g, '′'],
   [/ʺ/g, '″'],
   [TYPOS, (word: string): string => (word[0] === 'f' ? 'forty' : 'ninety')],
@@ -44,11 +45,11 @@ const RULES: readonly Rule[] = [
   [
     new RegExp(`[${LETTER}_][\\d.${FR}]*,|[.,]?\\d(?:[\\d.,]*\\d)?`, 'g'),
     (number: string): string =>
-      /^(\d{1,3}(?:,\d{3})+|\d*)(,\d\d?|\.\d*)?$/.test(number)
-        ? number.replace(/,(?=\d{3})/g, '').replace(',', '.')
-        : /,\d{1,3}(?!\d)/.test(number)
-          ? 'x'
-          : number,
+      !/,\d{1,3}(?!\d)/.test(number)
+        ? number
+        : /^(\d{1,3}(?:,\d{3})+|\d*)(,\d\d?|\.\d*)?$/.test(number)
+          ? number.replace(/,(?=\d{3})/g, '').replace(',', '.')
+          : 'x',
     /,\d/,
   ],
   [/ (?=\d+ ↉)/g, '  '],
@@ -114,9 +115,15 @@ export function tokenize(input: string, fuzzy?: boolean): () => Token {
       size *= Scan.Growth;
       text = trimmed.slice(0, size).toLowerCase();
       if (GATE.test(text))
-        for (const [pattern, replacement, guard = pattern] of RULES)
-          if (text.search(guard) >= 0 && (fuzzy || pattern !== TYPOS))
-            text = (text.replace as ReplaceRule)(pattern, replacement);
+        for (const [pattern, replacement, guard = pattern] of RULES) {
+          const index = pattern.lastIndex;
+          try {
+            if (text.search(guard) >= 0 && (fuzzy || pattern !== TYPOS))
+              text = (text.replace as ReplaceRule)(pattern, replacement);
+          } finally {
+            pattern.lastIndex = index;
+          }
+        }
       settled =
         size >= trimmed.length
           ? Infinity
