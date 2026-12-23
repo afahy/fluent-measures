@@ -856,6 +856,9 @@ describe('a parse inside a patched RegExp.prototype.exec', () => {
     ['５ kg', '２ lb', '5 kg from 1', '2 lb from 1'],
     ['fourty kg', 'fourty lb', '40 kg from 1', '40 lb from 1'],
     ['five’', 'two’', '5 ft from 1', '2 ft from 1'],
+    ['5´ 11"', '6´ 3"', '71 in from 2', '75 in from 2'],
+    ['70ʺ', '62ʺ', '70 in from 1', '62 in from 1'],
+    ['ft:5 10 ↉/20', 'ft:4 10 ↉/20', '60.5 in from 2', '48.5 in from 2'],
   ])(
     'advances past each match when normalization of %j re-enters',
     (raw, inner, expected, other) => {
@@ -876,29 +879,33 @@ describe('a parse inside a patched RegExp.prototype.exec', () => {
     }
   );
 
-  it('preserves the outer match when a nested full-width match throws', () => {
+  it.each([
+    ['５ kg', 'about １２ kg', 5],
+    ['５ kg', '２ lb', 5],
+    ['70\tkg', 'a\t\tb', 70],
+  ] as const)('preserves %j when a nested match on %j throws', (outer, inner, value) => {
     const failure = new Error('inner match');
     let caught: unknown;
     let result: Result;
     RegExp.prototype.exec = function (text): RegExpExecArray | null {
-      if (text === '５ kg' && this.global && !caught) {
+      if (text === outer && this.global && !caught) {
         try {
-          parseMeasurement('about １２ kg');
+          parseMeasurement(inner);
         } catch (error) {
           caught = error;
         }
       }
       const match = execute.call(this, text);
-      if (text === 'about １２ kg' && this.lastIndex && match) throw failure;
+      if (text === inner && this.lastIndex && match) throw failure;
       return match;
     };
     try {
-      result = parseMeasurement('５ kg');
+      result = parseMeasurement(outer);
     } finally {
       RegExp.prototype.exec = execute;
     }
     expect(caught).toBe(failure);
-    expect(result).toMatchObject({ value: 5, unit: 'kg' });
+    expect(result).toMatchObject({ value, unit: 'kg' });
   });
 
   function readInsideExec(

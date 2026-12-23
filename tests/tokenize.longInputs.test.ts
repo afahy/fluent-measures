@@ -437,6 +437,15 @@ describe('work on long inputs', () => {
     expect(calls).not.toContain('0');
   });
 
+  it('skips replacements on unrelated digits after a decimal comma', () => {
+    expect.assertions(2);
+    const raw = '1,5 kg ' + '72 '.repeat(330);
+    const calls = textsGivenTo('replace', () => {
+      expect(parseMeasurement(raw)).toBeNull();
+    });
+    expect(calls).not.toContain('72');
+  });
+
   it('collapses whitespace in a label without Unicode normalization', () => {
     expect.assertions(2);
     const raw = `(${' '.repeat(950)}in) 72`;
