@@ -7,25 +7,21 @@ import type {
   ParsedValue,
   Unit,
 } from './types';
-import { ended, expression, kindAt, type Part, type Parts, scan, skip, token } from './expression';
+import { ended, expression, kindAt, type Part, scan, skip, token } from './expression';
 import { convert, FACTOR, TYPE_CODES, typeOf, UNIT_CODES } from './units';
-import { K, WORDS } from './words';
+import { K } from './words';
 
-const both = (feet: number, inches: number): [Part, Part] => [
-  { value: feet, unit: 'ft' },
-  { value: inches, unit: 'in' },
-];
 const PLAIN =
-  /^(?:(\d+(?:\.\d+|,\d\d?)?) ?(lbs?|kg|cm|ft|in|m)|(\d+)(?:['’]| ?ft) ?(\d+)(["”]| ?in)?)$/i;
+  /^(?:(\d+(?:,\d\d?|\.\d+)?) ?(?:kg|lbs?|c?m|ft|in)|(\d+)(['’]| ?ft) ?(?!0*$)0*(1[01]|\d)(["”]| ?in)?)$/i;
+const NO_OPTIONS = Object.create(null) as CreateMeasurementParserOptions;
 const fail: (message: string, Type?: ErrorConstructor) => never = (message, Type = TypeError) => {
   throw Type(message);
 };
 
-const NO_OPTIONS = Object.create(null) as CreateMeasurementParserOptions;
+const validUnits = Object.keys(FACTOR) as Unit[];
 
-const validUnits = Object.keys(FACTOR);
-const checkUnit = (unit: Unit, name: string): Unit =>
-  validUnits.includes(unit) ? unit : fail(`${name} must be ft, in, cm, m, lb or kg`);
+const checkUnit = (unit: Unit, name: string): boolean =>
+  validUnits.includes(unit) || fail(`${name} must be ft, in, cm, m, lb or kg`);
 
 function prepare(
   options: ParseOptions | null = NO_OPTIONS
@@ -36,11 +32,11 @@ function prepare(
   if (typeof maxLength !== 'number' || !(maxLength >= 1))
     fail('maxLength must be a number of at least 1', Error);
   const type: MeasurementType | '' = options.type ?? '';
-  if ((type as string) !== '' && (type as string) !== 'height' && (type as string) !== 'weight')
+  if ((type as string) !== 'weight' && (type as string) !== 'height' && (type as string) !== '')
     fail('type must be height or weight');
-  const wanted = options.normalizedUnit ?? '';
-  const normalizedUnit = wanted === '' ? undefined : checkUnit(wanted, 'normalizedUnit');
-  const { defaultUnit } = options;
+  const normalizedUnit = options.normalizedUnit ?? '';
+  if (normalizedUnit !== '') checkUnit(normalizedUnit, 'normalizedUnit');
+  const defaultUnit = options.defaultUnit;
   if (defaultUnit !== undefined) checkUnit(defaultUnit, 'defaultUnit');
   const { fuzzy } = options;
   if (fuzzy !== undefined && (fuzzy as unknown) !== !!(fuzzy as unknown))
@@ -52,42 +48,66 @@ function prepare(
         Error
       );
   const unitType = normalizedUnit && typeOf(normalizedUnit);
-  if (type && unitType && type !== unitType)
+  if (unitType && type && type !== unitType)
     fail(`normalizedUnit ${normalizedUnit} is not a ${type} unit`, Error);
-  const only = type || unitType;
+  const only = unitType || type;
   if (defaultUnit && only && typeOf(defaultUnit) !== only)
     fail('defaultUnit must match the requested measurement type', Error);
 
-  const result = (input: string, parts: Parts): ParsedValue | null => {
-    const first = parts[0],
-      last = parts[parts.length - 1];
+  const result = (input: string, first: Part, last?: Part | false): ParsedValue | null => {
     const type = typeOf(first.unit);
-    const unit = unitType === type ? normalizedUnit! : last.unit;
+    const unit = type === unitType ? (normalizedUnit as Unit) : (last || first).unit;
     let value = convert(first.value, first.unit, unit);
-    if (first !== last) value += convert(last.value, last.unit, unit);
-    return value > 0 && value < Infinity ? { value, unit, type, raw: input, matches: parts } : null;
+    if (last) value += convert(last.value, last.unit, unit);
+    return value > 0 && value < Infinity
+      ? { value, unit, type, raw: input, matches: last ? [first, last] : [first] }
+      : null;
   };
 
   const parse = (input: string): ParsedValue | null => {
     if (typeof input !== 'string' || input.length > maxLength) return null;
-    const plain = PLAIN.exec(input);
-    if (plain) {
-      const value = plain[1];
-      const inches = +plain[4];
-      if (value || (inches < 12 && (plain[5] || inches))) {
-        const parts: Parts = value
-          ? [
-              {
-                value: +value || +value.replace(',', '.'),
-                unit: WORDS.get(plain[2].toLowerCase())!.unit!,
-              },
-            ]
-          : both(+plain[3], inches);
-        return only && only !== typeOf(parts[0].unit) ? null : result(input, parts);
+    let longMatch: RegExpExecArray | null | undefined;
+    if (input.length > 22 ? (longMatch = PLAIN.exec(input)) : PLAIN.test(input)) {
+      const CASE_BIT = 32;
+      const SPACE = 32;
+      const COMMA = 44;
+      const PERIOD = 46;
+      const ZERO = 48;
+      const NINE = 57;
+      const UNIT_MASK = 889;
+      const UNIT_MODULUS = 7;
+      const PRECISION_LIMIT = 1e15;
+      const UNIT_AND_INCHES = 6;
+
+      let first: Part | undefined;
+      let i = longMatch ? (longMatch[1] || longMatch[2]).length : 0;
+      let scale = 0;
+      let value = i ? Infinity : 0;
+      for (; i < input.length; i++) {
+        const code = CASE_BIT | input.charCodeAt(i);
+        if (code >= ZERO && code <= NINE) {
+          value = code - ZERO + value * 10;
+          scale *= 10;
+        } else if (code >= COMMA && code <= PERIOD) scale = 1;
+        else if (!first && code > SPACE) {
+          first = {
+            value:
+              value + scale < PRECISION_LIMIT
+                ? value / (scale || 1)
+                : +input.slice(0, i).replace(',', '.'),
+            unit: validUnits[(code ^ UNIT_MASK) % UNIT_MODULUS],
+          };
+          scale = 1;
+          value = 0;
+          i = Math.max(i, input.length - UNIT_AND_INCHES);
+        }
       }
+      return only && typeOf(first!.unit) !== only
+        ? null
+        : result(input, first!, scale > 1 && { value, unit: 'in' });
     }
 
-    return scan(input, fuzzy, () => {
+    return scan(input, fuzzy, input => {
       const { kind, value } = token().known;
       if (
         (kind & K.Word ? value > 2 && value < 9 : kind & K.Number && !token().text.includes('.')) &&
@@ -97,18 +117,24 @@ function prepare(
         !kindAt(3)
       ) {
         const inches = token(2).known.value;
-        return type === 'height' && inches < 12 ? result(input, both(value, inches)) : null;
+        return type === 'height' && inches < 12
+          ? result(input, { value, unit: 'ft' }, { value: inches, unit: 'in' })
+          : null;
       }
 
       const parts = expression(false, defaultUnit);
       if (!parts) return null;
-      const one = result(input, parts);
+      const one = result(input, ...parts);
       if (!one || !kindAt()) return only && one?.type !== only ? null : one;
       const bracket = !!(kindAt() & K.Open);
       if (!only || !(bracket || skip(K.Comma | K.Slash | K.And))) return null;
       const more = expression(bracket);
-      const other = more && result(input, more);
-      return !other || kindAt() || other.type === one.type ? null : one.type === only ? one : other;
+      const other = more && result(input, ...more);
+      return !other || kindAt() || other.type === one.type
+        ? null
+        : other.type === only
+          ? other
+          : one;
     });
   };
   return [parse, maxLength];
@@ -168,7 +194,7 @@ export function createMeasurementParser(
     if (parsed === undefined) {
       const key = ` ${input}`.slice(1);
       parsed = parse(key);
-      if (!cache.has(key) && cache.size >= size) cache.delete(cache.keys().next().value!);
+      if (cache.size >= size && !cache.has(key)) cache.delete(cache.keys().next().value!);
       cache.set(key, parsed);
     }
     return parsed && { ...parsed, matches: parsed.matches.map(part => ({ ...part })) };
@@ -180,7 +206,7 @@ const batchParser = (
   options: ParseOptions | null | undefined
 ): ((input: string) => ParsedValue | null) => {
   if (!Array.isArray(inputs)) fail('inputs must be an array');
-  return prepare(options)[0];
+  return (options === undefined ? DEFAULT : prepare(options))[0];
 };
 
 /**
@@ -228,8 +254,8 @@ export function parseMeasurementsColumnar(
   const parse = batchParser(inputs, options);
   const units = new Uint8Array(inputs.length);
   const len = units.length;
-  const values = new Float64Array(len);
   const types = new Uint8Array(len);
+  const values = new Float64Array(len);
   for (let i = 0; i < len; i++) {
     const row = parse(inputs[i]);
     if (row) {

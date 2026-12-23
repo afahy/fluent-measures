@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   parseMeasurements,
   parseMeasurementsColumnar,
@@ -9,6 +9,20 @@ import {
 import { countWork } from './parserWork';
 
 describe('batch fast path', () => {
+  it('validates only the input array when options are omitted', () => {
+    const inputs = ['175 cm'];
+    const checks = vi.spyOn(Array, 'isArray');
+    let checked: unknown[];
+    try {
+      parseMeasurements(inputs);
+      parseMeasurementsColumnar(inputs, undefined);
+      checked = checks.mock.calls.map(([value]): unknown => value);
+    } finally {
+      checks.mockRestore();
+    }
+    expect(checked).toEqual([inputs, inputs]);
+  });
+
   it('reads the tokens of a row only when the row is not plain', () => {
     const inputs = [
       '175 cm',

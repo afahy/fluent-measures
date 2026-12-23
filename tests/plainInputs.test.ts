@@ -9,6 +9,7 @@ import {
   type Unit,
 } from '../src';
 import { countWork } from './parserWork';
+import { parseWithin } from './timing';
 
 const PARITY_RUNS = {
   numRuns: env.STRYKER_MUTATOR_WORKER === undefined ? 500 : 40,
@@ -212,6 +213,7 @@ describe('plain inputs', () => {
     ['5 ft 12', undefined, undefined, undefined],
     ['5 ft 12 in', undefined, undefined, undefined],
     ['5 ft 0', undefined, undefined, undefined],
+    ['5 ft 000', undefined, undefined, undefined],
     ['5ft0', undefined, undefined, undefined],
     ['1 m 100', undefined, undefined, undefined],
     ['1 m 100 cm', undefined, undefined, undefined],
@@ -351,6 +353,140 @@ describe('plain inputs', () => {
 });
 
 describe('the fast path and the general parser', () => {
+  it.each([
+    ['7fT', 7, 'ft', 'height'],
+    ['9In', 9, 'in', 'height'],
+    ['163.00000000000001 cM', 163, 'cm', 'height'],
+    ['1,80 M', 1.8, 'm', 'height'],
+    ['90,5 kG', 90.5, 'kg', 'weight'],
+    ['00000000000000000180 LbS', 180, 'lb', 'weight'],
+    ['9007199254740991lB', Number.MAX_SAFE_INTEGER, 'lb', 'weight'],
+    ['123456789012345,25 kg', 123456789012345.25, 'kg', 'weight'],
+    ['0.000000000000000000000000000001 m', 1e-30, 'm', 'height'],
+    [`0.${'0'.repeat(323)}5 kg`, Number.MIN_VALUE, 'kg', 'weight'],
+  ] as const)('keeps the written unit and precision of %j', (raw, value, unit, type) => {
+    const [result, work] = countWork(() => parseMeasurement(raw));
+    expect(result).toEqual({ value, unit, type, raw, matches: [{ value, unit }] });
+    expect(work.scans).toBe(0);
+  });
+
+  it.each([
+    ['5’000”', 0],
+    ['5 ft 000 in', 0],
+    ["5'0001", 1],
+    ['5Ft0010iN', 10],
+    ['5 ft 0011 in', 11],
+  ] as const)('reads zero-padded inches in %j', (raw, inches) => {
+    const [result, work] = countWork(() => parseMeasurement(raw));
+    expect(result).toEqual({
+      value: 60 + inches,
+      unit: 'in',
+      type: 'height',
+      raw,
+      matches: [
+        { value: 5, unit: 'ft' },
+        { value: inches, unit: 'in' },
+      ],
+    });
+    expect(work.scans).toBe(0);
+  });
+
+  it('bounds the work for a long run of leading zeroes in inches', () => {
+    const raw = `5'${'0'.repeat(100_000)}7"`;
+    expect(parseWithin(raw, 500, { maxLength: Infinity })).toMatchObject({ value: 67, unit: 'in' });
+  });
+
+  it.each([
+    [`70.${'1'.repeat(990)} kg`, 70.11111111111111, 'kg'],
+    [`${'0'.repeat(990)}90,25 kg`, 90.25, 'kg'],
+    [`5'${'0'.repeat(995)}7"`, 67, 'in'],
+    [`5 ft ${'0'.repeat(990)}11 in`, 71, 'in'],
+    [`${'0'.repeat(990)}5’11”`, 71, 'in'],
+    [`${'0'.repeat(18)}70 kg`, 70, 'kg'],
+  ] as const)('bounds digit reads after validating %j', (raw, value, unit) => {
+    const read = vi.spyOn(String.prototype, 'charCodeAt');
+    let result: ParsedValue | null;
+    let calls: number;
+    try {
+      result = parseMeasurement(raw);
+      calls = read.mock.calls.length;
+    } finally {
+      read.mockRestore();
+    }
+    expect(result).toMatchObject({ value, unit, raw });
+    expect(calls).toBeLessThanOrEqual(7);
+  });
+
+  it('reads a 17-digit decimal and a three-letter unit directly', () => {
+    const raw = '163.00000000000001 lbs';
+    const read = vi.spyOn(String.prototype, 'charCodeAt');
+    let result: ParsedValue | null;
+    let calls: number;
+    try {
+      result = parseMeasurement(raw);
+      calls = read.mock.calls.length;
+    } finally {
+      read.mockRestore();
+    }
+    expect(result).toMatchObject({ value: 163, unit: 'lb', raw });
+    expect(calls).toBe(raw.length);
+  });
+
+  it('checks only the first pair of spaces before collapsing a long run', () => {
+    const raw = `175${' '.repeat(990)}cm`;
+    const search = vi.spyOn(String.prototype, 'search');
+    let result: ParsedValue | null;
+    let guards: RegExp[];
+    try {
+      result = parseMeasurement(raw);
+      guards = search.mock.calls.flatMap(([guard]) => (guard instanceof RegExp ? [guard] : []));
+    } finally {
+      search.mockRestore();
+    }
+    expect(result).toMatchObject({ value: 175, unit: 'cm', raw });
+    const matches = guards.flatMap(guard => raw.match(guard)?.[0] ?? []);
+    expect(matches).toEqual(['  ']);
+  });
+
+  it('reads each character of a plain decimal once without rewriting the number', () => {
+    const raw = '70,25 kg';
+    const read = vi.spyOn(String.prototype, 'charCodeAt');
+    const rewrite = vi.spyOn(String.prototype, 'replace');
+    let result: ParsedValue | null;
+    let indices: number[];
+    let replacements: number;
+    try {
+      result = parseMeasurement(raw);
+      indices = read.mock.calls.map(([index]) => index);
+      replacements = rewrite.mock.calls.length;
+    } finally {
+      rewrite.mockRestore();
+      read.mockRestore();
+    }
+    expect(result).toMatchObject({ value: 70.25, unit: 'kg' });
+    expect(indices).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(replacements).toBe(0);
+  });
+
+  it('uses native conversion at the precision cutoff for decimal commas', () => {
+    const rewrite = vi.spyOn(String.prototype, 'replace');
+    let below: ParsedValue | null;
+    let boundary: ParsedValue | null;
+    let replacements: number;
+    let total: number;
+    try {
+      below = parseMeasurement('9999999999998,99 kg');
+      replacements = rewrite.mock.calls.length;
+      boundary = parseMeasurement('9999999999999,00 kg');
+      total = rewrite.mock.calls.length;
+    } finally {
+      rewrite.mockRestore();
+    }
+    expect(below?.value).toBe(9999999999998.99);
+    expect(boundary?.value).toBe(9999999999999);
+    expect([replacements, total]).toEqual([0, 1]);
+  });
+
   it('preserves parseMeasurement function arity', () => {
     expect(parseMeasurement.length).toBe(1);
   });

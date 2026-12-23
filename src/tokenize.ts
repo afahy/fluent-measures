@@ -1,49 +1,30 @@
-import { fuzzyWord, K, type Known, NW, WORDS } from './words';
+import * as patterns from './patterns';
+import { fuzzyWord, K, type Known, WORDS } from './words';
 
-const FR = '¼-¾⅐-⅞↉';
-const LETTER = 'a-zſ';
-const NUM = '((?:\\d*\\.)?\\d+)';
 const fraction = (text: string, whole = '', n: string, d: string): string => {
   const value = String(+whole + +n / +d);
-  return +n < +d && !text.includes('.') && !value.includes('e') ? value : 'x';
+  return +n < +d && !value.includes('e') && !text.includes('.') ? value : 'x';
 };
-const GATE = /[^ -~‐-‘“′″]| {2}|[\d.]\/|,\d|['′]{2}|[a-z]\.?\d|fourty|ninty/;
 const TYPOS = /\b(?:fourty|ninty)\b/g;
+const GATE = /[^ -~‐-‘“′″]| {2}|[\d.]\/|,\d|['′]{2}|[a-z]\.?\d|fourty|ninty/;
 type Replacement = string | ((...matches: string[]) => string);
 type Rule = readonly [pattern: RegExp, replacement: Replacement, guard?: RegExp];
 type ReplaceRule = (pattern: RegExp, replacement: Replacement) => string;
 const RULES: readonly Rule[] = [
-  [/[！-～㎝㎏]+/g, (form: string): string => form.normalize('NFKC'), /[！-～㎝㎏]/],
-  [/\s{2,}|[^\S ]/g, ' ', /\s\s|[^\S ]/],
+  [/[！-～㎝㎏]+/g, (form: string): string => form.normalize('NFKC')],
+  [/\s+/g, ' ', /\s\s|[^\S ]/],
   [/[´ʹ]/g, '′'],
   [/ʺ/g, '″'],
   [TYPOS, (word: string): string => (word[0] === 'f' ? 'forty' : 'ninety')],
+  [patterns.MINUS, '-'],
+  [patterns.QUOTES, (mark: string): string => (mark === '’' ? "'" : '″')],
   [
-    new RegExp(
-      `[−﹣](?=[.,]?\\d|[${FR}]|(?:an?[ -]+)?(?:${NW})\\b)(?<!(?:\\d|[${FR}]|\\b(?:${NW})\\b)[^]*?.)`
-    ),
-    '-',
-  ],
-  [
-    new RegExp(
-      `(?<=[\\d${FR}])['’′]{2}|[’”](?:(?<=[\\d${FR}]['’′]? ?.)|(?![a-z](?!\\u0307))(?<=(?:\\d|\\b(?:${NW}))(?:[ -]+and[ -]+a[ -]+half)? ?.))`,
-      'g'
-    ),
-    (mark: string): string => (mark === '’' ? "'" : '″'),
-  ],
-  [
-    new RegExp(`(?=[^ -~ſ${FR}‐-″])(?:([^\\P{L}${LETTER}]{1,256})|[\\p{N}\\p{M}])`, 'gu'),
+    patterns.LETTERS,
     (char: string, letter?: string): string => (letter ? 'q' : '_').repeat(char.length),
   ],
+  [patterns.COMPACT, '$& '],
   [
-    new RegExp(
-      `(?:i['’]m|(?=[fm])(?<![${LETTER}_][\\d.${FR}]*|[${FR}][\\d.]*[\\d.${FR}]|\\.(?:\\d*\\.\\d*)?[${FR}]?)(?:f(?:oo|ee)?t|m(?:et(?:er|re)[sſ]?)?))\\.?(?=[\\d${FR}])`,
-      'g'
-    ),
-    '$& ',
-  ],
-  [
-    new RegExp(`[${LETTER}_][\\d.${FR}]*,|[.,]?\\d(?:[\\d.,]*\\d)?`, 'g'),
+    patterns.COMMAS,
     (number: string): string =>
       !/,\d{1,3}(?!\d)/.test(number)
         ? number
@@ -54,25 +35,17 @@ const RULES: readonly Rule[] = [
   ],
   [/ (?=\d+ ↉)/g, '  '],
   [
-    new RegExp(`(?<![\\d/.])(?:${NUM} ?)?([${FR}])(\\d+)?`, 'g'),
+    patterns.FRACTIONS,
     (match: string, whole: string = '', char: string, after?: string): string =>
       after || whole.includes('.')
         ? 'x.'
         : fraction(match, whole, ...(char.normalize('NFKD').split('⁄') as [string, string])),
-    new RegExp(`[${FR}]`),
+    patterns.VULGAR,
   ],
-  [
-    new RegExp(
-      `(?<![\\d/⁄.])(?:${NUM} |(?<![${LETTER}'"′″] ?(?:/? {2})?))${NUM}[/⁄]${NUM}(?![\\d/⁄])`,
-      'g'
-    ),
-    fraction,
-  ],
+  [patterns.RATIO, fraction],
 ];
 
-const PIECE = new RegExp(
-  ` ?- ?| #|i['’]m\\b|[${LETTER}_][${LETTER}\\d_]*\\.?|[\\d.]+|[\\ud800-\\udbff][\\udc00-\\udfff]|[^ ]|$`
-);
+const PIECE = patterns.PIECE;
 const DASH = /\p{Dash}/u;
 
 const enum Scan {
@@ -118,7 +91,7 @@ export function tokenize(input: string, fuzzy?: boolean): () => Token {
         for (const [pattern, replacement, guard = pattern] of RULES) {
           const index = pattern.lastIndex;
           try {
-            if (text.search(guard) >= 0 && (fuzzy || pattern !== TYPOS))
+            if ((fuzzy || pattern !== TYPOS) && text.search(guard) >= 0)
               text = (text.replace as ReplaceRule)(pattern, replacement);
           } finally {
             pattern.lastIndex = index;

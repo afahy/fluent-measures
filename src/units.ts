@@ -40,13 +40,12 @@ export const FUZZY_NAMES = Object.keys(NAMES).filter(
   name => name.length > 3 && !/tre|mme|~/.test(name)
 );
 
-export const oneEdit = (a: string, b: string): boolean =>
-  a && b && a[0] === b[0]
-    ? oneEdit(a.slice(1), b.slice(1))
-    : a.slice(1) === b.slice(1) || a === b.slice(1) || a.slice(1) === b;
-
-export const FACTOR: Record<Unit, number> = { ft: 12, in: 1, cm: 1, m: 100, kg: 1, lb: 0.45359237 };
+export const FACTOR: Record<Unit, number> = { in: 1, ft: 12, kg: 1, cm: 1, m: 100, lb: 0.45359237 };
 const inch = (unit: Unit): number => (unit === 'ft' || unit === 'in' ? 2.54 : 1);
+
+export const oneEdit = (a: string, b: string, aTail = a.slice(1), bTail = b.slice(1)): boolean =>
+  a && b && a[0] === b[0] ? oneEdit(aTail, bTail) : aTail === bTail || a === bTail || aTail === b;
+
 export const convert = (v: number, from: Unit, to: Unit): number => {
   if (from === to) return v;
   let x = inch(from),
@@ -62,4 +61,4 @@ export const convert = (v: number, from: Unit, to: Unit): number => {
 };
 
 export const typeOf = (unit: Unit): MeasurementType =>
-  unit === 'lb' || unit === 'kg' ? 'weight' : 'height';
+  unit === 'kg' || unit === 'lb' ? 'weight' : 'height';
