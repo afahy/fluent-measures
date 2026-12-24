@@ -57,6 +57,11 @@ module so edits trigger a rebuild. Check both package formats after changing the
 patterns. The positions in `Bit` correspond to the single-bit masks in `K`. Keep
 these aligned when adding tokens or changing the word lists.
 
+In a written number, `thousands` holds the completed group and starts at zero.
+The first `thousand` always contributes a positive value because an omitted or zero
+multiplier defaults to one. That makes the value itself enough to detect a repeated
+`thousand`. Each side of it may have its own `hundred`.
+
 `PIECE` scans the normalized text from an absolute position. The final `$` alternative
 matches the end even when only spaces remain. When a window grows, the scanner
 reads the previous token again to find its new end. If that start is now past the

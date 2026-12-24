@@ -46,6 +46,16 @@ afterAll(() => {
 });
 
 describe('inputs of millions of characters in the built package', () => {
+  it('releases the normalized text after reading a large measurement', async () => {
+    const result = await runBuild(`({ parseMeasurement }) => {
+      const value = parseMeasurement('ABOUT ' + '0'.repeat(16_000_000) + '5 KG', {
+        maxLength: Infinity,
+      })?.value;
+      return [value, RegExp.input.length];
+    }`);
+    expect(result).toEqual([5, 0]);
+  }, 60_000);
+
   it.each([
     [
       'comma groups',

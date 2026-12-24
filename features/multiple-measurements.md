@@ -29,6 +29,8 @@ requires `type` or `normalizedUnit` to select one; without a selector the result
   `tests/parseMeasurement.commaWeightOwnership.test.ts`
 - Properties: "generated pairs of measurements" in `tests/properties.test.ts`
 - Corpus categories: `multiple-measurements`
-- Benchmark: `bench/typical.bench.ts` runs accepted entries with their saved selectors
-  through uncached parsers prepared outside the timing loop. A batch without selectors
-  can reject a pair before reading its second measurement.
+- Benchmark: `bench/typical.bench.ts` prepares an uncached parser for each height and weight
+  pair with a saved selector. `bench/corpus.ts` uses the corpus labels and excludes any
+  expectation that allows `null`, so both builds time the same entries. `tests/corpus.test.ts`
+  checks that each input works with both selectors. A single height expressed in two units
+  belongs in the category for the feature under test.

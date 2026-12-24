@@ -54,6 +54,10 @@ Mitigations:
 - The parser returns `null` for a string of more than 1,000 UTF-16 code units, before it trims or
   reads the text. `maxLength` changes the limit. See `src/parseMeasurement.ts`, and the tests in
   `tests/parseMeasurement.inputLimits.test.ts`.
+- When a caller raises that limit and the general parser scans more than 1,000 input code units,
+  `src/expression.ts` finishes with a successful match on an empty string. This releases the
+  normalized text held by V8's last regular expression match, including on rejection. The caller
+  still owns the original text in a returned result's `raw` field. See `tests/hugeInputs.test.ts`.
 - `createMeasurementParser` disables caching by default (`cacheSize: 0`). When enabled, each
   parser keeps a private `Map` bounded to at most `cacheSize` entries (oldest-first eviction) and
   skips caching strings longer than `Math.min(maxCachedInputLength, maxLength)` (default 64

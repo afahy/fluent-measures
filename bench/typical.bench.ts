@@ -2,13 +2,7 @@ import { readFileSync } from 'node:fs';
 import { bench, describe } from 'vitest';
 import * as fm from '../src';
 import type { ParseOptions } from '../src';
-
-interface Entry {
-  input: string;
-  options?: ParseOptions;
-  expected: unknown;
-  category: string;
-}
+import { groupEntries, selectedPairs } from './corpus';
 
 const { parseMeasurement } = fm;
 const OPTIONS = { time: 100, warmupTime: 50 };
@@ -41,12 +35,7 @@ describe(`README.md and PARSING.md examples, ${PARSES} parses`, () => {
   }
 });
 
-const corpus = new Map<string, Entry[]>();
-for (const line of readFileSync('tests/corpus/measurements.jsonl', 'utf8').split('\n')) {
-  if (!line) continue;
-  const entry = JSON.parse(line) as Entry;
-  corpus.set(entry.category, [...(corpus.get(entry.category) ?? []), entry]);
-}
+const corpus = groupEntries(readFileSync('tests/corpus/measurements.jsonl', 'utf8'));
 
 describe('measurement corpus by category', () => {
   for (const [category, entries] of corpus) {
@@ -62,18 +51,19 @@ describe('measurement corpus by category', () => {
 
 if ('createMeasurementParser' in fm && typeof fm.createMeasurementParser === 'function') {
   const create = fm.createMeasurementParser;
-  const selected = (corpus.get('multiple-measurements') ?? [])
-    .filter(
-      ({ options, expected }) => expected !== null && (options?.type || options?.normalizedUnit)
-    )
-    .map(({ input, options }) => ({ input, parse: create(options) }));
+  const selected = selectedPairs(corpus).map(({ input, options }) => ({
+    input,
+    parse: create(options),
+  }));
 
   if (!selected.length) throw new Error('Missing multiple measurements with selectors');
-  bench(
-    'accepted multiple measurements with a selector (prepared, uncached)',
-    () => {
-      for (const { input, parse } of selected) parse(input);
-    },
-    OPTIONS
-  );
+  describe('prepared parsers without caching', () => {
+    bench(
+      'accepted height and weight pairs with a selector',
+      () => {
+        for (const { input, parse } of selected) parse(input);
+      },
+      OPTIONS
+    );
+  });
 }

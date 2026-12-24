@@ -6,6 +6,16 @@ const key = (name: string): string => JSON.stringify(['examples', name]);
 const runs = (...times: number[]): Medians[] => times.map(time => new Map([[key('6 ft'), time]]));
 
 describe('medians', () => {
+  it('keeps the full filename for a benchmark outside a named group', () => {
+    const group = {
+      fullName: 'bench/typical.bench.ts',
+      benchmarks: [{ name: 'pairs', median: 1 }],
+    };
+    expect([...medians({ files: [{ groups: [group] }] })]).toEqual([
+      ['["bench/typical.bench.ts","pairs"]', 1],
+    ]);
+  });
+
   it('names each benchmark by its group and keeps one that threw', () => {
     const report = {
       files: [

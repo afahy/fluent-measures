@@ -23,6 +23,7 @@ export function scan<T>(input: string, fuzzy: boolean | undefined, run: (input: 
   } finally {
     at = from;
     pull = source;
+    if (input.length > 1000) /$/.test('');
   }
 }
 export const token = (ahead?: number, from = at): Token => {
@@ -31,8 +32,8 @@ export const token = (ahead?: number, from = at): Token => {
 };
 export const kindAt = (ahead?: number): number => token(ahead).known.kind;
 const advance = (): Token => (at = token());
-export const skip = (kinds: number): boolean => !!(kindAt() & kinds) && !!advance();
-const skipBit = (index: Bit): boolean => !!(kindAt() & (1 << index)) && !!advance();
+export const skip = (kinds: number): boolean => !!(kindAt() & kinds && advance());
+const skipBit = (index: Bit): boolean => !!(kindAt() & (1 << index) && advance());
 
 function step(): void {
   const next = advance().known.kind & K.Number ? K.Spoken : K.Numeric | K.Period;
@@ -60,13 +61,12 @@ function readNumber(brief?: boolean): number {
     starts = K.Word | K.Times;
   }
   if (!(kindAt() & starts)) return NaN;
-  let total = 0;
+  let thousands = 0;
   let current = 0;
   let count = 0;
   let last = 0;
   let scale = 0;
   let hundred: boolean | undefined;
-  let thousand: boolean | undefined;
   let and: Token | undefined;
   let point: boolean | undefined;
   let half: boolean | undefined;
@@ -80,7 +80,7 @@ function readNumber(brief?: boolean): number {
       continue;
     }
     if (kind & K.Point) {
-      if ((total + current) % 1) break;
+      if ((thousands + current) % 1) break;
       point = true;
     } else if (kind & (K.Number | K.Word)) {
       const spoken = kind & K.Word ? value : 0;
@@ -95,12 +95,11 @@ function readNumber(brief?: boolean): number {
       last = spoken;
       scale = 0;
     } else if (kind & K.Times) {
-      if (value === 100 ? hundred : thousand) break;
+      if (value === 100 ? hundred : thousands) break;
       current = (current || 1) * value;
-      hundred = value < 1000;
+      hundred = value === 100;
       if (!hundred) {
-        thousand = true;
-        total += current;
+        thousands = current;
         current = 0;
       }
       scale = value;
@@ -109,11 +108,8 @@ function readNumber(brief?: boolean): number {
     count++;
     step();
   }
-  let result = total + current;
-  if (and) {
-    at = and;
-    return result;
-  }
+  let result = thousands + current;
+  if (and) at = and;
   if (point) {
     let digits = '';
     let chunk = '';
@@ -138,7 +134,7 @@ function readNumber(brief?: boolean): number {
     from.text = digits;
     from.known = { kind: K.Number, value: 0 };
     result += +`0.${digits}`;
-    half = !brief && !!(kindAt() & K.And) && andAHalf();
+    half = !brief && !!(kindAt() & K.And && andAHalf());
   }
   if (half) {
     if (result % 1) return NaN;
@@ -156,7 +152,7 @@ function readNumber(brief?: boolean): number {
 const closes = (from: Token): boolean =>
   token().known.value === from.next!.known.value + 1 && skipBit(Bit.Close);
 
-function readUnit(prefix: boolean): Unit | undefined {
+function readUnit(prefix?: boolean): Unit | undefined {
   const from = at;
   const open = skipBit(Bit.Open);
   if (kindAt() & (prefix ? K.Unit : K.Unit | K.Hash)) {
@@ -177,13 +173,13 @@ function readPart(bareUnit?: Unit): Part | undefined {
   let value = readNumber();
   if (isNaN(value)) return;
   if (unit) {
-    if (readUnit(false)) {
+    if (readUnit()) {
       at = after;
       value = readNumber(true);
     }
   } else {
     if (token().text === '-' && kindAt(1) & K.Unit && /\w/.test(token(1).text)) advance();
-    unit = readUnit(false) || (value > 0 && (after.text || !kindAt()) ? bareUnit : undefined);
+    unit = readUnit() || (value > 0 && (after.text || !kindAt()) ? bareUnit : undefined);
   }
   return unit && { value, unit };
 }
@@ -208,7 +204,7 @@ export function expression(bracket?: number, defaultUnit?: Unit): Parts | undefi
     at = from;
   }
   let named: MeasurementType | undefined;
-  if (kindAt() >= 256) {
+  if (kindAt() & ~K.Numeric) {
     if (skipBit(Bit.I)) {
       if (skipBit(Bit.Weigh)) named = 'weight';
       else if (!skipBit(Bit.Am)) return;
@@ -252,7 +248,7 @@ export function expression(bracket?: number, defaultUnit?: Unit): Parts | undefi
       next = undefined;
     }
   }
-  if ((named ?? type) !== type || (skipBit(Bit.Tall) && type === 'weight')) return;
+  if ((named && named !== type) || (skipBit(Bit.Tall) && type === 'weight')) return;
   if (!ended()) skipBit(Bit.Period);
   return [first, next];
 }

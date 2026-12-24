@@ -873,6 +873,30 @@ describe('a parse inside a patched RegExp.prototype.exec', () => {
     text: string
   ) => RegExpExecArray | null;
 
+  it('only clears the last match above the default input limit, even on rejection', () => {
+    const input = 'ABOUT ' + '0'.repeat(986) + '5 KG ???';
+    const parse = createMeasurementParser({ maxLength: 1001 });
+    let emptyMatches = 0;
+    RegExp.prototype.exec = function (text): RegExpExecArray | null {
+      const match = execute.call(this, text);
+      if (match && !text) emptyMatches++;
+      return match;
+    };
+    let before: Result;
+    let after: Result;
+    let count: number;
+    try {
+      before = parse(input);
+      count = emptyMatches;
+      after = parse(input + '?');
+    } finally {
+      RegExp.prototype.exec = execute;
+    }
+    expect([before, after]).toEqual([null, null]);
+    expect(count).toBe(0);
+    expect(emptyMatches).toBe(1);
+  });
+
   it.each([
     ['five  kg', 'two  lb', '5 kg from 1', '2 lb from 1'],
     ['５ kg', '２ lb', '5 kg from 1', '2 lb from 1'],

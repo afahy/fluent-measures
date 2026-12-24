@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { groupEntries, selectedPairs } from '../bench/corpus';
 import { parseMeasurement } from '../src';
 import type { MeasurementType, ParseOptions, ParsedValue, Unit } from '../src/types';
 
@@ -244,6 +245,32 @@ function buildReport(entries: Entry[], parse: Parse = parseMeasurement): string 
 const corpus = readFileSync(new URL('./corpus/measurements.jsonl', import.meta.url), 'utf8');
 
 describe('measurement corpus', () => {
+  it('selects scalar and list expectations but excludes any that allow rejection', () => {
+    const input = '1.80 m, 80 kg';
+    const options = { type: 'weight' };
+    const weight = { type: 'weight', value: 80, unit: 'kg' };
+    const entries = [weight, [weight], null, [null], [weight, null]].map(expected => ({
+      input,
+      options,
+      expected,
+      category: 'multiple-measurements',
+    }));
+    const rows = entries.map(entry => JSON.stringify(entry)).join('\n');
+    expect(selectedPairs(groupEntries(rows))).toEqual([entries[0], entries[1]]);
+  });
+
+  it('benchmarks only accepted pairs where either measurement can be selected', () => {
+    const selected = selectedPairs(groupEntries(corpus));
+    expect(selected.length).toBeGreaterThan(0);
+    const invalid = selected.filter(
+      ({ input, options }) =>
+        !parseMeasurement(input, options) ||
+        parseMeasurement(input, { type: 'height' })?.type !== 'height' ||
+        parseMeasurement(input, { type: 'weight' })?.type !== 'weight'
+    );
+    expect(invalid).toEqual([]);
+  });
+
   it('has at least 300 valid entries and at least 15 in each category', () => {
     const entries = parseCorpus(corpus);
     expect(entries.length).toBeGreaterThanOrEqual(300);
