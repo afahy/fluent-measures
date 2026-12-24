@@ -8,20 +8,22 @@ import type {
   Unit,
 } from './types';
 import { ended, expression, kindAt, type Part, type Parts, scan, skip, token } from './expression';
-import { convert, FACTOR, TYPE_CODES, typeOf, UNIT_CODES } from './units';
+import { convert, FACTOR, type TYPE_CODES, typeOf, UNIT_CODES } from './units';
 import { K } from './words';
 
 const PLAIN =
-  /^(\d+)(?:(,\d\d?|\.\d+)? ?(?:kg|lbs?|c?m|ft|in)|(?:['’]| ?ft) ?(?!0*$)0*(?:1[01]|\d)(?:["”]| ?in)?)$/i;
+  /^\d+(?:(?:,\d\d?|\.\d+)? ?(?:lbs?|c?m|ft|in|kg)|(?:['’]| ?ft) ?(?!0*$)0*(?:\d|1[01])(?:["”]| ?in)?)$/i;
 const NO_OPTIONS = Object.create(null) as CreateMeasurementParserOptions;
-const fail: (message: string, Type?: ErrorConstructor) => never = (message, Type = TypeError) => {
+function fail(message: string, Type: ErrorConstructor = TypeError): never {
   throw Type(message);
-};
+}
 
 const validUnits = Object.keys(FACTOR) as Unit[];
 
-const checkUnit = (unit: Unit, name: string): boolean =>
-  validUnits.includes(unit) || fail(`${name} must be ft, in, cm, m, lb or kg`);
+const checkUnit = <T extends '' | undefined>(unit: Unit | T, name: string, omit: T): Unit | T =>
+  unit === omit || validUnits.includes(unit as Unit)
+    ? unit
+    : fail(`${name} must be ft, in, cm, m, lb or kg`);
 
 function assemble(
   input: string,
@@ -42,10 +44,8 @@ function prepare(
   const type: MeasurementType | '' = options.type ?? '';
   if ((type as string) !== 'weight' && (type as string) !== 'height' && (type as string) !== '')
     fail('type must be height or weight');
-  const normalizedUnit = options.normalizedUnit ?? '';
-  if (normalizedUnit !== '') checkUnit(normalizedUnit, 'normalizedUnit');
-  const defaultUnit = options.defaultUnit;
-  if (defaultUnit !== undefined) checkUnit(defaultUnit, 'defaultUnit');
+  const normalizedUnit = checkUnit(options.normalizedUnit ?? '', 'normalizedUnit', '');
+  const defaultUnit = checkUnit(options.defaultUnit, 'defaultUnit', undefined);
   const fuzzy = options.fuzzy;
   if (fuzzy !== undefined && (fuzzy as unknown) !== !!(fuzzy as unknown))
     fail('fuzzy must be true or false');
@@ -74,8 +74,7 @@ function prepare(
 
   const parse = (input: string): ParsedValue | null => {
     if (typeof input !== 'string' || input.length > maxLength) return null;
-    let longMatch: RegExpExecArray | null | undefined;
-    if (input.length > 22 ? (longMatch = PLAIN.exec(input)) : PLAIN.test(input)) {
+    if (PLAIN.test(input)) {
       const CASE_BIT = 32;
       const SPACE = 32;
       const COMMA = 44;
@@ -87,7 +86,7 @@ function prepare(
       const PRECISION_LIMIT = 1e15;
       const UNIT_AND_INCHES = 6;
 
-      let i = longMatch ? longMatch[1].length + (longMatch[2] || '').length : 0;
+      let i = input.length > 22 ? input.search(/[^.\d,]/) : 0;
       let first: Part | undefined;
       let scale = 0;
       let value = i ? Infinity : 0;
@@ -100,7 +99,7 @@ function prepare(
         else if (!first && code > SPACE) {
           first = {
             value:
-              value + scale < PRECISION_LIMIT
+              scale + value < PRECISION_LIMIT
                 ? value / (scale || 1)
                 : +input.slice(0, i).replace(',', '.'),
             unit: validUnits[(code ^ UNIT_MASK) % UNIT_MODULUS],
@@ -135,11 +134,7 @@ function prepare(
       const bracket = kindAt() & K.Open;
       if (!only || !(bracket || skip(K.Comma | K.Slash | K.And))) return null;
       const other = assemble(input, expression(bracket), result);
-      return !other || kindAt() || other.type === one.type
-        ? null
-        : other.type === only
-          ? other
-          : one;
+      return !other || kindAt() || other.type === one.type ? null : one.type === only ? one : other;
     });
   };
   return [parse, maxLength];
@@ -232,7 +227,14 @@ export function parseMeasurements(
   options: ParseOptions | null | undefined = undefined
 ): (ParsedValue | null)[] {
   const parse = batchParser(inputs, options);
-  return Array.from({ length: inputs.length }, (_, i) => parse(inputs[i]));
+  const setPrototype: <T extends object>(out: T, parent: object | null) => T =
+    Object.setPrototypeOf;
+  const out = setPrototype(
+    Array<ParsedValue | null>(Math.max(0, Math.floor(inputs.length)) || 0),
+    null
+  );
+  for (let i = 0; i < out.length; i++) out[i] = parse(inputs[i]);
+  return setPrototype(out, Array.prototype);
 }
 
 /**
@@ -266,7 +268,10 @@ export function parseMeasurementsColumnar(
     if (row) {
       values[i] = row.value;
       units[i] = UNIT_CODES[row.unit!];
-      types[i] = TYPE_CODES[row.type];
+      types[i] =
+        units[i] < (5 satisfies typeof UNIT_CODES.lb)
+          ? (1 satisfies typeof TYPE_CODES.height)
+          : (2 satisfies typeof TYPE_CODES.weight);
     } else values[i] = NaN;
   }
   return { values, units, types };

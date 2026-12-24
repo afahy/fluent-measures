@@ -1,11 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/units', async importActual => {
-  const names = { measurxx: 'ft', measures: 'in', measurex: 'cm', measuxex: 'm' } as const;
   return {
     ...(await importActual<typeof import('../src/units')>()),
-    NAMES: names,
-    FUZZY_NAMES: Object.keys(names),
+    ALL_NAMES: 'ft measurxx|in measures|cm measurex|m measuxex',
   };
 });
 

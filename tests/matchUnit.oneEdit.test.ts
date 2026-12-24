@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement, type MeasurementType, type Unit } from '../src';
-import { NAMES } from '../src/units';
+import { WORDS } from '../src/words';
 import { matchUnit } from './matchUnit';
 import { readTokens } from './tokenView';
 import {
@@ -83,8 +83,8 @@ describe('the fuzzy typo list', () => {
 
   it('has the documented entries in the source', () => {
     expect.assertions(3);
-    const typos = Object.entries(NAMES).filter(([name]) => name.startsWith('~'));
-    expect(Object.fromEntries(typos.map(([name, unit]) => [name.slice(1), unit]))).toEqual({
+    const typos = [...WORDS].filter(([name]) => name.startsWith('~'));
+    expect(Object.fromEntries(typos.map(([name, entry]) => [name.slice(1), entry.unit]))).toEqual({
       ...FUZZY_TYPOS.height,
       ...FUZZY_TYPOS.weight,
     });

@@ -15,7 +15,7 @@ export const UNIT_CODES = Object.freeze({
 export const TYPE_CODES = Object.freeze({ none: 0, height: 1, weight: 2 } as const);
 
 type Names = [Unit, ...string[]];
-const ALL_NAMES =
+export const ALL_NAMES =
   'ft feet foot \' ′|in inch inches " ″|cm cms centimeter centimeters centimetre centimetres ~cenitmeters|m meter meters metre metres|lb lbs pound pounds ~lbss ~ibs|kg kgs kilo kilos kilogram kilograms kilogramme kilogrammes ~kilgrm';
 const namesOf = (start: number, end: number): Names[] =>
   ALL_NAMES.split('|')
@@ -30,15 +30,6 @@ export const UNIT_ALIASES: Record<MeasurementType, Names[]> = {
     return namesOf(4, 6);
   },
 };
-
-export const NAMES = Object.create(null) as Partial<Record<string, Unit>>;
-for (const list of ALL_NAMES.split('|')) {
-  const names = list.split(' ');
-  for (const name of names) NAMES[name] = names[0] as Unit;
-}
-export const FUZZY_NAMES = Object.keys(NAMES).filter(
-  name => name.length > 3 && !/tre|mme|~/.test(name)
-);
 
 export const FACTOR: Record<Unit, number> = { in: 1, ft: 12, kg: 1, cm: 1, m: 100, lb: 0.45359237 };
 const inch = (unit: Unit): number => (unit === 'ft' || unit === 'in' ? 2.54 : 1);

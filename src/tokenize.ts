@@ -3,7 +3,7 @@ import { fuzzyWord, K, type Known, WORDS } from './words';
 
 const fraction = (text: string, whole = '', n: string, d: string): string => {
   const value = String(+whole + +n / +d);
-  return +n < +d && !value.includes('e') && !text.includes('.') ? value : 'x';
+  return +n < +d && !text.includes('.') && !value.includes('e') ? value : 'x';
 };
 const TYPOS = /\b(?:fourty|ninty)\b/g;
 const GATE = /[^ -~‐-‘“′″]| {2}|[\d.]\/|,\d|['′]{2}|[a-z]\.?\d|fourty|ninty/;
@@ -13,8 +13,8 @@ type ReplaceRule = (pattern: RegExp, replacement: Replacement) => string;
 const RULES: readonly Rule[] = [
   [/[！-～㎝㎏]+/g, (form: string): string => form.normalize('NFKC')],
   [/\s+/g, ' ', /\s\s|[^\S ]/],
-  [/[´ʹ]/g, '′'],
   [/ʺ/g, '″'],
+  [/[´ʹ]/g, '′'],
   [TYPOS, (word: string): string => (word[0] === 'f' ? 'forty' : 'ninety')],
   [patterns.MINUS, '-'],
   [patterns.QUOTES, (mark: string): string => (mark === '’' ? "'" : '″')],
@@ -36,13 +36,14 @@ const RULES: readonly Rule[] = [
   [/ (?=\d+ ↉)/g, '  '],
   [
     patterns.FRACTIONS,
-    (match: string, whole: string = '', char: string, after?: string): string =>
-      after || whole.includes('.')
-        ? 'x.'
-        : fraction(match, whole, ...(char.normalize('NFKD').split('⁄') as [string, string])),
+    (match: string, whole: string | undefined, char: string, after?: string): string => {
+      if (after || match.includes('.')) return 'x.';
+      const decomposed = char.normalize('NFKD');
+      return fraction(match, whole, decomposed[0], decomposed.slice(2));
+    },
     patterns.VULGAR,
   ],
-  [patterns.RATIO, fraction],
+  [patterns.RATIO, fraction, /⁄|\//],
 ];
 
 const PIECE = patterns.PIECE;
@@ -63,7 +64,7 @@ function read(text: string, fuzzy?: boolean): Known {
   let known = WORDS.get(text);
   if (!known) {
     const value = +text;
-    known = (fuzzy && isNaN(value) && fuzzyWord(text)) || {
+    known = (fuzzy && !(value >= 0) && fuzzyWord(text)) || {
       kind: value >= 0 ? K.Number : DASH.test(text) ? K.Dash : K.Other,
       value,
     };
@@ -96,7 +97,7 @@ export function tokenize(input: string, fuzzy?: boolean): () => Token {
         for (const [pattern, replacement, guard = pattern] of RULES) {
           const index = pattern.lastIndex;
           try {
-            if ((fuzzy || pattern !== TYPOS) && text.search(guard) >= 0)
+            if ((pattern !== TYPOS || fuzzy) && text.search(guard) >= 0)
               text = (text.replace as ReplaceRule)(pattern, replacement);
           } finally {
             pattern.lastIndex = index;

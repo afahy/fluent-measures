@@ -21,8 +21,8 @@ export function scan<T>(input: string, fuzzy: boolean | undefined, run: (input: 
     pull = tokenize(input, fuzzy);
     return run(input);
   } finally {
-    at = from;
     pull = source;
+    at = from;
     if (input.length > 1000) /$/.test('');
   }
 }
@@ -33,7 +33,7 @@ export const token = (ahead?: number, from = at): Token => {
 export const kindAt = (ahead?: number): number => token(ahead).known.kind;
 const advance = (): Token => (at = token());
 export const skip = (kinds: number): boolean => !!(kindAt() & kinds && advance());
-const skipBit = (index: Bit): boolean => !!(kindAt() & (1 << index) && advance());
+const skipBit = (index: Bit): boolean => skip(1 << index);
 
 function step(): void {
   const next = advance().known.kind & K.Number ? K.Spoken : K.Numeric | K.Period;
@@ -96,7 +96,7 @@ function readNumber(brief?: boolean): number {
       scale = 0;
     } else if (kind & K.Times) {
       if (value === 100 ? hundred : thousands) break;
-      current = (current || 1) * value;
+      current = value * (current || 1);
       hundred = value === 100;
       if (!hundred) {
         thousands = current;
@@ -130,11 +130,10 @@ function readNumber(brief?: boolean): number {
       at = from;
     }
     if (!chunk) return NaN;
-    digits += chunk;
-    from.text = digits;
+    from.text = digits + chunk;
     from.known = { kind: K.Number, value: 0 };
-    result += +`0.${digits}`;
-    half = !brief && !!(kindAt() & K.And && andAHalf());
+    result += +`0.${from.text}`;
+    half = !brief && !!(kindAt() & K.And) && andAHalf();
   }
   if (half) {
     if (result % 1) return NaN;
@@ -171,7 +170,7 @@ function readPart(bareUnit?: Unit): Part | undefined {
   let unit = readUnit(true);
   const after = at;
   let value = readNumber();
-  if (isNaN(value)) return;
+  if (!(value >= 0)) return;
   if (unit) {
     if (readUnit()) {
       at = after;
@@ -184,7 +183,7 @@ function readPart(bareUnit?: Unit): Part | undefined {
   return unit && { value, unit };
 }
 
-export const ended = (from: Token = at): boolean => from.text.endsWith('.');
+export const ended = (from: Token = at): boolean => /\.$/.test(from.text);
 
 export function expression(bracket?: number, defaultUnit?: Unit): Parts | undefined {
   const from = at;
@@ -248,7 +247,7 @@ export function expression(bracket?: number, defaultUnit?: Unit): Parts | undefi
       next = undefined;
     }
   }
-  if ((named && named !== type) || (skipBit(Bit.Tall) && type === 'weight')) return;
+  if ((named && type !== named) || (skipBit(Bit.Tall) && type === 'weight')) return;
   if (!ended()) skipBit(Bit.Period);
   return [first, next];
 }

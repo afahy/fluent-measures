@@ -528,6 +528,43 @@ describe('batch and columnar parsing behavior', () => {
     expect(parseMeasurement('about 5 ft')).toMatchObject({ value: 5, unit: 'ft' });
   });
 
+  it('reads owned inputs and writes owned results even with an inherited index', () => {
+    const inputs = ['5 ft', '62 kg'];
+    const inherited = (): never => {
+      throw new Error('Accessed an inherited index');
+    };
+    let rows: (ParsedValue | null)[];
+    Object.defineProperty(Object.prototype, '0', {
+      configurable: true,
+      get: inherited,
+      set: inherited,
+    });
+    try {
+      rows = parseMeasurements(inputs);
+    } finally {
+      Reflect.deleteProperty(Object.prototype, '0');
+    }
+    expect(Object.getPrototypeOf(rows)).toBe(Array.prototype);
+    expect(rows.map(row => row?.value)).toEqual([5, 62]);
+  });
+
+  it.each([
+    [2.5, [175, null]],
+    [-1, []],
+    [NaN, []],
+  ] as const)('uses the array length of %s once for object results', (length, expected) => {
+    const reads: PropertyKey[] = [];
+    const inputs = new Proxy(['175 cm', 'bad', '180 lbs'], {
+      get(target, key, receiver): unknown {
+        reads.push(key);
+        return key === 'length' ? length : Reflect.get(target, key, receiver);
+      },
+    });
+    const rows = parseMeasurements(inputs);
+    expect(reads).toEqual(['length', ...expected.map((_, i) => String(i))]);
+    expect(rows.map(row => row?.value ?? null)).toEqual(expected);
+  });
+
   it('stops reading at the allocated column length for a fractional proxy length', () => {
     const reads: PropertyKey[] = [];
     const inputs = new Proxy(['175 cm', 'bad', '180 lbs'], {
