@@ -33,13 +33,17 @@ describe('fractions', () => {
   });
 
   it('skips the ratio pattern for comma numbers and fraction glyphs without a slash', () => {
-    const matches = vi.spyOn(RATIO, 'exec');
+    const matches = vi.spyOn(RegExp.prototype, 'exec');
+    const ranRatio = (): boolean =>
+      matches.mock.contexts.some(
+        pattern => pattern instanceof RegExp && pattern.source === RATIO.source
+      );
     try {
       expect(parseMeasurement('1,234 lbs')?.value).toBe(1234);
       expect(parseMeasurement('5⅒ kg')?.value).toBe(5.1);
-      expect(matches).not.toHaveBeenCalled();
+      expect(ranRatio()).toBe(false);
       expect(parseMeasurement('5 11/16 in')?.value).toBe(5.6875);
-      expect(matches).toHaveBeenCalled();
+      expect(ranRatio()).toBe(true);
     } finally {
       matches.mockRestore();
     }
