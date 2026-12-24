@@ -8,7 +8,7 @@ export interface Part {
   unit: Unit;
 }
 
-export type Parts = [Part, Part?];
+export type Parts = [first: Part, second: Part | undefined];
 
 export let at: Token;
 let pull: () => Token;
@@ -31,15 +31,12 @@ export const token = (ahead?: number, from = at): Token => {
 };
 export const kindAt = (ahead?: number): number => token(ahead).known.kind;
 const advance = (): Token => (at = token());
-export const skip = (kinds: number): boolean => !!(kindAt() & kinds && advance());
-
-function skipBit(index: Bit): boolean {
-  return skip(1 << index);
-}
+export const skip = (kinds: number): boolean => !!(kindAt() & kinds) && !!advance();
+const skipBit = (index: Bit): boolean => !!(kindAt() & (1 << index)) && !!advance();
 
 function step(): void {
-  const digits = advance().known.kind & K.Number;
-  if (token().text === '-' && kindAt(1) & (digits ? K.Spoken : K.Numeric | K.Period)) advance();
+  const next = advance().known.kind & K.Number ? K.Spoken : K.Numeric | K.Period;
+  if (token().text === '-' && kindAt(1) & next) advance();
 }
 
 function andAHalf(): boolean {
@@ -131,7 +128,7 @@ function readNumber(brief?: boolean): number {
         digits += chunk;
         chunk = '';
       }
-      chunk += kindAt() & K.Number ? token().text : String(token().known.value);
+      chunk += String(kindAt() & K.Number ? token().text : token().known.value);
       step();
       from.next = at.next;
       at = from;
@@ -193,7 +190,7 @@ function readPart(bareUnit?: Unit): Part | undefined {
 
 export const ended = (from: Token = at): boolean => from.text.endsWith('.');
 
-export function expression(bracket?: boolean, defaultUnit?: Unit): Parts | undefined {
+export function expression(bracket?: number, defaultUnit?: Unit): Parts | undefined {
   const from = at;
   if (bracket) {
     advance();
@@ -233,7 +230,7 @@ export function expression(bracket?: boolean, defaultUnit?: Unit): Parts | undef
   const prefixed = kindAt() & (K.Unit | K.Open);
   const first = readPart(at.text ? undefined : defaultUnit);
   if (!first) return;
-  let matches: Parts = [first];
+  let next: Part | undefined;
   const { unit } = first;
   const type = typeOf(unit);
   const smaller = first.value % 1 ? 0 : unit === 'ft' ? 'in' : unit === 'm' && 'cm';
@@ -244,17 +241,18 @@ export function expression(bracket?: boolean, defaultUnit?: Unit): Parts | undef
     let open = kind & K.Open;
     if (skipBit(Bit.Comma)) skipBit(Bit.Minus);
     else skip(K.Open | K.And | K.Hyphen | K.Minus | K.Dash);
-    let next = readPart(kind & (K.Open | K.Comma) ? undefined : smaller);
+    next = readPart(kind & (K.Open | K.Comma) ? undefined : smaller);
     if (!next && open) {
       at = join;
       next = readPart();
       open = 0;
     }
-    if (next?.unit === smaller && next.value < FACTOR[unit] && (!open || closes(join)))
-      matches = [first, next];
-    else at = join;
+    if (!(next?.unit === smaller && next.value < FACTOR[unit] && (!open || closes(join)))) {
+      at = join;
+      next = undefined;
+    }
   }
   if ((named ?? type) !== type || (skipBit(Bit.Tall) && type === 'weight')) return;
   if (!ended()) skipBit(Bit.Period);
-  return matches;
+  return [first, next];
 }

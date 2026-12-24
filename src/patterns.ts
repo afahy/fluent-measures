@@ -35,5 +35,6 @@ export const RATIO = new RegExp(
 );
 
 export const PIECE = new RegExp(
-  ` ?- ?| #|i['’]m\\b|[${LETTER}_][\\wſ]*\\.?|[\\d.]+|[\\ud800-\\udbff][\\udc00-\\udfff]|[^ ]|$`
+  ` ?- ?| #|i['’]m\\b|[${LETTER}_][\\wſ]*\\.?|[\\d.]+|[\\ud800-\\udbff][\\udc00-\\udfff]|[^ ]|$`,
+  'g'
 );

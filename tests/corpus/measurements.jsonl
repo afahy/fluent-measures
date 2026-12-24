@@ -26,6 +26,8 @@
 {"id": "symbols-m", "input": "2 m", "expected": {"value": 2, "unit": "m", "type": "height"}, "category": "symbols", "source": "handwritten"}
 {"id": "symbols-lbs-readme", "input": "150 lbs", "expected": {"value": 150, "unit": "lb", "type": "weight"}, "category": "symbols", "source": "https://github.com/afahy/fluent-measures/blob/main/README.md"}
 {"id": "words-feet-inches", "input": "five feet eleven inches", "expected": {"value": 71, "unit": "in", "type": "height"}, "category": "words", "source": "https://github.com/afahy/fluent-measures/blob/main/README.md"}
+{"id": "words-eleven-inches-height", "input": "eleven inches", "options": {"type": "height"}, "expected": {"value": 11, "unit": "in", "type": "height"}, "category": "words", "source": "handwritten"}
+{"id": "words-feet-inches-height", "input": "five feet eleven inches", "options": {"type": "height"}, "expected": {"value": 71, "unit": "in", "type": "height"}, "category": "words", "source": "handwritten"}
 {"id": "words-six-feet", "input": "six feet", "expected": {"value": 6, "unit": "ft", "type": "height"}, "category": "words", "source": "handwritten"}
 {"id": "words-eighty-kilograms", "input": "eighty kilograms", "options": {"type": "weight"}, "expected": {"value": 80, "unit": "kg", "type": "weight"}, "category": "words", "source": "https://github.com/afahy/fluent-measures/blob/main/README.md"}
 {"id": "words-one-hundred-fifty-pounds", "input": "one hundred fifty pounds", "expected": {"value": 150, "unit": "lb", "type": "weight"}, "category": "words", "source": "AFA-11"}

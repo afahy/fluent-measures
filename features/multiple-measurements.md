@@ -29,3 +29,6 @@ requires `type` or `normalizedUnit` to select one; without a selector the result
   `tests/parseMeasurement.commaWeightOwnership.test.ts`
 - Properties: "generated pairs of measurements" in `tests/properties.test.ts`
 - Corpus categories: `multiple-measurements`
+- Benchmark: `bench/typical.bench.ts` runs accepted entries with their saved selectors
+  through uncached parsers prepared outside the timing loop. A batch without selectors
+  can reject a pair before reading its second measurement.

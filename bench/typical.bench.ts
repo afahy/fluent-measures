@@ -1,13 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { bench, describe } from 'vitest';
-import { parseMeasurement, type ParseOptions } from '../src';
+import * as fm from '../src';
+import type { ParseOptions } from '../src';
 
 interface Entry {
   input: string;
   options?: ParseOptions;
+  expected: unknown;
   category: string;
 }
 
+const { parseMeasurement } = fm;
 const OPTIONS = { time: 100, warmupTime: 50 };
 const PARSES = 100;
 
@@ -56,3 +59,21 @@ describe('measurement corpus by category', () => {
     );
   }
 });
+
+if ('createMeasurementParser' in fm && typeof fm.createMeasurementParser === 'function') {
+  const create = fm.createMeasurementParser;
+  const selected = (corpus.get('multiple-measurements') ?? [])
+    .filter(
+      ({ options, expected }) => expected !== null && (options?.type || options?.normalizedUnit)
+    )
+    .map(({ input, options }) => ({ input, parse: create(options) }));
+
+  if (!selected.length) throw new Error('Missing multiple measurements with selectors');
+  bench(
+    'accepted multiple measurements with a selector (prepared, uncached)',
+    () => {
+      for (const { input, parse } of selected) parse(input);
+    },
+    OPTIONS
+  );
+}
