@@ -36,11 +36,12 @@ fractions, decimal commas and thousands groups.
 
 ## How to verify it
 
-`plain` is a sticky regular expression local to each parse. It starts at position
-zero and checks the unit or feet-and-inches suffix with a lookahead. A successful
-test leaves `lastIndex` at the end of the leading number, even if a nested parse
-runs during the match. Longer inputs use that position to skip the digits and a
-negative initial value to select native conversion without searching again.
+`PLAIN` checks the entire input, including the unit or feet-and-inches suffix.
+Short inputs use `test`. For longer inputs, `exec` captures the integer and the
+optional decimal part. Adding their lengths skips the digits without a second
+search. The negative starting value selects native conversion. The pattern has
+no shared cursor, so a nested parse cannot change where the outer number ends.
+Check both orders of nested calls in `tests/parseMeasurement.callIsolation.test.ts`.
 
 Up to 22 characters, the loop reads digits directly. That covers 17 digits, a
 decimal point, a space and `lbs`. The starting index is zero, so `-i` gives `-0`.

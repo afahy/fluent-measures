@@ -1013,6 +1013,46 @@ describe('a parse inside a patched RegExp.prototype.exec', () => {
     expect(results).toEqual(['5 cm from 1', ['71 in from 2']]);
   });
 
+  it('starts at the first digit after a nested parse before the match', () => {
+    const results = readInsideExec(
+      1,
+      true,
+      () => parseMeasurement('1,234 lbs'),
+      () => parseMeasurement('72 kg')
+    );
+    expect(results).toEqual(['1234 lb from 1', ['72 kg from 1']]);
+  });
+
+  it('keeps the unit position when a nested parse matches a longer number', () => {
+    const results = readInsideExec(
+      1,
+      false,
+      () => parseMeasurement(`${'1'.repeat(24)} m`),
+      () => parseMeasurement(`5.${'0'.repeat(994)}1 cm`)
+    );
+    expect(results).toEqual(['1.1111111111111111e+23 m from 1', ['5 cm from 1']]);
+  });
+
+  it('reuses regular expressions across unitless columnar rows', () => {
+    const patterns = new Set<RegExp>();
+    RegExp.prototype.exec = function (text): RegExpExecArray | null {
+      if (text === '175') patterns.add(this);
+      return execute.call(this, text);
+    };
+    let first: number;
+    let values: Float64Array;
+    try {
+      parseMeasurementsColumnar(['175'], { defaultUnit: 'cm' });
+      first = patterns.size;
+      values = parseMeasurementsColumnar(['175', '175'], { defaultUnit: 'cm' }).values;
+    } finally {
+      RegExp.prototype.exec = execute;
+    }
+    expect([...values]).toEqual([175, 175]);
+    expect(first).toBeGreaterThan(0);
+    expect(patterns.size).toBe(first);
+  });
+
   it.each([
     ['about 5 ft 11 in', {}, '71 in from 2'],
     ['5 ft.', {}, '5 ft from 1'],

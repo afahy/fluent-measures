@@ -27,6 +27,12 @@ The caller names its source unit; magnitude and output unit never choose it.
 
 ## How to verify it
 
+The batch parsers prepare the general parser once and reuse it for each row.
+Check `tests/parseMeasurement.callIsolation.test.ts` for regular expression reuse
+and `tests/parseMeasurements.test.ts` for numbers padded to the input limit.
+The default unit cases in `bench/batch.bench.ts` and `bench/worstCase.bench.ts`
+cover a 10,000-row import and a valid 1,000-character number.
+
 - Source: `src/parseMeasurement.ts`
 - Tests: `tests/plainInputs.test.ts`, `tests/defaultUnitWork.test.ts`, `tests/parseMeasurement.defaultUnit.test.ts`, `tests/parseMeasurement.completeEntryQuoteSurvivors.test.ts`, `tests/parseMeasurement.completeEntry.test.ts`, `tests/parseMeasurement.completeEntryDecimals.test.ts`, `tests/parseMeasurement.completeEntryWork.test.ts`, `tests/numberReading.test.ts`, `tests/parseMeasurement.fractionBoundaries.test.ts`, `tests/parseMeasurement.rangeUnits.test.ts`, `tests/parseMeasurement.unqualifiedFallback.test.ts`, `tests/parseMeasurement.compactUnits.test.ts`, `tests/parseMeasurement.calculator.test.ts`, `tests/parseMeasurement.spokenDecimals.test.ts`, `tests/parseMeasurement.wordedRangeBoundaries.test.ts`, `tests/parseMeasurement.wordedRanges.test.ts`,
   `tests/parseMeasurement.conversionOverflow.test.ts`,

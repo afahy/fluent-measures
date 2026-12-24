@@ -21,8 +21,8 @@ export function scan<T>(input: string, fuzzy: boolean | undefined, run: (input: 
     pull = tokenize(input, fuzzy);
     return run(input);
   } finally {
-    pull = source;
     at = from;
+    pull = source;
     if (input.length > 1000) /$/.test('');
   }
 }
@@ -96,7 +96,7 @@ function readNumber(brief?: boolean): number {
       scale = 0;
     } else if (kind & K.Times) {
       if (value === 100 ? hundred : thousands) break;
-      current = value * (current || 1);
+      current = (current || 1) * value;
       hundred = value === 100;
       if (!hundred) {
         thousands = current;
@@ -133,7 +133,7 @@ function readNumber(brief?: boolean): number {
     from.text = digits + chunk;
     from.known = { kind: K.Number, value: 0 };
     result += +`0.${from.text}`;
-    half = !brief && !!(kindAt() & K.And) && andAHalf();
+    half = !brief && !!(kindAt() & K.And && andAHalf());
   }
   if (half) {
     if (result % 1) return NaN;
@@ -183,7 +183,7 @@ function readPart(bareUnit?: Unit): Part | undefined {
   return unit && { value, unit };
 }
 
-export const ended = (from: Token = at): boolean => /\.$/.test(from.text);
+export const ended = (from: Token = at): boolean => from.text.slice(-1) === '.';
 
 export function expression(bracket?: number, defaultUnit?: Unit): Parts | undefined {
   const from = at;

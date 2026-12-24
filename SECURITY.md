@@ -178,8 +178,9 @@ Mitigations:
   inherited numeric getters and setters cannot intercept the writes. It restores
   `Array.prototype` before returning the array. See `tests/parseMeasurements.test.ts`.
 - A patched `RegExp.prototype.exec` can trigger another parse while a match is in progress.
-  The plain parser creates its sticky pattern per call so nested matches have their own
-  position.
+  The plain parser shares an anchored pattern without the global or sticky flags.
+  Each long input gets its numeric boundary from its own match, so a nested parse
+  cannot move that boundary.
   The tokenizer saves and restores the position of the token pattern and each normalization
   pattern, even if the nested call throws. See `tests/parseMeasurement.callIsolation.test.ts`
   and `tests/hugeInputs.test.ts`.

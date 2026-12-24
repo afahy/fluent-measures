@@ -67,18 +67,17 @@ export const NW =
   'zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand';
 export const WORDS = new Map<string, Known>();
 
-const FUZZY_NAMES = ALL_NAMES.split('|')
-  .flatMap(list => {
-    const names = list.split(' ');
-    for (const name of names) WORDS.set(name, { kind: K.Unit, value: 0, unit: names[0] as Unit });
-    return names;
+const FUZZY_NAMES = ALL_NAMES.split('|').flatMap(list =>
+  list.split(' ').filter((name, _, names) => {
+    WORDS.set(name, { kind: K.Unit, value: 0, unit: names[0] as Unit });
+    return name.length > 3 && !/tre|mme|~/.test(name);
   })
-  .filter(name => name.length > 3 && !/tre|mme|~/.test(name));
+);
 
 const learn = (words: string, bit: Bit, shift = 0, value = (i: number): number => i): void =>
   words
     .split('|')
-    .forEach((word, i) => WORDS.set(word, { kind: 1 << (bit + (shift && i)), value: value(i) }));
+    .forEach((word, i) => WORDS.set(word, { kind: 1 << (bit + shift * i), value: value(i) }));
 learn(NW, Bit.Word, 0, i => (i > 19 ? (i - 18) * 10 : i));
 learn('hundred|thousand', Bit.Times, 0, i => (i ? 1000 : 100));
 learn('about|around|roughly|approximately|approx.', Bit.About);

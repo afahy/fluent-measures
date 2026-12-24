@@ -61,15 +61,12 @@ export interface Token {
 }
 
 function read(text: string, fuzzy?: boolean): Known {
-  let known = WORDS.get(text);
-  if (!known) {
-    const value = +text;
-    known = (fuzzy && !(value >= 0) && fuzzyWord(text)) || {
-      kind: value >= 0 ? K.Number : DASH.test(text) ? K.Dash : K.Other,
-      value,
-    };
-  }
-  return known;
+  const known = WORDS.get(text);
+  if (known) return known;
+  const value = +text;
+  return value >= 0
+    ? { kind: K.Number, value }
+    : (fuzzy && fuzzyWord(text)) || { kind: DASH.test(text) ? K.Dash : K.Other, value };
 }
 
 export function tokenize(input: string, fuzzy?: boolean): () => Token {

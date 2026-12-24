@@ -386,6 +386,29 @@ describe('input and option validation', () => {
 });
 
 describe('batch and columnar parsing behavior', () => {
+  it('applies a default unit to ordinary and maximum-length numbers', () => {
+    const inputs = ['175', '172.5', '60,5', '175'.padStart(1000, '0'), '1'.repeat(1000)];
+    const options = { defaultUnit: 'cm' } as const;
+    const expected = [175, 172.5, 60.5, 175, null];
+    expect(parseMeasurements(inputs, options).map(row => row?.value ?? null)).toEqual(expected);
+    const columns = parseMeasurementsColumnar(inputs, options);
+    expect([...columns.values]).toEqual([175, 172.5, 60.5, 175, NaN]);
+    expect([...columns.units]).toEqual([
+      UNIT_CODES.cm,
+      UNIT_CODES.cm,
+      UNIT_CODES.cm,
+      UNIT_CODES.cm,
+      UNIT_CODES.none,
+    ]);
+    expect([...columns.types]).toEqual([
+      TYPE_CODES.height,
+      TYPE_CODES.height,
+      TYPE_CODES.height,
+      TYPE_CODES.height,
+      TYPE_CODES.none,
+    ]);
+  });
+
   it('keeps exact decimal precision when switching from whole feet and inches', () => {
     const height = '5 ft 11 in';
     const weight = '72.1111111111111111 kg';
