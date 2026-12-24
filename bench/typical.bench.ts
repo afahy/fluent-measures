@@ -1,13 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { bench, describe } from 'vitest';
-import { parseMeasurement, type ParseOptions } from '../src';
+import * as fm from '../src';
+import type { ParseOptions } from '../src';
+import { groupEntries, selectedPairs } from './corpus';
 
-interface Entry {
-  input: string;
-  options?: ParseOptions;
-  category: string;
-}
-
+const { parseMeasurement } = fm;
 const OPTIONS = { time: 100, warmupTime: 50 };
 const PARSES = 100;
 
@@ -38,12 +35,7 @@ describe(`README.md and PARSING.md examples, ${PARSES} parses`, () => {
   }
 });
 
-const corpus = new Map<string, Entry[]>();
-for (const line of readFileSync('tests/corpus/measurements.jsonl', 'utf8').split('\n')) {
-  if (!line) continue;
-  const entry = JSON.parse(line) as Entry;
-  corpus.set(entry.category, [...(corpus.get(entry.category) ?? []), entry]);
-}
+const corpus = groupEntries(readFileSync('tests/corpus/measurements.jsonl', 'utf8'));
 
 describe('measurement corpus by category', () => {
   for (const [category, entries] of corpus) {
@@ -56,3 +48,22 @@ describe('measurement corpus by category', () => {
     );
   }
 });
+
+if ('createMeasurementParser' in fm && typeof fm.createMeasurementParser === 'function') {
+  const create = fm.createMeasurementParser;
+  const selected = selectedPairs(corpus).map(({ input, options }) => ({
+    input,
+    parse: create(options),
+  }));
+
+  if (!selected.length) throw new Error('Missing multiple measurements with selectors');
+  describe('prepared parsers without caching', () => {
+    bench(
+      'accepted height and weight pairs with a selector',
+      () => {
+        for (const { input, parse } of selected) parse(input);
+      },
+      OPTIONS
+    );
+  });
+}

@@ -16,6 +16,25 @@ const wideForm = (input: string): string =>
   input.replace(/[!-~]/, char => String.fromCharCode(char.charCodeAt(0) + 0xfee0));
 
 describe('tokens of long inputs', () => {
+  it('scans a written height without slicing the remaining input at every token', () => {
+    const input = 'five feet eleven inches';
+    const slice = vi.spyOn(String.prototype, 'slice');
+    try {
+      const result = parseMeasurement(input);
+      const suffixes = slice.mock.calls.filter(
+        ([start, end], i) =>
+          String(slice.mock.contexts[i]) === input &&
+          start !== undefined &&
+          start > 0 &&
+          end === undefined
+      );
+      expect(result).toMatchObject({ value: 71, unit: 'in' });
+      expect(suffixes).toEqual([]);
+    } finally {
+      slice.mockRestore();
+    }
+  });
+
   it.each([
     [`${'a'.repeat(63)}😀b`, false],
     [`${'a'.repeat(70)} 5`, false],
@@ -486,7 +505,10 @@ describe('work on long inputs', () => {
     const spoken = `${'zero '.repeat(50)}one 2 three 45 six-seven 8901`;
     const texts = expression.scan(`five point ${spoken} kg`, false, () => {
       const start = expression.at;
-      expect(expression.expression()).toEqual([{ value: 5 + Number(`0.${digits}`), unit: 'kg' }]);
+      expect(expression.expression()).toStrictEqual([
+        { value: 5 + Number(`0.${digits}`), unit: 'kg' },
+        undefined,
+      ]);
       return textsAfter(start);
     });
     expect(texts).toEqual(['five', 'point', digits, 'kg', '']);

@@ -772,6 +772,28 @@ describe('call isolation across hoisted parser state', () => {
 const summary = (result: Result): string | null =>
   result && [result.value, result.unit, 'from', result.matches.length].join(' ');
 
+it.each([
+  ['eleven inches', '11 in from 1'],
+  ['five feet eleven inches', '71 in from 2'],
+  ['5\'11", 180 lbs', '71 in from 2'],
+])('assembles %j without consulting a replaced array iterator', (input, expected) => {
+  const parse = createMeasurementParser({ type: 'height' });
+  const iterator = Object.getOwnPropertyDescriptor(Array.prototype, Symbol.iterator)!;
+  let result: Result;
+  Object.defineProperty(Array.prototype, Symbol.iterator, {
+    configurable: true,
+    get(): never {
+      throw new Error('Unexpected iteration');
+    },
+  });
+  try {
+    result = parse(input);
+  } finally {
+    Object.defineProperty(Array.prototype, Symbol.iterator, iterator);
+  }
+  expect(summary(result)).toBe(expected);
+});
+
 function messageOf(run: () => string | null): string | null {
   try {
     return run();
@@ -851,6 +873,30 @@ describe('a parse inside a patched RegExp.prototype.exec', () => {
     text: string
   ) => RegExpExecArray | null;
 
+  it('only clears the last match above the default input limit, even on rejection', () => {
+    const input = 'ABOUT ' + '0'.repeat(986) + '5 KG ???';
+    const parse = createMeasurementParser({ maxLength: 1001 });
+    let emptyMatches = 0;
+    RegExp.prototype.exec = function (text): RegExpExecArray | null {
+      const match = execute.call(this, text);
+      if (match && !text) emptyMatches++;
+      return match;
+    };
+    let before: Result;
+    let after: Result;
+    let count: number;
+    try {
+      before = parse(input);
+      count = emptyMatches;
+      after = parse(input + '?');
+    } finally {
+      RegExp.prototype.exec = execute;
+    }
+    expect([before, after]).toEqual([null, null]);
+    expect(count).toBe(0);
+    expect(emptyMatches).toBe(1);
+  });
+
   it.each([
     ['five  kg', 'two  lb', '5 kg from 1', '2 lb from 1'],
     ['５ kg', '２ lb', '5 kg from 1', '2 lb from 1'],
@@ -906,6 +952,31 @@ describe('a parse inside a patched RegExp.prototype.exec', () => {
     }
     expect(caught).toBe(failure);
     expect(result).toMatchObject({ value, unit: 'kg' });
+  });
+
+  it('resumes after the first word when a nested token match throws', () => {
+    const failure = new Error('nested token');
+    let caught: unknown;
+    let result: Result;
+    RegExp.prototype.exec = function (text): RegExpExecArray | null {
+      const match = execute.call(this, text);
+      if (match?.[0] === 'two') throw failure;
+      if (match?.[0] === 'five') {
+        try {
+          parseMeasurement('two pounds');
+        } catch (error) {
+          caught = error;
+        }
+      }
+      return match;
+    };
+    try {
+      result = parseMeasurement('five feet eleven inches');
+    } finally {
+      RegExp.prototype.exec = execute;
+    }
+    expect(caught).toBe(failure);
+    expect(summary(result)).toBe('71 in from 2');
   });
 
   function readInsideExec(

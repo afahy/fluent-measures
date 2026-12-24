@@ -12,7 +12,8 @@ export function medians(report) {
   const times = new Map();
   for (const { groups } of report.files) {
     for (const { fullName, benchmarks } of groups) {
-      const group = fullName.slice(fullName.indexOf(' > ') + 3);
+      const separator = fullName.indexOf(' > ');
+      const group = separator < 0 ? fullName : fullName.slice(separator + 3);
       for (const { name, median } of benchmarks) {
         times.set(JSON.stringify([group, name]), Number.isFinite(median) ? median : null);
       }

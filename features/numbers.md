@@ -42,8 +42,9 @@ digits, a decimal point, a space and `lbs`. It uses native decimal conversion wh
 the sum of the unscaled value and its decimal scale reaches `1e15`. Below that
 cutoff both integers are exact, so a single division gives the rounded value.
 
-For longer inputs the first two captures give the scalar or the feet. The loop skips
-that field and starts with `Infinity` to select native conversion. After the first unit
+For longer inputs the first capture holds the leading digits. The second holds the
+decimal separator and fractional digits when present. The loop skips both captures
+and starts with `Infinity` to select native conversion. After the first unit
 character, only the last five characters can contain significant inch digits and their
 suffix, as in `11 in`. The loop increments after the jump, so it subtracts six. Check
 the read counts and the whitespace guard in `tests/plainInputs.test.ts` when changing
@@ -55,6 +56,18 @@ literal. Keep each shared pattern at module scope. Watch mode uses the original
 module so edits trigger a rebuild. Check both package formats after changing the
 patterns. The positions in `Bit` correspond to the single-bit masks in `K`. Keep
 these aligned when adding tokens or changing the word lists.
+
+In a written number, `thousands` holds the completed group and starts at zero.
+The first `thousand` always contributes a positive value because an omitted or zero
+multiplier defaults to one. That makes the value itself enough to detect a repeated
+`thousand`. Each side of it may have its own `hundred`.
+
+`PIECE` scans the normalized text from an absolute position. The final `$` alternative
+matches the end even when only spaces remain. When a window grows, the scanner
+reads the previous token again to find its new end. If that start is now past the
+normalized text, the global pattern resets `lastIndex` to zero. Resume at the end
+of the text in that case. Restore `lastIndex` after each match so a nested parse
+leaves the outer cursor intact.
 
 The first unit character, folded with `| 32`, indexes the keys of `FACTOR` with
 `(code ^ 889) % 7`. Keep those keys in the order `in, ft, kg, cm, m, lb`. Both

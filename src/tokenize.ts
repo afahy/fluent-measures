@@ -78,10 +78,15 @@ export function tokenize(input: string, fuzzy?: boolean): () => Token {
   let settled = -1;
   let from: number;
   let end = 0;
-  const seek = (): string => {
-    const match = PIECE.exec(text.slice(from))!;
-    end = from + match.index + match[0].length;
-    return match[0];
+  const seek = (): RegExpExecArray | null => {
+    const index = PIECE.lastIndex;
+    try {
+      PIECE.lastIndex = from;
+      return PIECE.exec(text);
+    } finally {
+      end = PIECE.lastIndex || text.length;
+      PIECE.lastIndex = index;
+    }
   };
   return () => {
     while (end > settled) {
@@ -106,7 +111,7 @@ export function tokenize(input: string, fuzzy?: boolean): () => Token {
       if (end) seek();
     }
     from = end;
-    const piece = seek();
+    const piece = seek()![0];
     let known = read(piece, fuzzy);
     if (known.kind & K.Other && /[^.]\.$/.test(piece)) {
       const word = piece.slice(0, -1);

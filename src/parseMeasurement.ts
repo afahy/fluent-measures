@@ -7,12 +7,12 @@ import type {
   ParsedValue,
   Unit,
 } from './types';
-import { ended, expression, kindAt, type Part, scan, skip, token } from './expression';
+import { ended, expression, kindAt, type Part, type Parts, scan, skip, token } from './expression';
 import { convert, FACTOR, TYPE_CODES, typeOf, UNIT_CODES } from './units';
 import { K } from './words';
 
 const PLAIN =
-  /^(?:(\d+(?:,\d\d?|\.\d+)?) ?(?:kg|lbs?|c?m|ft|in)|(\d+)(['’]| ?ft) ?(?!0*$)0*(1[01]|\d)(["”]| ?in)?)$/i;
+  /^(\d+)(?:(,\d\d?|\.\d+)? ?(?:kg|lbs?|c?m|ft|in)|(?:['’]| ?ft) ?(?!0*$)0*(?:1[01]|\d)(?:["”]| ?in)?)$/i;
 const NO_OPTIONS = Object.create(null) as CreateMeasurementParserOptions;
 const fail: (message: string, Type?: ErrorConstructor) => never = (message, Type = TypeError) => {
   throw Type(message);
@@ -22,6 +22,14 @@ const validUnits = Object.keys(FACTOR) as Unit[];
 
 const checkUnit = (unit: Unit, name: string): boolean =>
   validUnits.includes(unit) || fail(`${name} must be ft, in, cm, m, lb or kg`);
+
+function assemble(
+  input: string,
+  parts: Parts | undefined,
+  result: (input: string, first: Part, last?: Part | false) => ParsedValue | null
+): ParsedValue | null {
+  return parts ? result(input, parts[0], parts[1]) : null;
+}
 
 function prepare(
   options: ParseOptions | null = NO_OPTIONS
@@ -38,7 +46,7 @@ function prepare(
   if (normalizedUnit !== '') checkUnit(normalizedUnit, 'normalizedUnit');
   const defaultUnit = options.defaultUnit;
   if (defaultUnit !== undefined) checkUnit(defaultUnit, 'defaultUnit');
-  const { fuzzy } = options;
+  const fuzzy = options.fuzzy;
   if (fuzzy !== undefined && (fuzzy as unknown) !== !!(fuzzy as unknown))
     fail('fuzzy must be true or false');
   for (const name of ['allowUnqualified', 'inferUnit', 'fuzziness'])
@@ -79,8 +87,8 @@ function prepare(
       const PRECISION_LIMIT = 1e15;
       const UNIT_AND_INCHES = 6;
 
+      let i = longMatch ? longMatch[1].length + (longMatch[2] || '').length : 0;
       let first: Part | undefined;
-      let i = longMatch ? (longMatch[1] || longMatch[2]).length : 0;
       let scale = 0;
       let value = i ? Infinity : 0;
       for (; i < input.length; i++) {
@@ -122,14 +130,11 @@ function prepare(
           : null;
       }
 
-      const parts = expression(false, defaultUnit);
-      if (!parts) return null;
-      const one = result(input, ...parts);
+      const one = assemble(input, expression(0, defaultUnit), result);
       if (!one || !kindAt()) return only && one?.type !== only ? null : one;
-      const bracket = !!(kindAt() & K.Open);
+      const bracket = kindAt() & K.Open;
       if (!only || !(bracket || skip(K.Comma | K.Slash | K.And))) return null;
-      const more = expression(bracket);
-      const other = more && result(input, ...more);
+      const other = assemble(input, expression(bracket), result);
       return !other || kindAt() || other.type === one.type
         ? null
         : other.type === only
