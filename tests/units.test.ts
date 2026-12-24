@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { convert, FACTOR, NAMES, typeOf, UNIT_ALIASES } from '../src/units';
+import { convert, FACTOR, typeOf, UNIT_ALIASES } from '../src/units';
+import { K, WORDS } from '../src/words';
 import type { Unit } from '../src/types';
 
 const from =
@@ -75,7 +76,9 @@ describe('unit conversions', () => {
 
 describe('unit table invariants', () => {
   it('never starts a unit alias or unit-typo key with a digit or period', () => {
-    const words = Object.keys(NAMES).map(name => name.replace('~', ''));
+    const words = [...WORDS]
+      .filter(([, entry]) => entry.kind & K.Unit)
+      .map(([name]) => name.replace('~', ''));
     expect(words).toEqual(
       expect.arrayContaining(Object.values(UNIT_ALIASES).flatMap(groups => groups.flat()))
     );

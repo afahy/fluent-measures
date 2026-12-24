@@ -36,19 +36,30 @@ fractions, decimal commas and thousands groups.
 
 ## How to verify it
 
-`PLAIN` validates short unit spellings and feet with whole inches. Up to 22 characters,
-the parser reads digits directly without allocating a match array. That covers 17
-digits, a decimal point, a space and `lbs`. It uses native decimal conversion when
-the sum of the unscaled value and its decimal scale reaches `1e15`. Below that
-cutoff both integers are exact, so a single division gives the rounded value.
+`PLAIN` checks the entire input, including the unit or feet-and-inches suffix.
+Short inputs use `test`. For longer inputs, `exec` captures the integer and the
+optional decimal part. Adding their lengths skips the digits without a second
+search. The negative starting value selects native conversion. The pattern has
+no shared cursor, so a nested parse cannot change where the outer number ends.
+Check both orders of nested calls in `tests/parseMeasurement.callIsolation.test.ts`.
 
-For longer inputs the first capture holds the leading digits. The second holds the
-decimal separator and fractional digits when present. The loop skips both captures
-and starts with `Infinity` to select native conversion. After the first unit
-character, only the last five characters can contain significant inch digits and their
-suffix, as in `11 in`. The loop increments after the jump, so it subtracts six. Check
+Up to 22 characters, the loop reads digits directly. That covers 17 digits, a
+decimal point, a space and `lbs`. The starting index is zero, so `-i` gives `-0`.
+This keeps V8 from specializing the accumulator for small integers after batches
+of whole feet and inches. Adding the first digit gives positive zero for a leading
+zero. Once the sum of the unscaled value and its decimal scale reaches `1e15`, the
+parser uses native conversion. Below that cutoff both integers are exact, so a
+single division gives the rounded value.
+
+After the first unit character, only the last five characters can contain significant
+inch digits and their suffix, as in `11 in`. The loop increments after the jump, so it subtracts six. Check
 the read counts and the whitespace guard in `tests/plainInputs.test.ts` when changing
 these bounds.
+
+After `pnpm build`, run `node bench/decimal-batches.ts` to compare decimal batches
+after whole feet and inches with the same batches after whole centimeters. Each
+warmup runs in a fresh process. Set `BENCH_PARSER=dist/index.cjs` to check CommonJS.
+The maximum-length decimal in `bench/worstCase.bench.ts` covers the long path.
 
 `src/patterns.ts` defines the tokenizer patterns that use shared fragments. The build
 replaces each `patterns.NAME` reference in `src/tokenize.ts` with a regular expression

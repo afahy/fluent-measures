@@ -120,6 +120,33 @@ describe(`batch full corpus (${corpusInputs.length} items)`, () => {
   }
 });
 
+const unitlessBatch = makeBatch(
+  ['72', '180', '75', '172.5', '70.25', '190', '170.9', '60,5', '86', '198.25'],
+  10_000
+);
+const defaultHeight: ParseOptions = { defaultUnit: 'cm' };
+
+describe('batch with default unit cm (10000 items)', () => {
+  if (hasBatch) {
+    bench(
+      'parseMeasurements',
+      () => {
+        parser.parseMeasurements(unitlessBatch, defaultHeight);
+      },
+      OPTIONS
+    );
+  }
+  if (hasColumnar) {
+    bench(
+      'parseMeasurementsColumnar',
+      () => {
+        parser.parseMeasurementsColumnar(unitlessBatch, defaultHeight);
+      },
+      OPTIONS
+    );
+  }
+});
+
 const mixedBatch = makeBatch(MIXED_SAMPLES, 10_000);
 
 describe('batch mixed spreadsheet 80/15/5 (10000 items)', () => {

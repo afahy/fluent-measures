@@ -1,5 +1,5 @@
 import type { Unit } from './types';
-import { FUZZY_NAMES, NAMES, oneEdit } from './units';
+import { ALL_NAMES, oneEdit } from './units';
 
 export const enum Bit {
   Word = 1,
@@ -67,10 +67,17 @@ export const NW =
   'zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand';
 export const WORDS = new Map<string, Known>();
 
+const FUZZY_NAMES = ALL_NAMES.split('|').flatMap(list =>
+  list.split(' ').filter((name, _, names) => {
+    WORDS.set(name, { kind: K.Unit, value: 0, unit: names[0] as Unit });
+    return name.length > 3 && !/tre|mme|~/.test(name);
+  })
+);
+
 const learn = (words: string, bit: Bit, shift = 0, value = (i: number): number => i): void =>
   words
     .split('|')
-    .forEach((word, i) => WORDS.set(word, { kind: 1 << (bit + (shift && i)), value: value(i) }));
+    .forEach((word, i) => WORDS.set(word, { kind: 1 << (bit + shift * i), value: value(i) }));
 learn(NW, Bit.Word, 0, i => (i > 19 ? (i - 18) * 10 : i));
 learn('hundred|thousand', Bit.Times, 0, i => (i ? 1000 : 100));
 learn('about|around|roughly|approximately|approx.', Bit.About);
@@ -84,8 +91,6 @@ WORDS.set('', { kind: 0, value: 0 });
 learn('i’m', Bit.Im);
 learn(';|=|[|]', Bit.Slash, 1);
 learn('﹣', Bit.Minus);
-for (const name in NAMES) WORDS.set(name, { kind: K.Unit, value: 0, unit: NAMES[name] });
-
 export const fuzzyWord = (word: string): Known | undefined =>
   WORDS.get(`~${word}`) ??
   WORDS.get(FUZZY_NAMES.find(name => word[0] === name[0] && oneEdit(word, name))!);

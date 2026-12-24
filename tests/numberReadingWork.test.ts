@@ -16,6 +16,12 @@ function parsePlain(raw: string): ParsedValue | null {
 }
 
 describe('complete-entry number work', () => {
+  it('avoids fuzzy lookups for zero in a compound height', () => {
+    const [result, work] = countWork(() => parseMeasurement('0 m 5 cm', { fuzzy: true }));
+    expect(result).toMatchObject({ value: 5, unit: 'cm' });
+    expect(work.lookups).toBeLessThanOrEqual(work.tokens);
+  });
+
   it.each([8, 16, 32])('bounds prefix-compound work for %i repeated values', count => {
     const raw = `ft ${'1 '.repeat(count)}1`;
     expect(parseOnce(raw)).toBeNull();

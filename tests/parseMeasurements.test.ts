@@ -386,6 +386,53 @@ describe('input and option validation', () => {
 });
 
 describe('batch and columnar parsing behavior', () => {
+  it('applies a default unit to ordinary and maximum-length numbers', () => {
+    const inputs = ['175', '172.5', '60,5', '175'.padStart(1000, '0'), '1'.repeat(1000)];
+    const options = { defaultUnit: 'cm' } as const;
+    const expected = [175, 172.5, 60.5, 175, null];
+    expect(parseMeasurements(inputs, options).map(row => row?.value ?? null)).toEqual(expected);
+    const columns = parseMeasurementsColumnar(inputs, options);
+    expect([...columns.values]).toEqual([175, 172.5, 60.5, 175, NaN]);
+    expect([...columns.units]).toEqual([
+      UNIT_CODES.cm,
+      UNIT_CODES.cm,
+      UNIT_CODES.cm,
+      UNIT_CODES.cm,
+      UNIT_CODES.none,
+    ]);
+    expect([...columns.types]).toEqual([
+      TYPE_CODES.height,
+      TYPE_CODES.height,
+      TYPE_CODES.height,
+      TYPE_CODES.height,
+      TYPE_CODES.none,
+    ]);
+  });
+
+  it('keeps exact decimal precision when switching from whole feet and inches', () => {
+    const height = '5 ft 11 in';
+    const weight = '72.1111111111111111 kg';
+    expect(parseMeasurements([height, '0 ft 11 in'])).toMatchObject([
+      { value: 71, unit: 'in' },
+      {
+        value: 11,
+        matches: [
+          { value: 0, unit: 'ft' },
+          { value: 11, unit: 'in' },
+        ],
+      },
+    ]);
+    expect(parseMeasurements([weight])).toEqual([
+      {
+        value: 72.11111111111111,
+        unit: 'kg',
+        type: 'weight',
+        raw: weight,
+        matches: [{ value: 72.11111111111111, unit: 'kg' }],
+      },
+    ]);
+  });
+
   it('handles empty arrays cleanly', () => {
     expect(parseMeasurements([])).toEqual([]);
     const cols = parseMeasurementsColumnar([]);
@@ -526,6 +573,43 @@ describe('batch and columnar parsing behavior', () => {
     });
     expect(() => run(failing)).toThrow('index 1');
     expect(parseMeasurement('about 5 ft')).toMatchObject({ value: 5, unit: 'ft' });
+  });
+
+  it('reads owned inputs and writes owned results even with an inherited index', () => {
+    const inputs = ['5 ft', '62 kg'];
+    const inherited = (): never => {
+      throw new Error('Accessed an inherited index');
+    };
+    let rows: (ParsedValue | null)[];
+    Object.defineProperty(Object.prototype, '0', {
+      configurable: true,
+      get: inherited,
+      set: inherited,
+    });
+    try {
+      rows = parseMeasurements(inputs);
+    } finally {
+      Reflect.deleteProperty(Object.prototype, '0');
+    }
+    expect(Object.getPrototypeOf(rows)).toBe(Array.prototype);
+    expect(rows.map(row => row?.value)).toEqual([5, 62]);
+  });
+
+  it.each([
+    [2.5, [175, null]],
+    [-1, []],
+    [NaN, []],
+  ] as const)('uses the array length of %s once for object results', (length, expected) => {
+    const reads: PropertyKey[] = [];
+    const inputs = new Proxy(['175 cm', 'bad', '180 lbs'], {
+      get(target, key, receiver): unknown {
+        reads.push(key);
+        return key === 'length' ? length : Reflect.get(target, key, receiver);
+      },
+    });
+    const rows = parseMeasurements(inputs);
+    expect(reads).toEqual(['length', ...expected.map((_, i) => String(i))]);
+    expect(rows.map(row => row?.value ?? null)).toEqual(expected);
   });
 
   it('stops reading at the allocated column length for a fractional proxy length', () => {
