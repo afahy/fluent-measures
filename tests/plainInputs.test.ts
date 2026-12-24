@@ -397,6 +397,7 @@ describe('the fast path and the general parser', () => {
   });
 
   it.each([
+    [`5.${'0'.repeat(994)}1 cm`, 5, 'cm'],
     [`70.${'1'.repeat(990)} kg`, 70.11111111111111, 'kg'],
     [`${'0'.repeat(990)}90,25 kg`, 90.25, 'kg'],
     [`5'${'0'.repeat(995)}7"`, 67, 'in'],
@@ -405,16 +406,21 @@ describe('the fast path and the general parser', () => {
     [`${'0'.repeat(18)}70 kg`, 70, 'kg'],
   ] as const)('bounds digit reads after validating %j', (raw, value, unit) => {
     const read = vi.spyOn(String.prototype, 'charCodeAt');
+    const search = vi.spyOn(String.prototype, 'search');
     let result: ParsedValue | null;
     let calls: number;
+    let searches: number;
     try {
       result = parseMeasurement(raw);
       calls = read.mock.calls.length;
+      searches = search.mock.calls.length;
     } finally {
+      search.mockRestore();
       read.mockRestore();
     }
     expect(result).toMatchObject({ value, unit, raw });
     expect(calls).toBeLessThanOrEqual(7);
+    expect(searches).toBe(0);
   });
 
   it('reads a 17-digit decimal and a three-letter unit directly', () => {
@@ -530,6 +536,7 @@ describe('the fast path and the general parser', () => {
   );
 
   it.each([
+    ['0 ft 11 in', undefined, 11, 'in'],
     ['five feet eleven inches', undefined, 71, 'in'],
     ['about 5 feet 11 inches tall', undefined, 71, 'in'],
     ['about 5\'11"', undefined, 71, 'in'],

@@ -1002,6 +1002,17 @@ describe('a parse inside a patched RegExp.prototype.exec', () => {
     }
   }
 
+  it('keeps the end of a long decimal when the match triggers a nested parse', () => {
+    const raw = `5.${'0'.repeat(994)}1 cm`;
+    const results = readInsideExec(
+      1,
+      false,
+      () => parseMeasurement(raw),
+      () => parseMeasurement('5 ft 11 in')
+    );
+    expect(results).toEqual(['5 cm from 1', ['71 in from 2']]);
+  });
+
   it.each([
     ['about 5 ft 11 in', {}, '71 in from 2'],
     ['5 ft.', {}, '5 ft from 1'],

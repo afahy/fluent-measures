@@ -67,15 +67,13 @@ export const NW =
   'zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand';
 export const WORDS = new Map<string, Known>();
 
-for (const list of ALL_NAMES.split('|')) {
-  const names = list.split(' ');
-  for (const name of names) {
-    WORDS.set(name, { kind: K.Unit, value: 0, unit: names[0] as Unit });
-  }
-}
-const FUZZY_NAMES = Array.from(WORDS.keys()).filter(
-  name => name.length > 3 && !/tre|mme|~/.test(name)
-);
+const FUZZY_NAMES = ALL_NAMES.split('|')
+  .flatMap(list => {
+    const names = list.split(' ');
+    for (const name of names) WORDS.set(name, { kind: K.Unit, value: 0, unit: names[0] as Unit });
+    return names;
+  })
+  .filter(name => name.length > 3 && !/tre|mme|~/.test(name));
 
 const learn = (words: string, bit: Bit, shift = 0, value = (i: number): number => i): void =>
   words

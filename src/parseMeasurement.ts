@@ -11,8 +11,6 @@ import { ended, expression, kindAt, type Part, type Parts, scan, skip, token } f
 import { convert, FACTOR, type TYPE_CODES, typeOf, UNIT_CODES } from './units';
 import { K } from './words';
 
-const PLAIN =
-  /^\d+(?:(?:,\d\d?|\.\d+)? ?(?:lbs?|c?m|ft|in|kg)|(?:['’]| ?ft) ?(?!0*$)0*(?:\d|1[01])(?:["”]| ?in)?)$/i;
 const NO_OPTIONS = Object.create(null) as CreateMeasurementParserOptions;
 function fail(message: string, Type: ErrorConstructor = TypeError): never {
   throw Type(message);
@@ -74,7 +72,9 @@ function prepare(
 
   const parse = (input: string): ParsedValue | null => {
     if (typeof input !== 'string' || input.length > maxLength) return null;
-    if (PLAIN.test(input)) {
+    const plain =
+      /\d+(?:(?:,\d\d?|\.\d+)?(?= ?(?:lbs?|c?m|ft|in|kg)$)|(?=(?:['’]| ?ft) ?(?!0*$)0*(?:\d|1[01])(?:["”]| ?in)?$))/iy;
+    if (plain.test(input)) {
       const CASE_BIT = 32;
       const SPACE = 32;
       const COMMA = 44;
@@ -86,10 +86,10 @@ function prepare(
       const PRECISION_LIMIT = 1e15;
       const UNIT_AND_INCHES = 6;
 
-      let i = input.length > 22 ? input.search(/[^.\d,]/) : 0;
+      let i = input.length > 22 ? plain.lastIndex : 0;
       let first: Part | undefined;
       let scale = 0;
-      let value = i ? Infinity : 0;
+      let value = -i;
       for (; i < input.length; i++) {
         const code = CASE_BIT | input.charCodeAt(i);
         if (code >= ZERO && code <= NINE) {
@@ -99,7 +99,7 @@ function prepare(
         else if (!first && code > SPACE) {
           first = {
             value:
-              scale + value < PRECISION_LIMIT
+              value >= 0 && scale + value < PRECISION_LIMIT
                 ? value / (scale || 1)
                 : +input.slice(0, i).replace(',', '.'),
             unit: validUnits[(code ^ UNIT_MASK) % UNIT_MODULUS],

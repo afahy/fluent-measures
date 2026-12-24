@@ -43,6 +43,15 @@ const atMaxLength = (unit: string): string =>
   unit.repeat(Math.ceil(MAX_LENGTH / unit.length)).slice(0, MAX_LENGTH);
 
 describe(`inputs at maxLength, ${PARSES} parses`, () => {
+  const decimal = `5.${'0'.repeat(MAX_LENGTH - 6)}1 cm`;
+  bench(
+    'valid decimal',
+    () => {
+      for (let parse = 0; parse < PARSES; parse++) parseMeasurement(decimal);
+    },
+    OPTIONS
+  );
+
   for (const unit of [
     '5 ft 11 in ',
     '180 lbs, ',

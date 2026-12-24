@@ -386,6 +386,30 @@ describe('input and option validation', () => {
 });
 
 describe('batch and columnar parsing behavior', () => {
+  it('keeps exact decimal precision when switching from whole feet and inches', () => {
+    const height = '5 ft 11 in';
+    const weight = '72.1111111111111111 kg';
+    expect(parseMeasurements([height, '0 ft 11 in'])).toMatchObject([
+      { value: 71, unit: 'in' },
+      {
+        value: 11,
+        matches: [
+          { value: 0, unit: 'ft' },
+          { value: 11, unit: 'in' },
+        ],
+      },
+    ]);
+    expect(parseMeasurements([weight])).toEqual([
+      {
+        value: 72.11111111111111,
+        unit: 'kg',
+        type: 'weight',
+        raw: weight,
+        matches: [{ value: 72.11111111111111, unit: 'kg' }],
+      },
+    ]);
+  });
+
   it('handles empty arrays cleanly', () => {
     expect(parseMeasurements([])).toEqual([]);
     const cols = parseMeasurementsColumnar([]);
