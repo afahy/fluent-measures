@@ -27,6 +27,12 @@ The caller names its source unit; magnitude and output unit never choose it.
 
 ## How to verify it
 
+`PLAIN` in `src/parseMeasurement.ts` reads ASCII digits with an optional decimal part and
+at most one trailing space. These rows need no tokens, with or without a default. Every
+other bare form uses the general parser, including grouped thousands, fractions, number
+words, Unicode digits and other padding. Check the work counts in
+`tests/defaultUnitWork.test.ts` and both groups of forms in `tests/plainInputs.test.ts`.
+
 The batch parsers prepare the general parser once and reuse it for each row.
 Check `tests/parseMeasurement.callIsolation.test.ts` for regular expression reuse
 and `tests/parseMeasurements.test.ts` for numbers padded to the input limit.

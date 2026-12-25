@@ -219,6 +219,45 @@ describe('call isolation across hoisted parser state', () => {
     }
   });
 
+  it.each([
+    ['175', '72,5', 175, 72.5],
+    ['72,5', `${'0'.repeat(30)}175`, 72.5, 175],
+    [`${'0'.repeat(30)}175`, '5 ft 11 in', 175, 71],
+    ['5 ft 11 in', `5.${'0'.repeat(30)}1`, 71, 5],
+    [`${'0'.repeat(30)}72,5 kg`, '175', 72.5, 175],
+  ])(
+    'keeps the number in %j when %j is parsed before or after the pattern runs',
+    (raw, nested, value, nestedValue) => {
+      expect.hasAssertions();
+      const options = { defaultUnit: 'cm' } as const;
+      const original = Object.getOwnPropertyDescriptor(RegExp.prototype, 'exec')!.value as (
+        this: RegExp,
+        text: string
+      ) => RegExpExecArray | null;
+      for (const before of [true, false]) {
+        const nestedResults: Result[] = [];
+        const nest = (): unknown => nestedResults.push(parseMeasurement(nested, options));
+        const spy = vi.spyOn(RegExp.prototype, 'exec').mockImplementationOnce(function (
+          this: RegExp,
+          text: string
+        ) {
+          if (before) nest();
+          const match = original.call(this, text);
+          if (!before) nest();
+          return match;
+        });
+        let outer: Result;
+        try {
+          outer = parseMeasurement(raw, options);
+        } finally {
+          spy.mockRestore();
+        }
+        expect(outer).toMatchObject({ value, raw });
+        expect(nestedResults).toMatchObject([{ value: nestedValue, raw: nested }]);
+      }
+    }
+  );
+
   it('restores outer parser state on a re-entrant call at each token read', () => {
     expect.hasAssertions();
     expectSameWithNestedCalls(

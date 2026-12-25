@@ -147,6 +147,29 @@ describe('batch with default unit cm (10000 items)', () => {
   }
 });
 
+const writtenBatch = unitlessBatch.map(input => `${input} cm`);
+
+describe('batch with written cm and default unit cm (10000 items)', () => {
+  if (hasBatch) {
+    bench(
+      'parseMeasurements',
+      () => {
+        parser.parseMeasurements(writtenBatch, defaultHeight);
+      },
+      OPTIONS
+    );
+  }
+  if (hasColumnar) {
+    bench(
+      'parseMeasurementsColumnar',
+      () => {
+        parser.parseMeasurementsColumnar(writtenBatch, defaultHeight);
+      },
+      OPTIONS
+    );
+  }
+});
+
 const mixedBatch = makeBatch(MIXED_SAMPLES, 10_000);
 
 describe('batch mixed spreadsheet 80/15/5 (10000 items)', () => {

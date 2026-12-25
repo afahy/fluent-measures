@@ -37,24 +37,29 @@ fractions, decimal commas and thousands groups.
 ## How to verify it
 
 `PLAIN` checks the entire input, including the unit or feet-and-inches suffix.
-Short inputs use `test`. For longer inputs, `exec` captures the integer and the
-optional decimal part. Adding their lengths skips the digits without a second
-search. The negative starting value selects native conversion. The pattern has
-no shared cursor, so a nested parse cannot change where the outer number ends.
+The unit is optional, so a bare number takes the same path and uses `defaultUnit`.
+Without a default it returns `null` before any conversion. Short inputs use `test`.
+For longer inputs, `exec` captures the integer and the optional decimal part. Adding
+their lengths skips the digits without a second search. Multiplying that length by
+`1e15` gives a starting value that selects native conversion. The pattern has no
+shared cursor, so a nested parse cannot change where the outer number ends.
 Check both orders of nested calls in `tests/parseMeasurement.callIsolation.test.ts`.
 
 Up to 22 characters, the loop reads digits directly. That covers 17 digits, a
-decimal point, a space and `lbs`. The starting index is zero, so `-i` gives `-0`.
-This keeps V8 from specializing the accumulator for small integers after batches
-of whole feet and inches. Adding the first digit gives positive zero for a leading
-zero. Once the sum of the unscaled value and its decimal scale reaches `1e15`, the
-parser uses native conversion. Below that cutoff both integers are exact, so a
-single division gives the rounded value.
+decimal point, a space and `lbs`. Folding a character with `| 32` and then applying
+`^ 48` maps the digits to codes below 10. The comma, period and space get codes from
+16 to 30, and the unit letters get higher ones. The apostrophe gets 23, so the
+separator check excludes it. The first separator sets the decimal scale. A space can
+only follow the number, where the scale no longer changes the result. Once the sum of
+the unscaled value and its decimal scale reaches `1e15`, the parser uses native
+conversion. Below that cutoff both integers are exact, so a single division gives the
+rounded value.
 
-After the first unit character, only the last five characters can contain significant
-inch digits and their suffix, as in `11 in`. The loop increments after the jump, so it subtracts six. Check
-the read counts and the whitespace guard in `tests/plainInputs.test.ts` when changing
-these bounds.
+A second loop reads the inches. Only the last five characters can contain significant
+inch digits and their suffix, as in `11 in`. The loop starts there or just after the
+first unit character, whichever is later. For a bare number it starts past the end of
+the input. Check the read counts and the bounds in `tests/plainInputs.test.ts` when
+changing either loop.
 
 After `pnpm build`, run `node bench/decimal-batches.ts` to compare decimal batches
 after whole feet and inches with the same batches after whole centimeters. Each
@@ -81,9 +86,10 @@ of the text in that case. Restore `lastIndex` after each match so a nested parse
 leaves the outer cursor intact.
 
 The first unit character, folded with `| 32`, indexes the keys of `FACTOR` with
-`(code ^ 889) % 7`. Keep those keys in the order `in, ft, kg, cm, m, lb`. Both
-apostrophes map to the same slot as `f`. When changing the pattern or the table,
-check all six units and both apostrophes in `tests/plainInputs.test.ts`.
+`(code ^ 889) % 7`. In the fast path the mask is 841, because `^ 48` has already been
+applied. Keep those keys in the order `in, ft, kg, cm, m, lb`. Both apostrophes map to
+the same slot as `f`. When changing the pattern or the table, check all six units and
+both apostrophes in `tests/plainInputs.test.ts`.
 
 - Source: `src/words.ts`, `src/patterns.ts`, `src/tokenize.ts`, `src/expression.ts`, `src/parseMeasurement.ts`
 - Tests: `tests/plainInputs.test.ts`, `tests/parseMeasurement.curlyInchPair.test.ts`, `tests/parseMeasurement.curlyWrapperComposition.test.ts`, `tests/parseMeasurement.curlyQuoteOwnership.test.ts`, `tests/parseMeasurement.curlyScalarClose.test.ts`, `tests/parseMeasurement.curlyEntryClose.test.ts`, `tests/curlyEntryCloseTokens.test.ts`, `tests/parseMeasurement.completeEntryRoundFive.test.ts`, `tests/parseMeasurement.completeEntryQuoteSurvivors.test.ts`, `tests/parseMeasurement.completeEntryQuotes.test.ts`, `tests/parseMeasurement.completeEntryRoundThree.test.ts`, `tests/parseMeasurement.completeEntryRoundTwo.test.ts`, `tests/parseMeasurement.completeEntryReview.test.ts`, `tests/parseMeasurement.completeEntryPrefix.test.ts`, `tests/parseMeasurement.completeEntry.test.ts`, `tests/parseMeasurement.completeEntryDecimals.test.ts`, `tests/parseMeasurement.completeEntryWork.test.ts`, `tests/numberReading.test.ts`, `tests/numberReadingWork.test.ts`, `tests/parseMeasurement.signedOtherTypeOwnership.test.ts`, `tests/parseMeasurement.signedWeightOwnership.test.ts`, `tests/parseMeasurement.quoteContext.test.ts`, `tests/parseMeasurement.fractionBoundaries.test.ts`, `tests/parseMeasurement.rangeUnits.test.ts`, `tests/parseMeasurement.andAHalf.test.ts`, `tests/parseMeasurement.commaBoundaries.test.ts`, `tests/parseMeasurement.compactUnits.test.ts`, `tests/parseMeasurement.spokenDecimalFields.test.ts`, `tests/parseMeasurement.spokenDecimalSemicolons.test.ts`, `tests/parseMeasurement.spokenDecimalReview.test.ts`, `tests/parseMeasurement.calculator.test.ts`, `tests/parseMeasurement.spokenDecimalBoundaries.test.ts`, `tests/parseMeasurement.spokenDecimals.test.ts`, `tests/parseMeasurement.unicodeMinusCost.test.ts`, `tests/parseMeasurement.unicodeMinusLabels.test.ts`, `tests/parseMeasurement.wordedRangeBoundaries.test.ts`, `tests/parseMeasurement.wordedRanges.test.ts`,

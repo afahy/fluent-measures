@@ -18,7 +18,8 @@ input length limit. The public TypeScript input parameter stays `string`.
   with long numbers. A long text that isn't a measurement is rejected with little work, and
   repeated letters, marks, units or spoken digits need less than 24 MiB of heap.
 - After a general parse above the default limit, a match on an empty string replaces the
-  normalized text in V8's last match. This also runs when the grammar rejects the input.
+  normalized text in V8's last match. This also runs when the grammar rejects the input. The
+  numeric fast path does the same when it matches an input above the limit.
 - Invalid `maxLength` values throw an error whose message doesn't contain the supplied value.
   Options validation also runs for empty and overlong strings. Null options throw for all string
   input. Runtime empty strings and null `type`/`normalizedUnit` values remain absent. The order is options
@@ -35,7 +36,7 @@ input length limit. The public TypeScript input parameter stays `string`.
 - Source: `src/parseMeasurement.ts`, `src/expression.ts`, `src/types.ts`
 - Tests: `tests/parseMeasurement.nullOptionSentinels.test.ts`, `tests/parseMeasurement.defaultUnit.test.ts`, `tests/parseMeasurement.compactUnits.test.ts`, `tests/parseMeasurement.calculator.test.ts`,
   `tests/parseMeasurement.inputLimits.test.ts`, `tests/parseMeasurement.callIsolation.test.ts`,
-  `tests/hugeInputs.test.ts`, `tests/tokenize.longInputs.test.ts`,
+  `tests/hugeInputs.test.ts`, `tests/plainInputs.test.ts`, `tests/tokenize.longInputs.test.ts`,
   `tests/leadingRejectWork.test.ts`, `tests/timing.test.ts`
 - The existing long-input tests use `maxLength: Infinity` to continue exercising parsing and
   performance with their original inputs, expected results and time limits.

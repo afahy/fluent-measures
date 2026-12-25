@@ -72,8 +72,10 @@ describe('batch fast path', () => {
       TYPE_CODES.none,
       TYPE_CODES.none,
     ]);
-    expect(work.scans).toBe(3);
-    expect(columnWork.scans).toBe(3);
+    expect(work.scans).toBe(2);
+    expect(columnWork.scans).toBe(2);
+    const scans = inputs.map(input => countWork(() => parseMeasurements([input], opts))[1].scans);
+    expect(scans).toEqual([0, 0, 0, 0, 0, 1, 0, 0, 1]);
   });
 
   it('reads tokens only for the complex rows in a mixed batch', () => {
