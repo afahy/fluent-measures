@@ -115,23 +115,22 @@ describe('call isolation across hoisted parser state', () => {
     });
   });
 
-  it('does not leak bareNumber from an unqualified input into a following defaultUnit call', () => {
-    expect(parseMeasurement('80')).toBeNull();
-    expect(parseMeasurement('hello', { defaultUnit: 'kg' })).toBeNull();
-    expect(parseMeasurement('72,5')).toBeNull();
-    expect(parseMeasurement('hello', { defaultUnit: 'kg' })).toBeNull();
-    expect(parseMeasurement('80', { defaultUnit: 'kg' })).toMatchObject({
-      value: 80,
+  it.each([
+    ['80', 80],
+    [' 80', 80],
+    ['72,5', 72.5],
+    [' 72,5', 72.5],
+  ] as const)('does not leak the value of %j into a following defaultUnit call', (raw, value) => {
+    const options = { defaultUnit: 'kg' } as const;
+    expect(parseMeasurement(raw)).toBeNull();
+    expect(parseMeasurement('hello', options)).toBeNull();
+    expect(parseMeasurement(raw, options)).toMatchObject({
+      value,
       unit: 'kg',
       type: 'weight',
+      raw,
     });
-    expect(parseMeasurement('hello', { defaultUnit: 'kg' })).toBeNull();
-    expect(parseMeasurement('72,5', { defaultUnit: 'kg' })).toMatchObject({
-      value: 72.5,
-      unit: 'kg',
-      type: 'weight',
-    });
-    expect(parseMeasurement('hello', { defaultUnit: 'kg' })).toBeNull();
+    expect(parseMeasurement('hello', options)).toBeNull();
   });
 
   it('recovers cleanly after invalid options throw', () => {
