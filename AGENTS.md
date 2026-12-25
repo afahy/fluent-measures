@@ -1,8 +1,9 @@
 # Repository instructions
 
 Run `pnpm install` in a fresh checkout, `pnpm test` during development and `pnpm check`
-before opening a PR. Keep operating instructions in docs. ESLint enforces
-`local/no-code-comments`.
+before opening a PR. CI runs the mutation tests, which `pnpm check` leaves out. To check a
+change in `src/` first, run `pnpm test:mutation --mutate <file>`. Keep operating instructions
+in docs. ESLint enforces `local/no-code-comments`.
 
 ## Correctness
 

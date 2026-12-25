@@ -40,7 +40,7 @@ describe('Vitest file scheduling', () => {
       completed: ['nested-evidenceReplay.test.ts', 'nested-mutationCheck.test.ts'],
     },
   ])(
-    'runs $selection files without competing worker pools',
+    'runs $selection files one at a time with only the shared config',
     { timeout: 30_000 },
     ({ selection, completed }) => {
       const root = realpathSync(mkdtempSync(join(tmpdir(), 'fluent-measures-scheduling-')));

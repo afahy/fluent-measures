@@ -99,9 +99,10 @@ jobs:
         run: pnpm check:api
 
   tooling:
-    # The test files that start child processes are slow, and Vitest runs the files one at a
-    # time. Each group thus has its own job. `.github/scripts/test-groups.mjs` puts each test
-    # file in exactly one group, and the `test` job runs the `unit` group.
+    # The test files that start child processes are slow, and Vitest runs the files of a group
+    # one at a time. Each group thus has its own job. Only the nested run in `git-isolation` uses
+    # more than one worker. `.github/scripts/test-groups.mjs` puts each test file in exactly one
+    # group, and the `test` job runs the `unit` group.
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # `ci-ok` reads one output for each group. The result of a matrix job can be `success` when

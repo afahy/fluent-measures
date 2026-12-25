@@ -214,6 +214,7 @@ function prepareArtifact(directory, staging) {
   run('pnpm', ['clean']);
   run('pnpm', ['install', '--frozen-lockfile']);
   run('pnpm', ['check']);
+  run('pnpm', ['test:mutation']);
   const { candidate, integrity } = packAndVerifyCandidate(staging);
   retainArtifact(candidate, directory, integrity);
   console.log(

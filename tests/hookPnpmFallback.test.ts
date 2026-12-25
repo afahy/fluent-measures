@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, resolve } from 'node:path';
+import { delimiter, isAbsolute, resolve } from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { git, withoutGitRepository } from './gitEnvironment';
 
@@ -20,7 +20,7 @@ const directories: string[] = [];
 const env = withoutGitRepository();
 
 const tools = mkdtempSync(resolve(tmpdir(), 'fluent-measures-tools-'));
-for (const tool of ['sh', 'git', 'sed', 'dirname', 'grep']) {
+for (const tool of ['sh', 'git', 'sed', 'dirname', 'grep', 'mktemp', 'rm', 'touch']) {
   const found = spawnSync('sh', ['-c', `command -v ${tool}`], { encoding: 'utf8', env });
   symlinkSync(found.stdout.trim(), resolve(tools, tool));
 }
@@ -113,7 +113,17 @@ describe('pnpm in the git hooks', () => {
   it.each([
     ['pre-commit', [], ['exec lint-staged']],
     ['commit-msg', ['.git/COMMIT_EDITMSG'], ['exec commitlint --edit .git/COMMIT_EDITMSG']],
-    ['pre-push', [], ['test', 'build', 'check:size']],
+    [
+      'pre-push',
+      [],
+      [
+        'test:types',
+        'test:group unit --fileParallelism --coverage --coverage.reportsDirectory=<temporary>',
+        'build',
+        'check:size',
+        'check:api',
+      ],
+    ],
     ['post-merge', [], ['install']],
     ['post-checkout', ['<first>', '<second>', '1'], ['install']],
   ] as const)('runs corepack pnpm in %s when pnpm is not on PATH', (hook, args, commands) => {
@@ -129,10 +139,31 @@ describe('pnpm in the git hooks', () => {
     );
 
     expect(result.status).toBe(0);
-    expect(stubs.calls()).toEqual(
+    const calls = stubs
+      .calls()
+      .map(call => call.replace(/(reportsDirectory=).+$/, '$1<temporary>'));
+    expect(calls).toEqual(
       commands.flatMap(command => ['corepack pnpm --version', `corepack pnpm ${command}`])
     );
   });
+
+  it.each([0, 1])(
+    'keeps the coverage of pre-push out of the checkout and removes it after status %i',
+    status => {
+      const { root } = createRepository();
+      const stubs = createStubs({
+        pnpm: `case "$2" in unit) for last; do :; done; touch "\${last#*=}/report" && exit ${status};; esac`,
+      });
+
+      const result = runHook(root, 'pre-push', [], stubs.path);
+
+      expect(result.status, result.stderr).toBe(status);
+      const directory = /reportsDirectory=(.+)$/m.exec(stubs.calls().join('\n'))?.[1] ?? '';
+      expect(isAbsolute(directory)).toBe(true);
+      expect(directory.startsWith(realpathSync(root))).toBe(false);
+      expect(existsSync(directory)).toBe(false);
+    }
+  );
 
   it('puts its pnpm on PATH for the commands that a hook starts', () => {
     const { root } = createRepository();
@@ -226,7 +257,7 @@ describe('pnpm in the git hooks', () => {
       'corepack pnpm --version',
       'corepack pnpm exec lint-staged',
       'corepack pnpm --version',
-      'corepack pnpm test',
+      'corepack pnpm test:types',
     ]);
   });
 
