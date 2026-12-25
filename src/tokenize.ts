@@ -6,7 +6,7 @@ const fraction = (text: string, whole = '', n: string, d: string): string => {
   return +n < +d && !text.includes('.') && !value.includes('e') ? value : 'x';
 };
 const TYPOS = /\b(?:fourty|ninty)\b/g;
-const GATE = /[^ -~‐-‘“′″]| {2}|['′]{2}|[,/a-z]\.?\d|fourty|ninty/;
+const GATE = /,\d|[a-z/]\.?\d|[^ -~‐-‘“′″]| {2}|['′]{2}|fourty|ninty/;
 type Replacement = string | ((...matches: string[]) => string);
 type Rule = readonly [pattern: RegExp, replacement: Replacement, guard?: RegExp];
 type ReplaceRule = (pattern: RegExp, replacement: Replacement) => string;

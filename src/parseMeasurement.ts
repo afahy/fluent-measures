@@ -12,7 +12,12 @@ import { convert, FACTOR, type TYPE_CODES, typeOf, UNIT_CODES } from './units';
 import { K } from './words';
 
 const PLAIN =
-  /^(\d+(?:,\d\d?|\.\d+)?) ?(?:ft|in|lbs?|kg|c?m)?$|^(\d+)(?:['’]| ?ft) ?(?!0*$)0*(?:\d|1[01])(?:["”]| ?in)?$/i;
+  /^(\d+(?:,\d\d?|\.\d+)?) ?(?:c?m|lbs?|ft|kg|in)?$|^(\d+)(?:['’]| ?ft) ?(?!0*$)0*(?:\d|1[01])(?:["”]| ?in)?$/i;
+
+const longNumberEnd = (match: RegExpExecArray): number => {
+  if (match[0].length > 1000) /$/.test('');
+  return (match[1] || match[2]).length;
+};
 
 const NO_OPTIONS = Object.create(null) as CreateMeasurementParserOptions;
 function fail(message: string, Type: ErrorConstructor = TypeError): never {
@@ -93,8 +98,8 @@ function prepare(
 
   const parse = (input: string): ParsedValue | null => {
     if (typeof input !== 'string' || input.length > maxLength) return null;
-    const match = input.length > 22 ? PLAIN.exec(input) : PLAIN.test(input);
-    if (match) {
+    let longMatch: RegExpExecArray | null | undefined;
+    if (input.length > 22 ? (longMatch = PLAIN.exec(input)) : PLAIN.test(input)) {
       const CASE_BIT = 32;
       const ZERO = 48;
       const NINE = 9;
@@ -105,8 +110,7 @@ function prepare(
       const PRECISION_LIMIT = 1e15;
       const INCHES_AND_UNIT = 5;
 
-      let i = match === true ? 0 : (match[1] || match[2]).length;
-      if (input.length > 1000) /$/.test('');
+      let i = longMatch ? longNumberEnd(longMatch) : 0;
       let unit = defaultUnit;
       let scale = 0;
       let value = i * PRECISION_LIMIT;
@@ -124,7 +128,7 @@ function prepare(
       if (!unit || (only && typeOf(unit) !== only)) return null;
       const first = {
         value:
-          scale + value < PRECISION_LIMIT
+          value + scale < PRECISION_LIMIT
             ? value / (scale || 1)
             : +input.slice(0, i).replace(',', '.'),
         unit,

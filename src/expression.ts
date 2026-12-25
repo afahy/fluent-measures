@@ -183,7 +183,7 @@ function readPart(bareUnit?: Unit): Part | undefined {
   return unit && { value, unit };
 }
 
-export const ended = (from: Token = at): boolean => from.text.endsWith('.');
+export const ended = (from: Token = at): boolean => from.text.slice(-1) === '.';
 
 export function expression(bracket?: number, defaultUnit?: Unit): Parts | undefined {
   const from = at;
