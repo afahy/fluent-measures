@@ -576,6 +576,7 @@ describe('the fast path and the general parser', () => {
     ['70 1/2 kg', 70.5, 'kg'],
     ['1m80', 180, 'cm'],
     ['７０ ㎏', 70, 'kg'],
+    ['five feet\u00a0eleven inches', 71, 'in'],
   ] as const)('normalizes %j in at most one replacement pass', (raw, value, unit) => {
     const replace = vi.spyOn(String.prototype, 'replace');
     let result: ParsedValue | null;
