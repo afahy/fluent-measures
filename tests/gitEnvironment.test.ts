@@ -44,7 +44,7 @@ function verifyGitIsolation(): void {
   const started = performance.now();
   const result = spawnSync(
     process.execPath,
-    [vitest, 'run', '--fileParallelism', '--maxWorkers=50%', ...childProcessTests],
+    [vitest, 'run', '--fileParallelism', ...childProcessTests],
     {
       encoding: 'utf8',
       env: {
@@ -209,6 +209,7 @@ describe('withoutGitRepository', () => {
     expect(execute.mock.lastCall?.[1]).toEqual(
       expect.arrayContaining([
         'run',
+        '--fileParallelism',
         'tests/lifecycleScripts.test.ts',
         'tests/postCheckoutHook.test.ts',
         'tests/prepareCommitMsgHook.test.ts',

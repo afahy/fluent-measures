@@ -4,7 +4,9 @@ echo "🔎 Checking types..."
 pnpm test:types || exit 1
 
 echo "🧪 Running unit tests..."
-pnpm test:group unit --coverage --fileParallelism --maxWorkers=50% || exit 1
+coverage="$(mktemp -d)"
+trap 'rm -rf "$coverage"' EXIT
+pnpm test:group unit --fileParallelism --coverage --coverage.reportsDirectory="$coverage" || exit 1
 
 echo "🏗️ Building..."
 pnpm build || exit 1

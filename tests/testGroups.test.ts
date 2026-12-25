@@ -292,10 +292,8 @@ describe('the test groups in CI', () => {
   });
 
   it('keeps the local scripts on every test file', () => {
-    expect(manifest.scripts['test:unit']).toBe('vitest run --fileParallelism --maxWorkers=50%');
-    expect(manifest.scripts['test:unit:coverage']).toBe(
-      'vitest run --coverage --fileParallelism --maxWorkers=50%'
-    );
+    expect(manifest.scripts['test:unit']).toBe('vitest run --fileParallelism');
+    expect(manifest.scripts['test:unit:coverage']).toBe('vitest run --coverage --fileParallelism');
     expect(manifest.scripts.check).toContain('pnpm test:unit:coverage');
   });
 

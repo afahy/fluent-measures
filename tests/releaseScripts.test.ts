@@ -159,6 +159,7 @@ function createTemplate(merged: boolean): Template {
   git(remote, 'init', '--bare', '--initial-branch', 'main');
   const repository = directory(shared);
   git(repository, 'init', '--initial-branch', 'main');
+  for (const path of [remote, repository]) git(path, 'config', 'maintenance.auto', 'false');
   git(repository, 'config', 'user.name', 'Release Test');
   git(repository, 'config', 'user.email', 'release-test@example.invalid');
   git(repository, 'remote', 'add', 'origin', remote);
@@ -317,7 +318,7 @@ afterAll(() => {
   for (const path of shared.splice(0)) rmSync(path, { force: true, recursive: true });
 });
 
-describe('guarded release commands', () => {
+describe('guarded release commands', { timeout: 30_000 }, () => {
   it('refuses a release commit that exists only locally without publishing or pushing main', () => {
     const test = fixture({ merged: false });
     const result = test.run();

@@ -69,8 +69,8 @@
     "test": "pnpm test:unit && pnpm test:types",
     "test:group": "node .github/scripts/test-groups.mjs",
     "test:types": "tsc --noEmit",
-    "test:unit": "vitest run --fileParallelism --maxWorkers=50%",
-    "test:unit:coverage": "vitest run --coverage --fileParallelism --maxWorkers=50%",
+    "test:unit": "vitest run --fileParallelism",
+    "test:unit:coverage": "vitest run --coverage --fileParallelism",
     "test:unit:watch": "vitest watch",
     "test:mutation": "stryker run",
     "test:package": "vitest run --config vitest.package.config.ts"

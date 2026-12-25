@@ -1154,7 +1154,9 @@ describe('the mutant inventory', () => {
     const inventory = JSON.parse(
       readFileSync(join(directory, 'reports/mutation-inputs/inventory.json'), 'utf8')
     ) as typeof inventoryFixture;
-    const sources = readdirSync('src').map(file => `src/${file}`);
+    const sources = readdirSync('src', { recursive: true, encoding: 'utf8' })
+      .filter(file => /(?<!\.spec|\.test)\.ts$/.test(file))
+      .map(file => `src/${file.split('\\').join('/')}`);
     expect(Object.keys(inventory.files).sort()).toEqual(sources.sort());
     const mutated = new Set(inventory.mutants.map(key => (JSON.parse(key) as [string])[0]));
     expect([...mutated]).toEqual(
