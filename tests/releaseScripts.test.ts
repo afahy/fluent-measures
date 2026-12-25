@@ -434,6 +434,7 @@ describe('guarded release commands', { timeout: 30_000 }, () => {
       const test = fixture({ fail });
       const result = test.validate();
       expect(result.status).not.toBe(0);
+      expect(existsSync(test.artifact)).toBe(false);
       expectNoPublication(test);
     }
   );
