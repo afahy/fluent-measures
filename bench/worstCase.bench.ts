@@ -62,6 +62,15 @@ describe(`inputs at maxLength, ${PARSES} parses`, () => {
     OPTIONS
   );
 
+  const invalidSuffix = '5x'.padStart(MAX_LENGTH, '0');
+  bench(
+    'digits followed by an unknown unit',
+    () => {
+      for (let parse = 0; parse < PARSES; parse++) parseMeasurement(invalidSuffix);
+    },
+    OPTIONS
+  );
+
   for (const unit of [
     '5 ft 11 in ',
     '180 lbs, ',

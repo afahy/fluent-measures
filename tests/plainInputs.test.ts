@@ -544,6 +544,7 @@ describe('the fast path and the general parser', () => {
     ['5′ 11″', undefined, 71, 'in'],
     ['weight: 180 pounds', undefined, 180, 'lb'],
     ['72', { defaultUnit: 'in' }, 72, 'in'],
+    [' 72', { defaultUnit: 'in' }, 72, 'in'],
   ] as readonly (readonly [string, ParseOptions | undefined, number, Unit])[])(
     'reads %j without searching for or replacing text to normalize',
     (raw, options, value, unit) => {
@@ -724,8 +725,9 @@ describe('bare numbers', () => {
     ['9999999999998,99', 9999999999998.99],
     ['9999999999999,99', 9999999999999.99],
     ['9007199254740993', 9007199254740992],
-    [`${'0'.repeat(18)}72,5 `, 72.5],
-    [`${'0'.repeat(19)}72,5 `, 72.5],
+    ['72,5 '.padStart(22, '0'), 72.5],
+    ['72,5 '.padStart(23, '0'), 72.5],
+    ['72,5 '.padStart(24, '0'), 72.5],
     [`5.${'0'.repeat(994)}1`, 5],
     ['9'.repeat(400), null],
   ] as const)('reads %j as the general parser does, without a scan', (raw, value) => {
@@ -784,6 +786,7 @@ describe('bare numbers', () => {
   });
 
   it.each([
+    ['72,5 '.padStart(23, '0'), 72.5],
     [`5.${'0'.repeat(994)}1`, 5],
     [`${'0'.repeat(990)}72,5 `, 72.5],
     [`${'0'.repeat(990)}175`, 175],
@@ -893,6 +896,17 @@ describe('the bounds of the fast path', () => {
     const result = parseMeasurement(raw, { defaultUnit, maxLength: Infinity });
     const retained = Reflect.get(RegExp, 'input').length;
     expect(result?.value).toBe(value);
+    expect(retained).toBe(0);
+  });
+
+  it.each([
+    ['no default unit', '175'.padStart(2000, '0'), {}],
+    ['a mismatched type', '175 cm'.padStart(2000, '0'), { type: 'weight' }],
+    ['numeric overflow', '9'.repeat(2000), { defaultUnit }],
+  ] as const)('releases the text after rejecting a long match for %s', (_name, raw, options) => {
+    const result = parseMeasurement(raw, { ...options, maxLength: Infinity });
+    const retained = Reflect.get(RegExp, 'input').length;
+    expect(result).toBeNull();
     expect(retained).toBe(0);
   });
 

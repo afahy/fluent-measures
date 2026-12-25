@@ -33,11 +33,15 @@ other bare form uses the general parser, including grouped thousands, fractions,
 words, Unicode digits and other padding. Check the work counts in
 `tests/defaultUnitWork.test.ts` and both groups of forms in `tests/plainInputs.test.ts`.
 
-The batch parsers prepare the general parser once and reuse it for each row.
-Check `tests/parseMeasurement.callIsolation.test.ts` for regular expression reuse
-and `tests/parseMeasurements.test.ts` for numbers padded to the input limit.
+The batch parsers prepare the parser once per batch. In
+`tests/parseMeasurement.callIsolation.test.ts`, `175` checks regular expression
+reuse on the fast path. A leading space in ` 175` makes the general parser trim
+the input and tokenize `175`, so the same test checks tokenizer reuse across rows.
+See `tests/parseMeasurements.test.ts` for numbers padded to the input limit.
 The default unit cases in `bench/batch.bench.ts` and `bench/worstCase.bench.ts`
-cover a 10,000-row import and a valid 1,000-character number.
+measure the fast path on a 10,000-row import and a valid 1,000-character number.
+The unknown-unit case in `bench/worstCase.bench.ts` measures rejection when
+the final character of a long digit string prevents a fast match.
 
 - Source: `src/parseMeasurement.ts`
 - Tests: `tests/plainInputs.test.ts`, `tests/defaultUnitWork.test.ts`, `tests/parseMeasurement.defaultUnit.test.ts`, `tests/parseMeasurement.completeEntryQuoteSurvivors.test.ts`, `tests/parseMeasurement.completeEntry.test.ts`, `tests/parseMeasurement.completeEntryDecimals.test.ts`, `tests/parseMeasurement.completeEntryWork.test.ts`, `tests/numberReading.test.ts`, `tests/parseMeasurement.fractionBoundaries.test.ts`, `tests/parseMeasurement.rangeUnits.test.ts`, `tests/parseMeasurement.unqualifiedFallback.test.ts`, `tests/parseMeasurement.compactUnits.test.ts`, `tests/parseMeasurement.calculator.test.ts`, `tests/parseMeasurement.spokenDecimals.test.ts`, `tests/parseMeasurement.wordedRangeBoundaries.test.ts`, `tests/parseMeasurement.wordedRanges.test.ts`,

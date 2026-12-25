@@ -1072,25 +1072,28 @@ describe('a parse inside a patched RegExp.prototype.exec', () => {
     expect(results).toEqual(['1.1111111111111111e+23 m from 1', ['5 cm from 1']]);
   });
 
-  it('reuses regular expressions across unitless columnar rows', () => {
-    const patterns = new Set<RegExp>();
-    RegExp.prototype.exec = function (text): RegExpExecArray | null {
-      if (text === '175') patterns.add(this);
-      return execute.call(this, text);
-    };
-    let first: number;
-    let values: Float64Array;
-    try {
-      parseMeasurementsColumnar(['175'], { defaultUnit: 'cm' });
-      first = patterns.size;
-      values = parseMeasurementsColumnar(['175', '175'], { defaultUnit: 'cm' }).values;
-    } finally {
-      RegExp.prototype.exec = execute;
+  it.each(['175', ' 175'])(
+    'reuses regular expressions across unitless columnar rows for %j',
+    raw => {
+      const patterns = new Set<RegExp>();
+      RegExp.prototype.exec = function (text): RegExpExecArray | null {
+        if (text === '175') patterns.add(this);
+        return execute.call(this, text);
+      };
+      let first: number;
+      let values: Float64Array;
+      try {
+        parseMeasurementsColumnar([raw], { defaultUnit: 'cm' });
+        first = patterns.size;
+        values = parseMeasurementsColumnar([raw, raw], { defaultUnit: 'cm' }).values;
+      } finally {
+        RegExp.prototype.exec = execute;
+      }
+      expect([...values]).toEqual([175, 175]);
+      expect(first).toBeGreaterThan(0);
+      expect(patterns.size).toBe(first);
     }
-    expect([...values]).toEqual([175, 175]);
-    expect(first).toBeGreaterThan(0);
-    expect(patterns.size).toBe(first);
-  });
+  );
 
   it.each([
     ['about 5 ft 11 in', {}, '71 in from 2'],
