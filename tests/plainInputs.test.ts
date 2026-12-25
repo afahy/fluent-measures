@@ -526,6 +526,7 @@ describe('the fast path and the general parser', () => {
     ['10 ft 2 in', undefined, 122, 'in', 'height'],
     ['180lb', undefined, 180, 'lb', 'weight'],
     ['180 lbs', { fuzzy: true }, 180, 'lb', 'weight'],
+    ['72', { defaultUnit: 'in' }, 72, 'in', 'height'],
   ] as readonly (readonly [string, ParseOptions | undefined, number, Unit, MeasurementType])[])(
     'parses %j without tokens',
     (raw, options, value, unit, type) => {
@@ -543,6 +544,7 @@ describe('the fast path and the general parser', () => {
     ['5′ 11″', undefined, 71, 'in'],
     ['weight: 180 pounds', undefined, 180, 'lb'],
     ['72', { defaultUnit: 'in' }, 72, 'in'],
+    [' 72', { defaultUnit: 'in' }, 72, 'in'],
   ] as readonly (readonly [string, ParseOptions | undefined, number, Unit])[])(
     'reads %j without searching for or replacing text to normalize',
     (raw, options, value, unit) => {
@@ -588,7 +590,7 @@ describe('the fast path and the general parser', () => {
     ["6'", undefined, 6, 'ft'],
     ['72"', undefined, 72, 'in'],
     ['185#', undefined, 185, 'lb'],
-    ['72', { defaultUnit: 'in' }, 72, 'in'],
+    [' 72', { defaultUnit: 'in' }, 72, 'in'],
     ['1m.80', undefined, 180, 'cm'],
     ['1 m.80', undefined, 180, 'cm'],
     ['5ft.5', undefined, 65, 'in'],
@@ -696,5 +698,223 @@ describe('the fast path and the general parser', () => {
       }),
       PARITY_RUNS
     );
+  });
+});
+
+describe('bare numbers', () => {
+  const options: ParseOptions[] = [
+    {},
+    { normalizedUnit: 'cm' },
+    { defaultUnit: 'cm' },
+    { defaultUnit: 'in', normalizedUnit: 'cm' },
+    { type: 'weight', defaultUnit: 'lb', normalizedUnit: 'kg', fuzzy: true },
+  ];
+
+  it.each([
+    ['175', 175],
+    ['175 ', 175],
+    ['172.50', 172.5],
+    ['72,5', 72.5],
+    ['72,05 ', 72.05],
+    ['007.50', 7.5],
+    ['0', null],
+    ['0,0', null],
+    ['0.30000000000000004', 0.30000000000000004],
+    ['999999999999999', 999999999999999],
+    ['1000000000000000', 1e15],
+    ['9999999999998,99', 9999999999998.99],
+    ['9999999999999,99', 9999999999999.99],
+    ['9007199254740993', 9007199254740992],
+    ['72,5 '.padStart(22, '0'), 72.5],
+    ['72,5 '.padStart(23, '0'), 72.5],
+    ['72,5 '.padStart(24, '0'), 72.5],
+    [`5.${'0'.repeat(994)}1`, 5],
+    ['9'.repeat(400), null],
+  ] as const)('reads %j as the general parser does, without a scan', (raw, value) => {
+    const read = options.map(opts => countWork(() => parseMeasurement(raw, opts)));
+    const expected = [
+      null,
+      null,
+      value && { value, unit: 'cm', type: 'height', matches: [{ value, unit: 'cm' }] },
+      value && {
+        value: value * 2.54,
+        unit: 'cm',
+        type: 'height',
+        matches: [{ value, unit: 'in' }],
+      },
+      value && {
+        value: value * 0.45359237,
+        unit: 'kg',
+        type: 'weight',
+        matches: [{ value, unit: 'lb' }],
+      },
+    ];
+    expect(read.map(([result]) => result)).toEqual(expected.map(row => row && { ...row, raw }));
+    const general = options.map(opts => stripRaw(parseMeasurement(`\u00a0${raw}`, opts)));
+    expect(general).toEqual(expected);
+    expect(read.map(([, work]) => work.scans)).toEqual(options.map(() => 0));
+  });
+
+  it.each([
+    [' 175', 175],
+    ['175  ', 175],
+    ['.5', 0.5],
+    ['5.', 5],
+    ['1,000', 1000],
+    ['1,234.5', 1234.5],
+    ['１７５', 175],
+    ['７２，５', 72.5],
+    ['5½', 5.5],
+    ['5 1/2', 5.5],
+    ['↉', null],
+    ['5,', null],
+    ['72,', null],
+    ['1.2.3', null],
+    ['1,2,3', null],
+    ['72,5.', null],
+    ['-175', null],
+    ['+175', null],
+    ['1e3', null],
+    ['0x10', null],
+    ['٢١', null],
+    ['5 11', null],
+    ['5-11', null],
+  ] as const)('leaves %j to the general parser', (raw, value) => {
+    const [result, work] = countWork(() => parseMeasurement(raw, { defaultUnit: 'cm' }));
+    expect(result?.value ?? null).toBe(value);
+    expect(work.scans).toBe(1);
+  });
+
+  it.each([
+    ['72,5 '.padStart(23, '0'), 72.5],
+    [`5.${'0'.repeat(994)}1`, 5],
+    [`${'0'.repeat(990)}72,5 `, 72.5],
+    [`${'0'.repeat(990)}175`, 175],
+  ] as const)('does not read the digits of %j again after validating them', (raw, value) => {
+    const read = vi.spyOn(String.prototype, 'charCodeAt');
+    const search = vi.spyOn(String.prototype, 'search');
+    let result: ParsedValue | null;
+    let indices: number[];
+    let searches: number;
+    try {
+      result = parseMeasurement(raw, { defaultUnit: 'cm' });
+      indices = read.mock.calls.map(([index]) => index);
+      searches = search.mock.calls.length;
+    } finally {
+      search.mockRestore();
+      read.mockRestore();
+    }
+    expect(result).toMatchObject({ value, unit: 'cm', raw });
+    expect(indices).toEqual(raw.endsWith(' ') ? [raw.length - 1] : []);
+    expect(searches).toBe(0);
+  });
+});
+
+describe('the bounds of the fast path', () => {
+  const defaultUnit = 'cm';
+  const inputs = [
+    ['175', 175, 'cm', 'height'],
+    ['72,5 ', 72.5, 'cm', 'height'],
+    [`${'0'.repeat(30)}72.5`, 72.5, 'cm', 'height'],
+    ['5 kg', 5, 'kg', 'weight'],
+    ['180 lbs', 180, 'lb', 'weight'],
+    ['6 ft', 6, 'ft', 'height'],
+    ["5'11", 71, 'in', 'height', 11],
+    ['5 ft 11 in', 71, 'in', 'height', 11],
+    [`5'${'0'.repeat(30)}7"`, 67, 'in', 'height', 7],
+  ] as const;
+
+  it.each(inputs.map(([raw]) => raw))('reads no character outside %j', raw => {
+    const read = vi.spyOn(String.prototype, 'charCodeAt');
+    let indices: number[];
+    try {
+      parseMeasurement(raw, { defaultUnit });
+      indices = read.mock.calls.map(([index]) => index);
+    } finally {
+      read.mockRestore();
+    }
+    expect(indices.filter(index => !(index >= 0 && index < raw.length))).toEqual([]);
+  });
+
+  it.each([
+    ['String', String.prototype],
+    ['Array', Array.prototype],
+    ['Object', Object.prototype],
+  ])('reads no numeric property inherited from %s.prototype', (_name, prototype) => {
+    expect.hasAssertions();
+    for (const [raw, value, unit, type, inches] of inputs) {
+      const matches =
+        inches === undefined
+          ? [{ value, unit }]
+          : [
+              { value: 5, unit: 'ft' },
+              { value: inches, unit: 'in' },
+            ];
+      const expected = { raw, value, unit, type, matches };
+      expect(parseMeasurement(raw, { defaultUnit })).toEqual(expected);
+      for (let index = 0; index < 8; index++) {
+        const touched = vi.fn();
+        let result: ParsedValue | null;
+        Object.defineProperty(prototype, index, { configurable: true, get: touched });
+        try {
+          result = parseMeasurement(raw, { defaultUnit });
+        } finally {
+          Reflect.deleteProperty(prototype, index);
+        }
+        expect(result).toEqual(expected);
+        expect(touched).not.toHaveBeenCalled();
+      }
+    }
+  });
+
+  it.each(['175', '72,5', `${'0'.repeat(30)}5 `])(
+    'finds that %j has no unit before it converts the value',
+    raw => {
+      expect.hasAssertions();
+      const factor = vi.fn(() => 1);
+      for (const normalizedUnit of ['ft', 'in', 'cm', 'm', 'lb', 'kg'] as const) {
+        let result: ParsedValue | null;
+        Object.defineProperty(Object.prototype, 'undefined', { configurable: true, get: factor });
+        try {
+          result = parseMeasurement(raw, { normalizedUnit });
+        } finally {
+          Reflect.deleteProperty(Object.prototype, 'undefined');
+        }
+        expect(result).toBeNull();
+      }
+      expect(factor).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    ['a bare integer', `${'0'.repeat(2000)}175`, 175],
+    ['a bare decimal', `175.5${'0'.repeat(2000)}`, 175.5],
+    ['a bare number with a decimal comma', `${'0'.repeat(2000)}72,5`, 72.5],
+    ['a written unit', `${'0'.repeat(2000)}175 cm`, 175],
+    ['padded inches', `5'${'0'.repeat(2000)}7"`, 67],
+  ])('releases the text of %s after a match', (_name, raw, value) => {
+    const result = parseMeasurement(raw, { defaultUnit, maxLength: Infinity });
+    const retained = Reflect.get(RegExp, 'input').length;
+    expect(result?.value).toBe(value);
+    expect(retained).toBe(0);
+  });
+
+  it.each([
+    ['no default unit', '175'.padStart(2000, '0'), {}],
+    ['a mismatched type', '175 cm'.padStart(2000, '0'), { type: 'weight' }],
+    ['numeric overflow', '9'.repeat(2000), { defaultUnit }],
+  ] as const)('releases the text after rejecting a long match for %s', (_name, raw, options) => {
+    const result = parseMeasurement(raw, { ...options, maxLength: Infinity });
+    const retained = Reflect.get(RegExp, 'input').length;
+    expect(result).toBeNull();
+    expect(retained).toBe(0);
+  });
+
+  it('runs a second match only for text above the default limit', () => {
+    const retained = [1000, 1001].map(length => {
+      parseMeasurement('175'.padStart(length, '0'), { defaultUnit, maxLength: Infinity });
+      return Reflect.get(RegExp, 'input').length;
+    });
+    expect(retained).toEqual([1000, 0]);
   });
 });

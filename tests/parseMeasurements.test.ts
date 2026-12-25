@@ -138,14 +138,14 @@ function runWithReentrantToLowerCase<T>(nestedInput: string, fn: () => T): T {
   }
 }
 
-function runWithReentrantExec<T>(nestedInput: string, fn: () => T): T {
+function runWithReentrantExec<T>(nestedInput: string, fn: () => T, tokenText?: string): T {
   const original = Reflect.get(RegExp.prototype, 'exec');
   let fired = false;
   const spy = vi.spyOn(RegExp.prototype, 'exec').mockImplementation(function (
     this: RegExp,
     text: string
   ): RegExpExecArray | null {
-    if (!fired) {
+    if (!fired && (tokenText === undefined || (this.global && text === tokenText))) {
       fired = true;
       parseMeasurement(nestedInput);
     }
@@ -1262,5 +1262,27 @@ describe('batch call isolation and re-entrancy', () => {
         )
       )
     ).toEqual([{ value: 72, unit: UNIT_CODES.in, type: TYPE_CODES.height }]);
+  });
+
+  it('keeps the default unit when a nested parse runs while reading a bare number', () => {
+    const options = { defaultUnit: 'in' } as const;
+    const raw = ' 72';
+    expect(runWithReentrantExec('8 kilograms', () => parseMeasurement(raw, options), '72')).toEqual(
+      {
+        value: 72,
+        unit: 'in',
+        type: 'height',
+        raw,
+        matches: [{ value: 72, unit: 'in' }],
+      }
+    );
+    const columns = runWithReentrantExec(
+      '8 kilograms',
+      () => parseMeasurementsColumnar([raw], options),
+      '72'
+    );
+    expect(toColumnRows(columns)).toEqual([
+      { value: 72, unit: UNIT_CODES.in, type: TYPE_CODES.height },
+    ]);
   });
 });

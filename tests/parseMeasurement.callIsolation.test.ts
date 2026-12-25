@@ -115,23 +115,22 @@ describe('call isolation across hoisted parser state', () => {
     });
   });
 
-  it('does not leak bareNumber from an unqualified input into a following defaultUnit call', () => {
-    expect(parseMeasurement('80')).toBeNull();
-    expect(parseMeasurement('hello', { defaultUnit: 'kg' })).toBeNull();
-    expect(parseMeasurement('72,5')).toBeNull();
-    expect(parseMeasurement('hello', { defaultUnit: 'kg' })).toBeNull();
-    expect(parseMeasurement('80', { defaultUnit: 'kg' })).toMatchObject({
-      value: 80,
+  it.each([
+    ['80', 80],
+    [' 80', 80],
+    ['72,5', 72.5],
+    [' 72,5', 72.5],
+  ] as const)('does not leak the value of %j into a following defaultUnit call', (raw, value) => {
+    const options = { defaultUnit: 'kg' } as const;
+    expect(parseMeasurement(raw)).toBeNull();
+    expect(parseMeasurement('hello', options)).toBeNull();
+    expect(parseMeasurement(raw, options)).toMatchObject({
+      value,
       unit: 'kg',
       type: 'weight',
+      raw,
     });
-    expect(parseMeasurement('hello', { defaultUnit: 'kg' })).toBeNull();
-    expect(parseMeasurement('72,5', { defaultUnit: 'kg' })).toMatchObject({
-      value: 72.5,
-      unit: 'kg',
-      type: 'weight',
-    });
-    expect(parseMeasurement('hello', { defaultUnit: 'kg' })).toBeNull();
+    expect(parseMeasurement('hello', options)).toBeNull();
   });
 
   it('recovers cleanly after invalid options throw', () => {
@@ -218,6 +217,45 @@ describe('call isolation across hoisted parser state', () => {
       spy.mockRestore();
     }
   });
+
+  it.each([
+    ['175', '72,5', 175, 72.5],
+    ['72,5', `${'0'.repeat(30)}175`, 72.5, 175],
+    [`${'0'.repeat(30)}175`, '5 ft 11 in', 175, 71],
+    ['5 ft 11 in', `5.${'0'.repeat(30)}1`, 71, 5],
+    [`${'0'.repeat(30)}72,5 kg`, '175', 72.5, 175],
+  ])(
+    'keeps the number in %j when %j is parsed before or after the pattern runs',
+    (raw, nested, value, nestedValue) => {
+      expect.hasAssertions();
+      const options = { defaultUnit: 'cm' } as const;
+      const original = Object.getOwnPropertyDescriptor(RegExp.prototype, 'exec')!.value as (
+        this: RegExp,
+        text: string
+      ) => RegExpExecArray | null;
+      for (const before of [true, false]) {
+        const nestedResults: Result[] = [];
+        const nest = (): unknown => nestedResults.push(parseMeasurement(nested, options));
+        const spy = vi.spyOn(RegExp.prototype, 'exec').mockImplementationOnce(function (
+          this: RegExp,
+          text: string
+        ) {
+          if (before) nest();
+          const match = original.call(this, text);
+          if (!before) nest();
+          return match;
+        });
+        let outer: Result;
+        try {
+          outer = parseMeasurement(raw, options);
+        } finally {
+          spy.mockRestore();
+        }
+        expect(outer).toMatchObject({ value, raw });
+        expect(nestedResults).toMatchObject([{ value: nestedValue, raw: nested }]);
+      }
+    }
+  );
 
   it('restores outer parser state on a re-entrant call at each token read', () => {
     expect.hasAssertions();
@@ -1033,25 +1071,28 @@ describe('a parse inside a patched RegExp.prototype.exec', () => {
     expect(results).toEqual(['1.1111111111111111e+23 m from 1', ['5 cm from 1']]);
   });
 
-  it('reuses regular expressions across unitless columnar rows', () => {
-    const patterns = new Set<RegExp>();
-    RegExp.prototype.exec = function (text): RegExpExecArray | null {
-      if (text === '175') patterns.add(this);
-      return execute.call(this, text);
-    };
-    let first: number;
-    let values: Float64Array;
-    try {
-      parseMeasurementsColumnar(['175'], { defaultUnit: 'cm' });
-      first = patterns.size;
-      values = parseMeasurementsColumnar(['175', '175'], { defaultUnit: 'cm' }).values;
-    } finally {
-      RegExp.prototype.exec = execute;
+  it.each(['175', ' 175'])(
+    'reuses regular expressions across unitless columnar rows for %j',
+    raw => {
+      const patterns = new Set<RegExp>();
+      RegExp.prototype.exec = function (text): RegExpExecArray | null {
+        if (text === '175') patterns.add(this);
+        return execute.call(this, text);
+      };
+      let first: number;
+      let values: Float64Array;
+      try {
+        parseMeasurementsColumnar([raw], { defaultUnit: 'cm' });
+        first = patterns.size;
+        values = parseMeasurementsColumnar([raw, raw], { defaultUnit: 'cm' }).values;
+      } finally {
+        RegExp.prototype.exec = execute;
+      }
+      expect([...values]).toEqual([175, 175]);
+      expect(first).toBeGreaterThan(0);
+      expect(patterns.size).toBe(first);
     }
-    expect([...values]).toEqual([175, 175]);
-    expect(first).toBeGreaterThan(0);
-    expect(patterns.size).toBe(first);
-  });
+  );
 
   it.each([
     ['about 5 ft 11 in', {}, '71 in from 2'],

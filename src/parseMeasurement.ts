@@ -12,7 +12,13 @@ import { convert, FACTOR, type TYPE_CODES, typeOf, UNIT_CODES } from './units';
 import { K } from './words';
 
 const PLAIN =
-  /^(\d+)(?:(,\d\d?|\.\d+)? ?(?:lbs?|c?m|ft|in|kg)|(?:['’]| ?ft) ?(?!0*$)0*(?:\d|1[01])(?:["”]| ?in)?)$/i;
+  /^(\d+)(?:(,\d\d?|\.\d+)? ?(?:lbs?|c?m|ft|in|kg)?|(?:['’]| ?ft) ?(?!0*$)0*(?:\d|1[01])(?:["”]| ?in)?)$/i;
+
+function longNumberEnd(match: RegExpExecArray): number {
+  if (match[0].length > 1000) /$/.test('');
+  return match[1].length + ((match[2] as string | undefined)?.length || 0);
+}
+
 const NO_OPTIONS = Object.create(null) as CreateMeasurementParserOptions;
 function fail(message: string, Type: ErrorConstructor = TypeError): never {
   throw Type(message);
@@ -48,9 +54,8 @@ function prepare(
         Error
       );
   const unitType = normalizedUnit && typeOf(normalizedUnit);
-  if (unitType && type && type !== unitType)
-    fail(`normalizedUnit ${normalizedUnit} is not a ${type} unit`, Error);
   const only = unitType || type;
+  if (type && type !== only) fail(`normalizedUnit ${normalizedUnit} is not a ${type} unit`, Error);
   if (defaultUnit && only && typeOf(defaultUnit) !== only)
     fail('defaultUnit must match the requested measurement type', Error);
 
@@ -95,44 +100,50 @@ function prepare(
     let longMatch: RegExpExecArray | null | undefined;
     if (input.length > 22 ? (longMatch = PLAIN.exec(input)) : PLAIN.test(input)) {
       const CASE_BIT = 32;
-      const SPACE = 32;
-      const COMMA = 44;
-      const PERIOD = 46;
       const ZERO = 48;
-      const NINE = 57;
-      const UNIT_MASK = 889;
+      const NINE = 9;
+      const APOSTROPHE = 23;
+      const PERIOD = 30;
+      const UNIT_MASK = 841;
       const UNIT_MODULUS = 7;
       const PRECISION_LIMIT = 1e15;
-      const UNIT_AND_INCHES = 6;
+      const INCHES_AND_UNIT = 5;
 
-      let i = longMatch
-        ? longMatch[1].length + ((longMatch[2] as string | undefined)?.length || 0)
-        : 0;
-      let first: Part | undefined;
+      let i = longMatch ? longNumberEnd(longMatch) : 0;
+      let unit = defaultUnit;
       let scale = 0;
-      let value = -i;
+      let value = i * PRECISION_LIMIT;
       for (; i < input.length; i++) {
-        const code = input.charCodeAt(i) | CASE_BIT;
-        if (code >= ZERO && code <= NINE) {
-          value = code - ZERO + value * 10;
+        const code = (input.charCodeAt(i) | CASE_BIT) ^ ZERO;
+        if (code <= NINE) {
+          value = code + value * 10;
           scale *= 10;
-        } else if (code >= COMMA && code <= PERIOD) scale = 1;
-        else if (!first && code > SPACE) {
-          first = {
-            value:
-              scale + value < PRECISION_LIMIT && value >= 0
-                ? value / (scale || 1)
-                : +input.slice(0, i).replace(',', '.'),
-            unit: validUnits[(code ^ UNIT_MASK) % UNIT_MODULUS],
-          };
-          scale = 1;
-          value = 0;
-          i = Math.max(input.length - UNIT_AND_INCHES, i);
+        } else if (code <= PERIOD && code !== APOSTROPHE) scale ||= 1;
+        else {
+          unit = validUnits[(code ^ UNIT_MASK) % UNIT_MODULUS];
+          break;
         }
       }
-      return !only || typeOf(first!.unit) === only
-        ? result(input, first!, scale > 1 && { value, unit: 'in' })
-        : null;
+      if (!unit || (only && typeOf(unit) !== only)) return null;
+      const first = {
+        value:
+          scale + value < PRECISION_LIMIT
+            ? value / (scale || 1)
+            : +input.slice(0, i).replace(',', '.'),
+        unit,
+      };
+
+      let hasInches = false;
+      value = 0;
+      i = Math.max(input.length - INCHES_AND_UNIT, i + 1);
+      for (; i < input.length; i++) {
+        const code = (input.charCodeAt(i) | CASE_BIT) ^ ZERO;
+        if (code <= NINE) {
+          value = code + value * 10;
+          hasInches = true;
+        }
+      }
+      return result(input, first, hasInches && { value, unit: 'in' });
     }
 
     return scan(input, fuzzy, general);

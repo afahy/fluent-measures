@@ -6,6 +6,34 @@ describe('source defaults read the number once', () => {
   it.each([
     ['80', 'kg', 'kg', 80],
     ['72,5', 'kg', 'kg', 72.5],
+    ['72.5 ', 'kg', 'kg', 72.5],
+    ['1.8', 'm', 'cm', 180],
+    [`${'0'.repeat(30)}72,5`, 'kg', 'kg', 72.5],
+  ] as const)(
+    'reads %s with a default without asking for a token',
+    (raw, defaultUnit, normalizedUnit, value) => {
+      const noWork = { scans: 0, tokens: 0, reads: 0, values: 0, lookups: 0 };
+      const [result, work] = countWork(() =>
+        parseMeasurement(raw, { defaultUnit, normalizedUnit })
+      );
+      expect(result).toMatchObject({ value, unit: normalizedUnit, raw });
+      expect(work).toEqual(noWork);
+
+      const [missing, missingWork] = countWork(() => parseMeasurement(raw, { normalizedUnit }));
+      expect(missing).toBeNull();
+      expect(missingWork).toEqual(noWork);
+
+      const [written, writtenWork] = countWork(() =>
+        parseMeasurement(`${raw} ${defaultUnit}.`, { normalizedUnit })
+      );
+      expect(written).toMatchObject({ value, unit: normalizedUnit });
+      expect(writtenWork.scans).toBe(1);
+      expect(writtenWork.values).toBeGreaterThan(0);
+      expect(writtenWork.lookups).toBeGreaterThan(0);
+    }
+  );
+
+  it.each([
     ['½', 'kg', 'kg', 0.5],
     ['one point eight', 'm', 'cm', 180],
     ['one hundred and eighty', 'lb', 'lb', 180],
