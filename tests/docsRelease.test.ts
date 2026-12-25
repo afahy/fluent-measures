@@ -26,19 +26,22 @@ import {
 import { readDocsArtifact, verifyPublicDocs } from '../.github/scripts/docs-verify-public.mjs';
 import { git, withoutGitRepository } from './gitEnvironment';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 
 const directories: string[] = [];
 const revision = '1234567890abcdef1234567890abcdef12345678';
 const integrity = 'sha512-' + Buffer.alloc(64, 7).toString('base64');
 const site = 'https://afahy.github.io/fluent-measures/';
 const read = (path: string): string => readFileSync(path, 'utf8');
-function snapshot(path: string): Record<string, Buffer> {
+function snapshot(path: string): Record<string, string> {
   return Object.fromEntries(
     readdirSync(path, { recursive: true, withFileTypes: true })
       .filter(entry => entry.isFile())
       .map(entry => [
         join(entry.parentPath, entry.name).slice(path.length + 1),
-        readFileSync(join(entry.parentPath, entry.name)),
+        createHash('sha256')
+          .update(readFileSync(join(entry.parentPath, entry.name)))
+          .digest('hex'),
       ])
   );
 }
@@ -300,7 +303,7 @@ describe('release verification before promotion', () => {
   });
 });
 
-describe('durable release promotion', () => {
+describe('durable release promotion', { timeout: 30_000 }, () => {
   it('retains older references byte-for-byte and makes root aliases identify the selected release', () => {
     const previous = join(directory(), 'archive');
     preparePromotion(candidate(), undefined, previous);

@@ -1,10 +1,18 @@
 . "$(dirname -- "$0")/_pnpm.sh"
 
-echo "🧪 Running tests..."
-pnpm test || exit 1
+echo "🔎 Checking types..."
+pnpm test:types || exit 1
+
+echo "🧪 Running unit tests..."
+coverage="$(mktemp -d)"
+trap 'rm -rf "$coverage"' EXIT
+pnpm test:group unit --fileParallelism --coverage --coverage.reportsDirectory="$coverage" || exit 1
 
 echo "🏗️ Building..."
 pnpm build || exit 1
 
 echo "📦 Checking bundle size..."
 pnpm check:size || exit 1
+
+echo "📐 Checking the exported types..."
+pnpm check:api || exit 1

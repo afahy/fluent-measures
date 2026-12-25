@@ -292,8 +292,15 @@ describe('the test groups in CI', () => {
   });
 
   it('keeps the local scripts on every test file', () => {
-    expect(manifest.scripts['test:unit']).toBe('vitest run');
-    expect(manifest.scripts['test:unit:coverage']).toBe('vitest run --coverage');
+    expect(manifest.scripts['test:unit']).toBe('vitest run --fileParallelism');
+    expect(manifest.scripts['test:unit:coverage']).toBe('vitest run --coverage --fileParallelism');
     expect(manifest.scripts.check).toContain('pnpm test:unit:coverage');
+  });
+
+  it('leaves the mutation tests out of check and keeps them in ci', () => {
+    expect(manifest.scripts.check).not.toContain('test:mutation');
+    expect(manifest.scripts.ci).toBe(
+      'pnpm clean && pnpm install && pnpm check && pnpm test:mutation'
+    );
   });
 });

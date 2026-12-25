@@ -2,13 +2,16 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import {
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -1121,6 +1124,44 @@ describe('merged mutation reports', () => {
     const result = mergeFixture(bundles, inventory);
     expect(result.status).toBe(1);
     expect(result.output).toContain('Unexpected mutant');
+  });
+});
+
+describe('the mutant inventory', () => {
+  it('lists the mutants of every source file without running a test', { timeout: 60_000 }, () => {
+    const directory = realpathSync(mkdtempSync(join(tmpdir(), 'fluent-measures-inventory-')));
+    mergeDirectories.push(directory);
+    for (const path of ['src', '.github/scripts', 'stryker.config.json', 'vitest.config.ts'])
+      cpSync(path, join(directory, path), { recursive: true });
+    symlinkSync(resolve('node_modules'), join(directory, 'node_modules'), 'junction');
+    writeFileSync(join(directory, 'package.json'), '{"type":"module"}');
+    mkdirSync(join(directory, 'tests'));
+    writeFileSync(
+      join(directory, 'tests/fails.test.ts'),
+      "import '../src';\nit('fails', () => expect(1).toBe(2));\n"
+    );
+    const result = spawnSync(
+      'node',
+      [join(directory, '.github/scripts/mutation-shards.mjs'), 'inventory'],
+      {
+        cwd: directory,
+        env: shardEnv({ GITHUB_RUN_ID: 'run', GITHUB_RUN_ATTEMPT: '1', GITHUB_SHA: 'head' }),
+        encoding: 'utf8',
+        timeout: 50_000,
+      }
+    );
+    expect(result.status, result.stdout + result.stderr).toBe(0);
+    const inventory = JSON.parse(
+      readFileSync(join(directory, 'reports/mutation-inputs/inventory.json'), 'utf8')
+    ) as typeof inventoryFixture;
+    const sources = readdirSync('src', { recursive: true, encoding: 'utf8' })
+      .filter(file => /(?<!\.spec|\.test)\.ts$/.test(file))
+      .map(file => `src/${file.split('\\').join('/')}`);
+    expect(Object.keys(inventory.files).sort()).toEqual(sources.sort());
+    const mutated = new Set(inventory.mutants.map(key => (JSON.parse(key) as [string])[0]));
+    expect([...mutated]).toEqual(
+      expect.arrayContaining(['src/expression.ts', 'src/parseMeasurement.ts', 'src/tokenize.ts'])
+    );
   });
 });
 

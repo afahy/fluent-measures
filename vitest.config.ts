@@ -11,6 +11,7 @@ export default defineConfig({
     environment: 'node',
     include: ['tests/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
     fileParallelism: false,
+    maxWorkers: '50%',
     expect: { requireAssertions: true },
     coverage: {
       provider: 'v8',

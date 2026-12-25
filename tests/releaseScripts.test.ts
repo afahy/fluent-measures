@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -12,18 +13,19 @@ import {
 import { tmpdir } from 'node:os';
 import { delimiter, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { withoutGitRepository } from './gitEnvironment';
 
 const { scripts } = JSON.parse(readFileSync(resolve('package.json'), 'utf8')) as {
   scripts: Record<string, string>;
 };
 const directories: string[] = [];
+const shared: string[] = [];
 const env = withoutGitRepository();
 
-function directory(): string {
+function directory(owner = directories): string {
   const path = mkdtempSync(resolve(tmpdir(), 'fluent-measures-release-'));
-  directories.push(path);
+  owner.push(path);
   return path;
 }
 
@@ -52,98 +54,22 @@ interface Options {
   candidateEvent?: string;
 }
 
-function fixture(options: Options = {}): {
-  repository: string;
-  remote: string;
-  revision: string;
-  initial: string;
-  events: () => string[];
-  validate: () => SpawnSyncReturns<string>;
-  stage: (
-    destination: string,
-    extraEnv?: Record<string, string>,
-    cwd?: string
-  ) => SpawnSyncReturns<string>;
-  artifact: string;
-  hostedArtifact: string;
-  run: (script?: string, args?: string[]) => SpawnSyncReturns<string>;
-} {
-  const remote = directory();
-  git(remote, 'init', '--bare', '--initial-branch', 'main');
-  const repository = directory();
-  git(repository, 'init', '--initial-branch', 'main');
-  git(repository, 'config', 'user.name', 'Release Test');
-  git(repository, 'config', 'user.email', 'release-test@example.invalid');
-  git(repository, 'remote', 'add', 'origin', remote);
-  git(repository, 'commit', '--allow-empty', '-m', 'chore: start');
-  git(repository, 'push', '--set-upstream', 'origin', 'main');
-  const initial = git(repository, 'rev-parse', 'HEAD');
-  mkdirSync(resolve(repository, '.github/scripts'), { recursive: true });
-  for (const script of ['release', 'docs-release', 'docs-build', 'docs-verify-public']) {
-    const file = `.github/scripts/${script}.mjs`;
-    writeFileSync(resolve(repository, file), readFileSync(file));
-  }
-  for (const file of [
-    'README.md',
-    'LICENSE',
-    'PARSING.md',
-    'docs/index.html',
-    'tests/readme.test.ts',
-    'tests/docsExamples.test.ts',
-    'dist/index.js',
-  ]) {
-    mkdirSync(resolve(repository, file, '..'), { recursive: true });
-    writeFileSync(resolve(repository, file), file);
-  }
-  writeFileSync(
-    resolve(repository, 'package.json'),
-    JSON.stringify({ name: '@afahy/fluent-measures', version: '9.9.9' })
-  );
-  git(repository, 'add', '.');
-  git(repository, 'commit', '-m', 'chore: release');
-  const revision = git(repository, 'rev-parse', 'HEAD');
-  if (options.merged !== false) git(repository, 'push', 'origin', 'main');
-  if (options.merged !== false) git(repository, 'checkout', '--detach', revision);
-  const other = directory();
-  git(other, 'clone', '--quiet', remote, '.');
-  git(other, 'config', 'user.name', 'Other Test');
-  git(other, 'config', 'user.email', 'other-test@example.invalid');
-  const bin = directory();
-  const log = resolve(bin, 'events');
-  const terminal = resolve(bin, 'terminal.mjs');
-  writeFileSync(
-    terminal,
-    `for (const name of ['stdin', 'stdout', 'stderr']) {
-      if (name !== ${JSON.stringify(options.redirected ?? '')}) Object.defineProperty(process[name], 'isTTY', { value: true });
-    }`
-  );
-  if (options.tag) {
-    const realGit = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
-    writeFileSync(
-      resolve(bin, 'git'),
-      `#!/bin/sh
-if [ "$1" = "tag" ] && [ "$2" = "-a" ]; then
-  ${options.tag === 'missing' ? 'exit 0' : `exec "${realGit}" tag v9.9.9 ${initial}`}
-fi
-exec "${realGit}" "$@"
-`,
-      { mode: 0o755 }
-    );
-  }
-  for (const tool of ['pnpm', 'changeset', 'gh', 'npm']) {
-    writeFileSync(
-      resolve(bin, tool),
-      `#!/usr/bin/env node
+let stubFile: string | undefined;
+function stub(): string {
+  if (stubFile) return stubFile;
+  stubFile = resolve(directory(shared), 'stub');
+  writeFileSync(stubFile, STUB, { mode: 0o755 });
+  return stubFile;
+}
+const STUB = `#!/usr/bin/env node
 const { execFileSync } = require('node:child_process');
 const { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } = require('node:fs');
-const { join, dirname } = require('node:path');
+const { basename, join, dirname } = require('node:path');
 const { createHash } = require('node:crypto');
 const digest = bytes => 'sha512-' + createHash('sha512').update(bytes).digest('base64');
-const options = ${JSON.stringify(options)};
-const args = process.argv.slice(2);
-const tool = ${JSON.stringify(tool)};
-const log = ${JSON.stringify(log)};
-const revision = ${JSON.stringify(revision)};
+const [node, invoked, ...args] = process.argv;
+const tool = basename(invoked);
+const { options, log, revision, other } = JSON.parse(readFileSync(join(dirname(invoked), 'settings.json'), 'utf8'));
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 const packageTarget =
   tool === 'pnpm' && args[0] === 'test:package'
@@ -213,16 +139,117 @@ if (publishing) {
   cpSync(args[1], log + '-bytes');
   writeFileSync(log + '-uploaded', digest(readFileSync(args[1])));
   if (options.mergeDuringPublish) {
-    process.chdir(${JSON.stringify(other)});
+    process.chdir(other);
     git('pull', '--quiet', 'origin', 'main');
     git('commit', '--allow-empty', '-m', 'chore: another merge');
     git('push', 'origin', 'main');
   }
 }
+`;
+
+interface Template {
+  remote: string;
+  repository: string;
+  initial: string;
+  revision: string;
+}
+const templates = new Map<boolean, Template>();
+function createTemplate(merged: boolean): Template {
+  const remote = directory(shared);
+  git(remote, 'init', '--bare', '--initial-branch', 'main');
+  const repository = directory(shared);
+  git(repository, 'init', '--initial-branch', 'main');
+  for (const path of [remote, repository]) git(path, 'config', 'maintenance.auto', 'false');
+  git(repository, 'config', 'user.name', 'Release Test');
+  git(repository, 'config', 'user.email', 'release-test@example.invalid');
+  git(repository, 'remote', 'add', 'origin', remote);
+  git(repository, 'commit', '--allow-empty', '-m', 'chore: start');
+  git(repository, 'push', '--set-upstream', 'origin', 'main');
+  const initial = git(repository, 'rev-parse', 'HEAD');
+  mkdirSync(resolve(repository, '.github/scripts'), { recursive: true });
+  for (const script of ['release', 'docs-release', 'docs-build', 'docs-verify-public']) {
+    const file = `.github/scripts/${script}.mjs`;
+    writeFileSync(resolve(repository, file), readFileSync(file));
+  }
+  for (const file of [
+    'README.md',
+    'LICENSE',
+    'PARSING.md',
+    'docs/index.html',
+    'tests/readme.test.ts',
+    'tests/docsExamples.test.ts',
+    'dist/index.js',
+  ]) {
+    mkdirSync(resolve(repository, file, '..'), { recursive: true });
+    writeFileSync(resolve(repository, file), file);
+  }
+  writeFileSync(
+    resolve(repository, 'package.json'),
+    JSON.stringify({ name: '@afahy/fluent-measures', version: '9.9.9' })
+  );
+  git(repository, 'add', '.');
+  git(repository, 'commit', '-m', 'chore: release');
+  const revision = git(repository, 'rev-parse', 'HEAD');
+  if (merged) git(repository, 'push', 'origin', 'main');
+  if (merged) git(repository, 'checkout', '--detach', revision);
+  return { remote, repository, initial, revision };
+}
+
+function fixture(options: Options = {}): {
+  repository: string;
+  remote: string;
+  revision: string;
+  initial: string;
+  events: () => string[];
+  validate: () => SpawnSyncReturns<string>;
+  stage: (
+    destination: string,
+    extraEnv?: Record<string, string>,
+    cwd?: string
+  ) => SpawnSyncReturns<string>;
+  artifact: string;
+  hostedArtifact: string;
+  run: (script?: string, args?: string[]) => SpawnSyncReturns<string>;
+} {
+  const template =
+    templates.get(options.merged !== false) ?? createTemplate(options.merged !== false);
+  templates.set(options.merged !== false, template);
+  const { initial, revision } = template;
+  const remote = directory();
+  cpSync(template.remote, remote, { recursive: true });
+  const repository = directory();
+  cpSync(template.repository, repository, { recursive: true, preserveTimestamps: true });
+  git(repository, 'remote', 'set-url', 'origin', remote);
+  const other = directory();
+  if (options.mergeDuringPublish) {
+    git(other, 'clone', '--quiet', remote, '.');
+    git(other, 'config', 'user.name', 'Other Test');
+    git(other, 'config', 'user.email', 'other-test@example.invalid');
+  }
+  const bin = directory();
+  const log = resolve(bin, 'events');
+  const terminal = resolve(bin, 'terminal.mjs');
+  writeFileSync(
+    terminal,
+    `for (const name of ['stdin', 'stdout', 'stderr']) {
+      if (name !== ${JSON.stringify(options.redirected ?? '')}) Object.defineProperty(process[name], 'isTTY', { value: true });
+    }`
+  );
+  if (options.tag) {
+    const realGit = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+    writeFileSync(
+      resolve(bin, 'git'),
+      `#!/bin/sh
+if [ "$1" = "tag" ] && [ "$2" = "-a" ]; then
+  ${options.tag === 'missing' ? 'exit 0' : `exec "${realGit}" tag v9.9.9 ${initial}`}
+fi
+exec "${realGit}" "$@"
 `,
       { mode: 0o755 }
     );
   }
+  writeFileSync(resolve(bin, 'settings.json'), JSON.stringify({ options, log, revision, other }));
+  for (const tool of ['pnpm', 'changeset', 'gh', 'npm']) symlinkSync(stub(), resolve(bin, tool));
   const run = (
     script = 'release:publish',
     args = ['9.9.9', revision, '--approved']
@@ -287,7 +314,11 @@ afterEach(() => {
   for (const path of directories.splice(0)) rmSync(path, { force: true, recursive: true });
 });
 
-describe('guarded release commands', () => {
+afterAll(() => {
+  for (const path of shared.splice(0)) rmSync(path, { force: true, recursive: true });
+});
+
+describe('guarded release commands', { timeout: 30_000 }, () => {
   it('refuses a release commit that exists only locally without publishing or pushing main', () => {
     const test = fixture({ merged: false });
     const result = test.run();
@@ -328,6 +359,7 @@ describe('guarded release commands', () => {
     const result = test.run(script, ['9.9.9', test.revision]);
     expect(result.status, result.stdout + result.stderr).toBe(0);
     expect(test.events()).toContain('pnpm check');
+    expect(test.events()).toContain('pnpm test:mutation');
     expect(test.events()).toContain('pnpm test:package [consumer]');
     expectNoPublication(test);
   });
@@ -396,12 +428,13 @@ describe('guarded release commands', () => {
     expectNoPublication(test);
   });
 
-  it.each(['gh', 'npm', 'clean', 'install', 'check', 'test:package'])(
+  it.each(['gh', 'npm', 'clean', 'install', 'check', 'test:mutation', 'test:package'])(
     'stops before publication if %s fails',
     fail => {
       const test = fixture({ fail });
       const result = test.validate();
       expect(result.status).not.toBe(0);
+      expect(existsSync(test.artifact)).toBe(false);
       expectNoPublication(test);
     }
   );

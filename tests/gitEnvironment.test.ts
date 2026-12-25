@@ -42,16 +42,20 @@ function verifyGitIsolation(): void {
   const before = readFileSync(config, 'utf8');
 
   const started = performance.now();
-  const result = spawnSync(process.execPath, [vitest, 'run', ...childProcessTests], {
-    encoding: 'utf8',
-    env: {
-      ...withoutGitRepository(),
-      ...developerGitEnvironment(),
-      GIT_DIR: resolve(sentinel, '.git'),
-    },
-    timeout: 180_000,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  const result = spawnSync(
+    process.execPath,
+    [vitest, 'run', '--fileParallelism', ...childProcessTests],
+    {
+      encoding: 'utf8',
+      env: {
+        ...withoutGitRepository(),
+        ...developerGitEnvironment(),
+        GIT_DIR: resolve(sentinel, '.git'),
+      },
+      timeout: 180_000,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }
+  );
   const diagnostic = JSON.stringify({
     node: process.version,
     execPath: process.execPath,
@@ -205,6 +209,7 @@ describe('withoutGitRepository', () => {
     expect(execute.mock.lastCall?.[1]).toEqual(
       expect.arrayContaining([
         'run',
+        '--fileParallelism',
         'tests/lifecycleScripts.test.ts',
         'tests/postCheckoutHook.test.ts',
         'tests/prepareCommitMsgHook.test.ts',

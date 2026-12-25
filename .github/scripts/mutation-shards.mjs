@@ -274,6 +274,8 @@ async function main() {
     const { Stryker } = await import('@stryker-mutator/core');
     await new Stryker({
       dryRunOnly: true,
+      testRunner: 'command',
+      commandRunner: { command: `"${process.execPath}" --version` },
       incremental: false,
       ignorePatterns: [...(config().ignorePatterns ?? []), 'reports/**'],
       appendPlugins: [fileURLToPath(new URL('./mutation-inventory.mjs', import.meta.url))],
