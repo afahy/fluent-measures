@@ -39,8 +39,11 @@ fractions, decimal commas and thousands groups.
 `PLAIN` checks the entire input, including the unit or feet-and-inches suffix.
 The unit is optional, so a bare number takes the same path and uses `defaultUnit`.
 Without a default it returns `null` before any conversion. Short inputs use `test`.
-For longer inputs, `exec` captures the integer and the optional decimal part.
-`longNumberEnd` adds their lengths to skip the digits without a second search.
+The scalar and feet-and-inches alternatives share one leading integer. Keeping
+that integer outside the alternatives avoids scanning a long run of leading
+zeroes again when the parser reaches the inches. For inputs over 22 characters,
+`exec` captures the integer and the optional decimal part. `longNumberEnd` treats
+a missing decimal part as an empty string and adds the two lengths.
 It also clears the last regex match for inputs over 1,000 characters. Keeping this
 work in a helper lets Node 24 inline the short path in repeated calls such as
 `parseMeasurement('6 ft')`. Multiplying the length of the number by
@@ -68,7 +71,8 @@ the bounds in `tests/plainInputs.test.ts` when changing either loop.
 After `pnpm build`, run `node bench/decimal-batches.ts` to compare decimal batches
 after whole feet and inches with the same batches after whole centimeters. Each
 warmup runs in a fresh process. Set `BENCH_PARSER=dist/index.cjs` to check CommonJS.
-The maximum-length decimal in `bench/worstCase.bench.ts` covers the long path.
+The maximum-length decimal and zero-padded height in `bench/worstCase.bench.ts`
+exercise both alternatives on the long path.
 
 `src/patterns.ts` defines the tokenizer patterns that use shared fragments. The build
 replaces each `patterns.NAME` reference in `src/tokenize.ts` with a regular expression
@@ -82,12 +86,22 @@ The first `thousand` always contributes a positive value because an omitted or z
 multiplier defaults to one. That makes the value itself enough to detect a repeated
 `thousand`. Each side of it may have its own `hundred`.
 
-`PIECE` scans the normalized text from an absolute position. The final `$` alternative
-matches the end even when only spaces remain. When a window grows, the scanner
-reads the previous token again to find its new end. If that start is now past the
-normalized text, the global pattern resets `lastIndex` to zero. Resume at the end
-of the text in that case. Restore `lastIndex` after each match so a nested parse
-leaves the outer cursor intact.
+`GATE` checks whether normalization might change the text. After a replacement
+leaves fewer than 22 characters, the scanner repeats that check and stops if no
+rule can apply. Keep the check in sync with the rules in `src/tokenize.ts`.
+The tests in `tests/tokenize.forms.test.ts` cover this boundary and cases where
+one replacement enables another.
+
+`PIECE` scans the normalized text from an absolute position. Its final `$`
+alternative matches at the end, including after trailing spaces. The starting
+position must stay within the text. A global regex started past the end would
+reset `lastIndex` to zero. When a window grows, the scanner reads the previous
+token again from its saved start. It reserves 1,000 characters of context at
+the end of each partial window and expands the window before reading tokens
+if that context contains a run of 99 digits, periods or commas. This keeps a
+numeric rewrite across the boundary from invalidating the saved start.
+Restore `lastIndex` after each match so a nested parse leaves the outer cursor
+intact.
 
 The first unit character, folded with `| 32`, indexes the keys of `FACTOR` with
 `(code ^ 889) % 7`. In the fast path the mask is 841, because `^ 48` has already been

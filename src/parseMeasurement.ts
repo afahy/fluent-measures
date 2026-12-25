@@ -12,12 +12,12 @@ import { convert, FACTOR, type TYPE_CODES, typeOf, UNIT_CODES } from './units';
 import { K } from './words';
 
 const PLAIN =
-  /^(\d+)(?:(,\d\d?|\.\d+)? ?(?:lbs?|c?m|ft|in|kg)?|(?:['’]| ?ft) ?(?!0*$)0*(?:\d|1[01])(?:["”]| ?in)?)$/i;
+  /^(\d+)(?:(,\d\d?|\.\d+)? ?(?:lbs?|ft|c?m|kg|in)?|(?:['’]| ?ft) ?(?!0*$)0*(?:\d|1[01])(?:["”]| ?in)?)$/i;
 
-function longNumberEnd(match: RegExpExecArray): number {
-  if (match[0].length > 1000) /$/.test('');
-  return match[1].length + ((match[2] as string | undefined)?.length || 0);
-}
+const longNumberEnd = ([input, integer, decimal = '']: RegExpExecArray): number => {
+  if (input.length > 1000) /$/.test('');
+  return integer.length + decimal.length;
+};
 
 const NO_OPTIONS = Object.create(null) as CreateMeasurementParserOptions;
 function fail(message: string, Type: ErrorConstructor = TypeError): never {
@@ -26,7 +26,7 @@ function fail(message: string, Type: ErrorConstructor = TypeError): never {
 
 const validUnits = Object.keys(FACTOR) as Unit[];
 
-const checkUnit = <T extends '' | undefined>(unit: Unit | T, name: string, omit: T): Unit | T =>
+const checkUnit = <T extends '' | undefined>(unit: Unit | T, name: string, omit?: T): Unit | T =>
   unit === omit || validUnits.includes(unit as Unit)
     ? unit
     : fail(`${name} must be ft, in, cm, m, lb or kg`);
@@ -43,7 +43,7 @@ function prepare(
   if ((type as string) !== 'weight' && (type as string) !== 'height' && (type as string) !== '')
     fail('type must be height or weight');
   const normalizedUnit = checkUnit(options.normalizedUnit ?? '', 'normalizedUnit', '');
-  const defaultUnit = checkUnit(options.defaultUnit, 'defaultUnit', undefined);
+  const defaultUnit = checkUnit(options.defaultUnit, 'defaultUnit');
   const fuzzy = options.fuzzy;
   if (fuzzy !== undefined && (fuzzy as unknown) !== !!(fuzzy as unknown))
     fail('fuzzy must be true or false');
@@ -74,6 +74,7 @@ function prepare(
 
   const general = (input: string): ParsedValue | null => {
     const { kind, value } = token().known;
+    if (kind & K.Other) return null;
     if (
       (kind & K.Word ? value > 2 && value < 9 : kind & K.Number && !token().text.includes('.')) &&
       token(1).text === '-' &&
@@ -127,7 +128,7 @@ function prepare(
       if (!unit || (only && typeOf(unit) !== only)) return null;
       const first = {
         value:
-          scale + value < PRECISION_LIMIT
+          value + scale < PRECISION_LIMIT
             ? value / (scale || 1)
             : +input.slice(0, i).replace(',', '.'),
         unit,

@@ -53,6 +53,15 @@ describe(`inputs at maxLength, ${PARSES} parses`, () => {
     OPTIONS
   );
 
+  const paddedHeight = '5 ft 11 in'.padStart(MAX_LENGTH, '0');
+  bench(
+    'zero-padded feet with inches',
+    () => {
+      for (let parse = 0; parse < PARSES; parse++) parseMeasurement(paddedHeight);
+    },
+    OPTIONS
+  );
+
   const decimal = `5.${'0'.repeat(MAX_LENGTH - 6)}1 cm`;
   bench(
     'valid decimal',

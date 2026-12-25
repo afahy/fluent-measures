@@ -1,8 +1,45 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseWithin, underStryker } from './timing';
 import { hyphenJoins, readTokens, tokenTags } from './tokenView';
 
 describe('tokenize: character forms', () => {
+  it.each([
+    ['１８０ｃｍ', ['180', 'cm'], 1],
+    ['70\u00a0kg', ['70', 'kg'], 2],
+  ] as const)('stops searching for rewrites once %j is normalized', (raw, expected, limit) => {
+    const search = vi.spyOn(String.prototype, 'search');
+    let texts: string[];
+    let searches: number;
+    try {
+      [, texts] = readTokens(raw);
+      searches = search.mock.calls.length;
+    } finally {
+      search.mockRestore();
+    }
+    expect(texts).toEqual(expected);
+    expect(searches).toBeLessThanOrEqual(limit);
+  });
+
+  it.each([21, 22])('bounds normalization rechecks at %i characters', length => {
+    const digits = '1'.padStart(length - 3, '0');
+    const test = vi.spyOn(RegExp.prototype, 'test');
+    let texts: string[];
+    let rechecked: boolean;
+    try {
+      [, texts] = readTokens(`${digits} ㎝`);
+      rechecked = test.mock.calls.some(([text]) => text === `${digits} cm`);
+    } finally {
+      test.mockRestore();
+    }
+    expect(texts).toEqual([digits, 'cm']);
+    expect(rechecked).toBe(length === 21);
+  });
+
+  it('continues from full-width forms through spaces, commas and fractions', () => {
+    expect(readTokens('７２，５\u00a0㎏')[1]).toEqual(['72.5', 'kg']);
+    expect(readTokens('５\u202f１／２ ft')[1]).toEqual(['5.5', 'ft']);
+  });
+
   it.each([
     ['5’11”', ['int:5:1', 'mark:ft', 'int:11:2', 'mark:in']],
     ['5′11″', ['int:5:1', 'mark:ft', 'int:11:2', 'mark:in']],
