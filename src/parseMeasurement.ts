@@ -12,11 +12,11 @@ import { convert, FACTOR, type TYPE_CODES, typeOf, UNIT_CODES } from './units';
 import { K } from './words';
 
 const PLAIN =
-  /^(\d+(?:,\d\d?|\.\d+)?) ?(?:c?m|lbs?|ft|kg|in)?$|^(\d+)(?:['’]| ?ft) ?(?!0*$)0*(?:\d|1[01])(?:["”]| ?in)?$/i;
+  /^(\d+)(?:(,\d\d?|\.\d+)? ?(?:lbs?|ft|c?m|kg|in)?|(?:['’]| ?ft) ?(?!0*$)0*(?:\d|1[01])(?:["”]| ?in)?)$/i;
 
-const longNumberEnd = (match: RegExpExecArray): number => {
-  if (match[0].length > 1000) /$/.test('');
-  return (match[1] || match[2]).length;
+const longNumberEnd = ([input, integer, decimal = '']: RegExpExecArray): number => {
+  if (input.length > 1000) /$/.test('');
+  return integer.length + decimal.length;
 };
 
 const NO_OPTIONS = Object.create(null) as CreateMeasurementParserOptions;

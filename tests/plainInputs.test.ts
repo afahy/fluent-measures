@@ -402,6 +402,7 @@ describe('the fast path and the general parser', () => {
     [`${'0'.repeat(990)}90,25 kg`, 90.25, 'kg'],
     [`5'${'0'.repeat(995)}7"`, 67, 'in'],
     [`5 ft ${'0'.repeat(990)}11 in`, 71, 'in'],
+    ['5 ft 11 in'.padStart(1000, '0'), 71, 'in'],
     [`${'0'.repeat(990)}5’11”`, 71, 'in'],
     [`${'0'.repeat(18)}70 kg`, 70, 'kg'],
   ] as const)('bounds digit reads after validating %j', (raw, value, unit) => {
@@ -543,6 +544,10 @@ describe('the fast path and the general parser', () => {
     ['about 5\'11"', undefined, 71, 'in'],
     ['5′ 11″', undefined, 71, 'in'],
     ['weight: 180 pounds', undefined, 180, 'lb'],
+    ['175cm/70kg', { type: 'weight' }, 70, 'kg'],
+    ['5 ft 11 in/180 lbs', { type: 'height' }, 71, 'in'],
+    ['180 lbs/5 ft 11 in', { type: 'weight', fuzzy: true }, 180, 'lb'],
+    ['5 ft /180 lbs', { type: 'height' }, 5, 'ft'],
     ['72', { defaultUnit: 'in' }, 72, 'in'],
     [' 72', { defaultUnit: 'in' }, 72, 'in'],
   ] as readonly (readonly [string, ParseOptions | undefined, number, Unit])[])(

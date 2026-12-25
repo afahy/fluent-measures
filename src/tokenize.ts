@@ -5,8 +5,8 @@ const fraction = (text: string, whole = '', n: string, d: string): string => {
   const value = String(+whole + +n / +d);
   return +n < +d && !text.includes('.') && !value.includes('e') ? value : 'x';
 };
+const GATE = /,\d|\d\/|[a-z]\.?\d|[^ -~‐-‘“′″]| {2}|['′]{2}|fourty|ninty/;
 const TYPOS = /\b(?:fourty|ninty)\b/g;
-const GATE = /,\d|[a-z/]\.?\d|[^ -~‐-‘“′″]| {2}|['′]{2}|fourty|ninty/;
 type Replacement = string | ((...matches: string[]) => string);
 type Rule = readonly [pattern: RegExp, replacement: Replacement, guard?: RegExp];
 type ReplaceRule = (pattern: RegExp, replacement: Replacement) => string;
@@ -43,7 +43,7 @@ const RULES: readonly Rule[] = [
     },
     patterns.VULGAR,
   ],
-  [patterns.RATIO, fraction, /⁄|\//],
+  [patterns.RATIO, fraction, /[/⁄]/],
 ];
 
 const PIECE = patterns.PIECE;
@@ -73,8 +73,8 @@ export function tokenize(input: string, fuzzy?: boolean): () => Token {
   const trimmed = input.trim();
   let size: number = Scan.Context;
   let settled = -1;
-  let end = 0;
   let from: number;
+  let end = 0;
   let text: string;
   const seek = (): RegExpExecArray | null => {
     const index = PIECE.lastIndex;

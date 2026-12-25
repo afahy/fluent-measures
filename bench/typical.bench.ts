@@ -58,6 +58,15 @@ if ('createMeasurementParser' in fm && typeof fm.createMeasurementParser === 'fu
 
   if (!selected.length) throw new Error('Missing multiple measurements with selectors');
   describe('prepared parsers without caching', () => {
+    const weight = create({ type: 'weight' });
+    bench(
+      `compact height/weight pair, ${PARSES} parses`,
+      () => {
+        for (let parse = 0; parse < PARSES; parse++) weight('175cm/70kg');
+      },
+      OPTIONS
+    );
+
     bench(
       'accepted height and weight pairs with a selector',
       () => {
