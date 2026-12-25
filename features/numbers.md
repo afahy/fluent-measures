@@ -39,8 +39,11 @@ fractions, decimal commas and thousands groups.
 `PLAIN` checks the entire input, including the unit or feet-and-inches suffix.
 The unit is optional, so a bare number takes the same path and uses `defaultUnit`.
 Without a default it returns `null` before any conversion. Short inputs use `test`.
-For longer inputs, `exec` captures the integer and the optional decimal part. Adding
-their lengths skips the digits without a second search. Multiplying that length by
+For longer inputs, `exec` captures the integer and the optional decimal part.
+`longNumberEnd` adds their lengths to skip the digits without a second search.
+It also clears the last regex match for inputs over 1,000 characters. Keeping this
+work in a helper lets Node 24 inline the short path in repeated calls such as
+`parseMeasurement('6 ft')`. Multiplying the length of the number by
 `1e15` gives a starting value that selects native conversion. The pattern has no
 shared cursor, so a nested parse cannot change where the outer number ends.
 Check both orders of nested calls in `tests/parseMeasurement.callIsolation.test.ts`.
@@ -58,8 +61,9 @@ rounded value.
 A second loop reads the inches. Only the last five characters can contain significant
 inch digits and their suffix, as in `11 in`. The loop starts there or just after the
 first unit character, whichever is later. For a bare number it starts past the end of
-the input. Check the read counts and the bounds in `tests/plainInputs.test.ts` when
-changing either loop.
+the input. `hasInches` records whether the loop found a digit, so `5 ft 0 in`
+keeps its second part even though the value is zero. Check the read counts and
+the bounds in `tests/plainInputs.test.ts` when changing either loop.
 
 After `pnpm build`, run `node bench/decimal-batches.ts` to compare decimal batches
 after whole feet and inches with the same batches after whole centimeters. Each

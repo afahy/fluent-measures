@@ -13,6 +13,12 @@ import { K } from './words';
 
 const PLAIN =
   /^(\d+)(?:(,\d\d?|\.\d+)? ?(?:lbs?|c?m|ft|in|kg)?|(?:['’]| ?ft) ?(?!0*$)0*(?:\d|1[01])(?:["”]| ?in)?)$/i;
+
+function longNumberEnd(match: RegExpExecArray): number {
+  if (match[0].length > 1000) /$/.test('');
+  return match[1].length + ((match[2] as string | undefined)?.length || 0);
+}
+
 const NO_OPTIONS = Object.create(null) as CreateMeasurementParserOptions;
 function fail(message: string, Type: ErrorConstructor = TypeError): never {
   throw Type(message);
@@ -103,10 +109,7 @@ function prepare(
       const PRECISION_LIMIT = 1e15;
       const INCHES_AND_UNIT = 5;
 
-      if (input.length > 1000) /$/.test('');
-      let i = longMatch
-        ? longMatch[1].length + ((longMatch[2] as string | undefined)?.length || 0)
-        : 0;
+      let i = longMatch ? longNumberEnd(longMatch) : 0;
       let unit = defaultUnit;
       let scale = 0;
       let value = i * PRECISION_LIMIT;
@@ -130,17 +133,17 @@ function prepare(
         unit,
       };
 
-      scale = 1;
+      let hasInches = false;
       value = 0;
       i = Math.max(input.length - INCHES_AND_UNIT, i + 1);
       for (; i < input.length; i++) {
         const code = (input.charCodeAt(i) | CASE_BIT) ^ ZERO;
         if (code <= NINE) {
           value = code + value * 10;
-          scale *= 10;
+          hasInches = true;
         }
       }
-      return result(input, first, scale > 1 && { value, unit: 'in' });
+      return result(input, first, hasInches && { value, unit: 'in' });
     }
 
     return scan(input, fuzzy, general);

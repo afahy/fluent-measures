@@ -730,13 +730,27 @@ describe('bare numbers', () => {
     ['9'.repeat(400), null],
   ] as const)('reads %j as the general parser does, without a scan', (raw, value) => {
     const read = options.map(opts => countWork(() => parseMeasurement(raw, opts)));
+    const expected = [
+      null,
+      null,
+      value && { value, unit: 'cm', type: 'height', matches: [{ value, unit: 'cm' }] },
+      value && {
+        value: value * 2.54,
+        unit: 'cm',
+        type: 'height',
+        matches: [{ value, unit: 'in' }],
+      },
+      value && {
+        value: value * 0.45359237,
+        unit: 'kg',
+        type: 'weight',
+        matches: [{ value, unit: 'lb' }],
+      },
+    ];
+    expect(read.map(([result]) => result)).toEqual(expected.map(row => row && { ...row, raw }));
     const general = options.map(opts => stripRaw(parseMeasurement(`\u00a0${raw}`, opts)));
-    expect(read.map(([result]) => stripRaw(result))).toEqual(general);
+    expect(general).toEqual(expected);
     expect(read.map(([, work]) => work.scans)).toEqual(options.map(() => 0));
-    expect(read.slice(0, 2).map(([result]) => result)).toEqual([null, null]);
-    expect(read[2][0]).toEqual(
-      value && { value, unit: 'cm', type: 'height', raw, matches: [{ value, unit: 'cm' }] }
-    );
   });
 
   it.each([
@@ -796,18 +810,18 @@ describe('bare numbers', () => {
 describe('the bounds of the fast path', () => {
   const defaultUnit = 'cm';
   const inputs = [
-    '175',
-    '72,5 ',
-    `${'0'.repeat(30)}72.5`,
-    '5 kg',
-    '180 lbs',
-    '6 ft',
-    "5'11",
-    '5 ft 11 in',
-    `5'${'0'.repeat(30)}7"`,
-  ];
+    ['175', 175, 'cm', 'height'],
+    ['72,5 ', 72.5, 'cm', 'height'],
+    [`${'0'.repeat(30)}72.5`, 72.5, 'cm', 'height'],
+    ['5 kg', 5, 'kg', 'weight'],
+    ['180 lbs', 180, 'lb', 'weight'],
+    ['6 ft', 6, 'ft', 'height'],
+    ["5'11", 71, 'in', 'height', 11],
+    ['5 ft 11 in', 71, 'in', 'height', 11],
+    [`5'${'0'.repeat(30)}7"`, 67, 'in', 'height', 7],
+  ] as const;
 
-  it.each(inputs)('reads no character outside %j', raw => {
+  it.each(inputs.map(([raw]) => raw))('reads no character outside %j', raw => {
     const read = vi.spyOn(String.prototype, 'charCodeAt');
     let indices: number[];
     try {
@@ -825,8 +839,16 @@ describe('the bounds of the fast path', () => {
     ['Object', Object.prototype],
   ])('reads no numeric property inherited from %s.prototype', (_name, prototype) => {
     expect.hasAssertions();
-    for (const raw of inputs) {
-      const expected = parseMeasurement(raw, { defaultUnit });
+    for (const [raw, value, unit, type, inches] of inputs) {
+      const matches =
+        inches === undefined
+          ? [{ value, unit }]
+          : [
+              { value: 5, unit: 'ft' },
+              { value: inches, unit: 'in' },
+            ];
+      const expected = { raw, value, unit, type, matches };
+      expect(parseMeasurement(raw, { defaultUnit })).toEqual(expected);
       for (let index = 0; index < 8; index++) {
         const touched = vi.fn();
         let result: ParsedValue | null;
