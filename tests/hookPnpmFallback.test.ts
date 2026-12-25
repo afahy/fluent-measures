@@ -113,7 +113,17 @@ describe('pnpm in the git hooks', () => {
   it.each([
     ['pre-commit', [], ['exec lint-staged']],
     ['commit-msg', ['.git/COMMIT_EDITMSG'], ['exec commitlint --edit .git/COMMIT_EDITMSG']],
-    ['pre-push', [], ['test', 'build', 'check:size']],
+    [
+      'pre-push',
+      [],
+      [
+        'test:types',
+        'test:group unit --coverage --fileParallelism --maxWorkers=50%',
+        'build',
+        'check:size',
+        'check:api',
+      ],
+    ],
     ['post-merge', [], ['install']],
     ['post-checkout', ['<first>', '<second>', '1'], ['install']],
   ] as const)('runs corepack pnpm in %s when pnpm is not on PATH', (hook, args, commands) => {
@@ -226,7 +236,7 @@ describe('pnpm in the git hooks', () => {
       'corepack pnpm --version',
       'corepack pnpm exec lint-staged',
       'corepack pnpm --version',
-      'corepack pnpm test',
+      'corepack pnpm test:types',
     ]);
   });
 
