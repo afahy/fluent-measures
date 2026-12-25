@@ -25,16 +25,18 @@ export const COMPACT = new RegExp(
 
 export const COMMAS = new RegExp(`[${LETTER}_][\\d.${FR}]*,|[.,]?\\d(?:[\\d.,]*\\d)?`, 'g');
 
-export const FRACTIONS = new RegExp(`(?<![\\d\\/.])(?:${NUM} ?)?([${FR}])(\\d+)?`, 'g');
+export const FRACTIONS = new RegExp(`(?<![\\d/.])(?:${NUM} ?)?([${FR}])(\\d+)?`, 'g');
 
 export const VULGAR = new RegExp(`[${FR}]`);
 
 export const RATIO = new RegExp(
-  `(?<![\\d\\/⁄.])(?:${NUM} |(?<![${LETTER}'"′″] ?(?:\\/? {2})?))${NUM}[\\/⁄]${NUM}(?![\\d\\/⁄])`,
+  `(?<![\\d/⁄.])(?:${NUM} |(?<![${LETTER}'"′″] ?(?:\\/? {2})?))${NUM}[/⁄]${NUM}(?![\\d/⁄])`,
   'g'
 );
 
 export const PIECE = new RegExp(
-  ` ?- ?| #|i['’]m\\b|[${LETTER}_][\\wſ]*\\.?|[\\d.]+|[\\ud800-\\udbff][\\udc00-\\udfff]|[^ ]|$`,
+  ` ?- ?| #|i['’]m\\b|[${LETTER}_][\\wſ]*\\.?|[\\d.]+|[^ ][\\udc00-\\udfff]?|$`,
   'g'
 );
+
+export const DASH = /^\p{Dash}$/u;

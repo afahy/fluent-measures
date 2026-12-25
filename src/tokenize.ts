@@ -47,7 +47,7 @@ const RULES: readonly Rule[] = [
 ];
 
 const PIECE = patterns.PIECE;
-const DASH = /\p{Dash}/u;
+const DASH = patterns.DASH;
 
 const enum Scan {
   Context = 1000,

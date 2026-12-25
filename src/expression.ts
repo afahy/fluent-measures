@@ -13,10 +13,15 @@ export type Parts = [first: Part, second: Part | undefined];
 export let at: Token;
 let pull: () => Token;
 
-export function scan<T>(input: string, fuzzy: boolean | undefined, run: (input: string) => T): T {
+export function scan<T>(
+  input: string,
+  fuzzy: boolean | undefined,
+  run: (input: string) => T
+): T | null {
   const from = at;
   const source = pull;
   try {
+    if (!/^(?!n[^iｉ]|['"]\w)[^-+?u‐-‟]/i.test(input)) return null;
     at = { text: '', next: undefined } as Token;
     pull = tokenize(input, fuzzy);
     return run(input);

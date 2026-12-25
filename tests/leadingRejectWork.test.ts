@@ -15,7 +15,61 @@ function parseLong(raw: string, options: ParseOptions): [ParsedValue | null, Par
 }
 
 describe('early rejection', () => {
-  it.each(['N/A', 'pending', '“180 cm”', 'zebra 70 kg'])(
+  it.each([
+    '',
+    'N/A',
+    'null',
+    'none',
+    'Unknown',
+    'undefined',
+    '?',
+    '-5 ft',
+    '+5 ft',
+    '‐5 ft',
+    '—',
+    '"5\'11"',
+    '"5′11″"',
+    "'5′11″'",
+    '"unknown"',
+    '“180 cm”',
+    '“5′11″”',
+    '‘5’ 11″',
+    '„5 ft 11”',
+    '‚5 ft 11’',
+    '‟5 kg',
+  ])('rejects %j before tokenizing', raw => {
+    expect.assertions(6);
+    for (const options of [{ fuzzy: false }, { fuzzy: true }, { maxLength: Infinity }]) {
+      const [result, work] = countWork(() => parseMeasurement(raw, options));
+      expect(result).toBeNull();
+      expect(work).toEqual({ scans: 0, tokens: 0, reads: 0, values: 0, lookups: 0 });
+    }
+  });
+
+  it.each([
+    ['nine feet', 9, 'ft'],
+    ['Nｉne feet', 9, 'ft'],
+    ['nＩnety pounds', 90, 'lb'],
+    ['ninty kg', 90, 'kg'],
+    ['": 5', 5, 'in'],
+    ["'=6", 6, 'ft'],
+  ] as const)('keeps %j available to the grammar', (raw, value, unit) => {
+    expect(parseMeasurement(raw, { fuzzy: true })).toMatchObject({ value, unit });
+  });
+
+  it('rejects a long quoted field without retaining it as the last match', () => {
+    const raw = '“' + '5'.repeat(100_000);
+    const [[result, retained], work] = countWork(() => {
+      /prior/.test('prior');
+      const parsed = parseMeasurement(raw, { maxLength: Infinity });
+      return [parsed, Reflect.get(RegExp, 'input')] as const;
+    });
+    expect(result).toBeNull();
+    expect(work.scans).toBe(0);
+    expect(retained).toBe('');
+  });
+
+  it.each(['pending', 'zebra 70 kg'])(
     'stops after identifying the unknown first token in %j',
     raw => {
       expect.assertions(6);
@@ -29,12 +83,9 @@ describe('early rejection', () => {
   );
 
   it.each([
-    ['', {}],
     ['   \t\n\r\v\f\u00A0\u3000', {}],
     [';5 ft', {}],
     [';'.repeat(200_000) + 'x kg-70.5', { maxLength: Infinity }, '200k semicolons'],
-    ['-5 ft', {}],
-    ['+5 ft', {}],
     ['/5 ft', {}],
     ['#150', {}],
     ['_kg 70', {}],
@@ -46,9 +97,6 @@ describe('early rejection', () => {
     [', ', {}],
     ['．a', {}],
     ['，a', {}],
-    ['"5\'11"', {}],
-    ['"5′11″"', {}],
-    ["'5′11″'", {}],
     ["＂5'11＂", {}],
     ["＇5'11＇", {}],
     ['′5', {}],
@@ -56,10 +104,6 @@ describe('early rejection', () => {
     ['´5', {}],
     ['ʹ5', {}],
     ['ʺ72', {}],
-    ['“5′11″”', {}],
-    ['‘5’ 11″', {}],
-    ['„5 ft 11”', {}],
-    ['‚5 ft 11’', {}],
     ['−5 ft', {}],
     ['﹣5 ft', {}],
     ['－5 ft', {}],

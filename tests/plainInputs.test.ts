@@ -16,7 +16,8 @@ const PARITY_RUNS = {
   seed: 20261219,
 };
 
-const SHORT_FORMS = [
+const NO_SCAN_FORMS = [
+  '-5 ft',
   '5’11”',
   '72,5 kg',
   '1000000000000000 kg',
@@ -347,7 +348,7 @@ describe('plain inputs', () => {
     const [result, work] = countWork(() => parseMeasurement(raw));
     const [general, generalWork] = countWork(() => parseMeasurement(`\u00a0${raw}`));
     expect(stripRaw(result)).toEqual(stripRaw(general));
-    expect(work.scans).toBe(SHORT_FORMS.includes(raw) ? 0 : 1);
+    expect(work.scans).toBe(NO_SCAN_FORMS.includes(raw) ? 0 : 1);
     expect(generalWork.scans).toBe(1);
   });
 });
@@ -778,8 +779,6 @@ describe('bare numbers', () => {
     ['1.2.3', null],
     ['1,2,3', null],
     ['72,5.', null],
-    ['-175', null],
-    ['+175', null],
     ['1e3', null],
     ['0x10', null],
     ['٢١', null],
@@ -789,6 +788,16 @@ describe('bare numbers', () => {
     const [result, work] = countWork(() => parseMeasurement(raw, { defaultUnit: 'cm' }));
     expect(result?.value ?? null).toBe(value);
     expect(work.scans).toBe(1);
+  });
+
+  it.each(['-175', '+175'])('rejects %j before applying a default unit', raw => {
+    const options = { defaultUnit: 'cm' } as const;
+    const [result, work] = countWork(() => parseMeasurement(raw, options));
+    expect(result).toBeNull();
+    expect(work.scans).toBe(0);
+    const [general, generalWork] = countWork(() => parseMeasurement(` ${raw}`, options));
+    expect(general).toBeNull();
+    expect(generalWork.scans).toBe(1);
   });
 
   it.each([

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { parseMeasurement, type Unit } from '../src';
+import { DASH } from '../src/patterns';
 import { UNIT_ALIASES } from '../src/units';
-import { fuzzyWord, WORDS } from '../src/words';
-import { hyphenJoins, tokenTags } from './tokenView';
+import { fuzzyWord, K, WORDS } from '../src/words';
+import { hyphenJoins, readTokens, tokenTags } from './tokenView';
 import { FUZZY_TYPOS, NUMBER_WORD_NAMES } from './unitTypos';
 
 const tags = (input: string, fuzzy?: boolean): string[] => tokenTags(input, fuzzy, true);
@@ -334,6 +335,49 @@ describe('tokenize: words, marks and numbers', () => {
     ];
     expect(new Set(words).size).toBe(words.length);
     expect([...WORDS.keys()].filter(Boolean).sort()).toEqual(words.sort());
+    expect(WORDS.get('')?.kind).toBe(0);
+  });
+
+  it.each([
+    ['/', ';', K.Slash],
+    [':', '=', K.Colon],
+    ['(', '[', K.Open],
+    [')', ']', K.Close],
+    ["i'm", 'i’m', K.Im],
+    ['−', '﹣', K.Minus],
+  ] as const)('recognizes both %s and %s', (first, second, kind) => {
+    expect(WORDS.get(first)?.kind).toBe(kind);
+    expect(WORDS.get(second)?.kind).toBe(kind);
+  });
+
+  it('keeps a supplementary dash intact beside a lone low surrogate', () => {
+    const dash = '\u{10ead}';
+    const [tokens, texts] = readTokens(`5 ft${dash}\udc0011 in\ud800`);
+    expect(texts).toEqual(['5', 'ft', dash, '\udc00', '11', 'in', '\ud800']);
+    expect(tokens.map(token => token.kind)).toEqual([
+      K.Number,
+      K.Unit,
+      K.Dash,
+      K.Other,
+      K.Number,
+      K.Unit,
+      K.Other,
+    ]);
+    expect(parseMeasurement(`5 ft${dash}11 in`)).toMatchObject({ value: 71, unit: 'in' });
+  });
+
+  it('recognizes a dash only when it occupies the whole token', () => {
+    expect(DASH.test('—')).toBe(true);
+    expect(DASH.test('\u{10ead}')).toBe(true);
+    expect(DASH.test('\ud800—')).toBe(false);
+    expect(DASH.test('—\udc00')).toBe(false);
+  });
+
+  it('rejects a stray low surrogate after a dash or a unit mark', () => {
+    expect(parseMeasurement('5 ft—11 in')).toMatchObject({ value: 71, unit: 'in' });
+    expect(parseMeasurement('5 ft—\udc0011 in')).toBeNull();
+    expect(parseMeasurement('5 ft—\udfff11 in')).toBeNull();
+    expect(parseMeasurement('5′\udc0011″')).toBeNull();
   });
 
   it('matches one-edit unit words directly via fuzzyWord', () => {

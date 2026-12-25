@@ -78,8 +78,15 @@ exercise both alternatives on the long path.
 replaces each `patterns.NAME` reference in `src/tokenize.ts` with a regular expression
 literal. Keep each shared pattern at module scope. Watch mode uses the original
 module so edits trigger a rebuild. Check both package formats after changing the
-patterns. The positions in `Bit` correspond to the single-bit masks in `K`. Keep
-these aligned when adding tokens or changing the word lists.
+patterns.
+
+The positions in `Bit` correspond to the single-bit masks in `K`. In the word
+list starting at `Bit.And`, empty slots reserve positions for tokens registered
+elsewhere and give the end token its zero mask. The six aliases starting at
+`Bit.Slash` share their masks with the corresponding primary tokens. Keep each
+opening bracket immediately before its closing bracket in both lists. The parser
+uses their positions to distinguish parentheses from square brackets. Check the
+aliases in `tests/tokenize.scan.test.ts` when editing these lists.
 
 In a written number, `thousands` holds the completed group and starts at zero.
 The first `thousand` always contributes a positive value because an omitted or zero
@@ -91,6 +98,14 @@ leaves fewer than 22 characters, the scanner repeats that check and stops if no
 rule can apply. Keep the check in sync with the rules in `src/tokenize.ts`.
 The tests in `tests/tokenize.forms.test.ts` cover this boundary and cases where
 one replacement enables another.
+
+The global `PIECE` pattern runs outside Unicode mode so V8 can read long word and
+digit runs without exhausting the regex stack. Its fallback takes one code unit
+and an optional low surrogate to keep supplementary characters together. A stray
+low surrogate after a punctuation mark can join that mark in one invalid token.
+`DASH` must match the entire token so that a dash followed by a stray surrogate
+cannot join two measurements. See `tests/tokenize.scan.test.ts` and
+`tests/hugeInputs.test.ts`.
 
 `PIECE` scans the normalized text from an absolute position. Its final `$`
 alternative matches at the end, including after trailing spaces. The starting

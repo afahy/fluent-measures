@@ -90,6 +90,8 @@ describe('batch fast path', () => {
       UNIT_CODES.cm,
       UNIT_CODES.none,
     ]);
-    expect(work.scans).toBe(2);
+    expect(work.scans).toBe(1);
+    const scans = inputs.map(input => countWork(() => parseMeasurementsColumnar([input]))[1].scans);
+    expect(scans).toEqual([0, 0, 0, 0, 1, 0]);
   });
 });

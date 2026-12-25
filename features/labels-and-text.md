@@ -24,6 +24,19 @@ Unknown fields, arbitrary prose and fragments reject the whole entry.
 - PARSING.md, "Labels"
 - PARSING.md, "Semicolons"
 
+### Early rejection
+
+After the numeric fast path, `scan` checks at most two raw characters before
+creating the tokenizer. It can reject an empty field, a leading ASCII plus or minus
+sign, a question mark, a dash or quote in U+2010 through U+201F, or a word
+starting with `u`. For `n` followed by another character, keep both ordinary
+and full-width `i` in either case so mixed-width forms of `nine` still work.
+
+A straight quote followed by an ASCII word character cannot be a unit label.
+Keep other quote prefixes available for labels such as `": 5` and `'=6`.
+Leading whitespace still goes through the tokenizer. Check these boundaries
+when adding a unit, a number word or an introduction.
+
 ## How to verify it
 
 - Source: `src/tokenize.ts`, `src/expression.ts`, `src/parseMeasurement.ts`
