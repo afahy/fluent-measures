@@ -6,7 +6,7 @@ const fraction = (text: string, whole = '', n: string, d: string): string => {
   return +n < +d && !text.includes('.') && !value.includes('e') ? value : 'x';
 };
 const TYPOS = /\b(?:fourty|ninty)\b/g;
-const GATE = /[^ -~‐-‘“′″]| {2}|[\d.]\/|,\d|['′]{2}|[a-z]\.?\d|fourty|ninty/;
+const GATE = /[^ -~‐-‘“′″]| {2}|['′]{2}|[,/a-z]\.?\d|fourty|ninty/;
 type Replacement = string | ((...matches: string[]) => string);
 type Rule = readonly [pattern: RegExp, replacement: Replacement, guard?: RegExp];
 type ReplaceRule = (pattern: RegExp, replacement: Replacement) => string;
@@ -71,18 +71,18 @@ function read(text: string, fuzzy?: boolean): Known {
 
 export function tokenize(input: string, fuzzy?: boolean): () => Token {
   const trimmed = input.trim();
-  let text: string;
   let size: number = Scan.Context;
   let settled = -1;
-  let from: number;
   let end = 0;
+  let from: number;
+  let text: string;
   const seek = (): RegExpExecArray | null => {
     const index = PIECE.lastIndex;
     try {
       PIECE.lastIndex = from;
       return PIECE.exec(text);
     } finally {
-      end = PIECE.lastIndex || text.length;
+      end = PIECE.lastIndex;
       PIECE.lastIndex = index;
     }
   };
@@ -94,8 +94,10 @@ export function tokenize(input: string, fuzzy?: boolean): () => Token {
         for (const [pattern, replacement, guard = pattern] of RULES) {
           const index = pattern.lastIndex;
           try {
-            if ((pattern !== TYPOS || fuzzy) && text.search(guard) >= 0)
+            if ((fuzzy || pattern !== TYPOS) && text.search(guard) >= 0) {
               text = (text.replace as ReplaceRule)(pattern, replacement);
+              if (text.length < 22 && !GATE.test(text)) break;
+            }
           } finally {
             pattern.lastIndex = index;
           }

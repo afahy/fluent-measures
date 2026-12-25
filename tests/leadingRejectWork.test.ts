@@ -15,6 +15,19 @@ function parseLong(raw: string, options: ParseOptions): [ParsedValue | null, Par
 }
 
 describe('early rejection', () => {
+  it.each(['N/A', 'pending', '“180 cm”', 'zebra 70 kg'])(
+    'stops after identifying the unknown first token in %j',
+    raw => {
+      expect.assertions(6);
+      for (const fuzzy of [false, true]) {
+        const [result, work] = countWork(() => parseMeasurement(raw, { fuzzy }));
+        expect(result).toBeNull();
+        expect(work.tokens).toBe(1);
+        expect(work.reads).toBe(1);
+      }
+    }
+  );
+
   it.each([
     ['', {}],
     ['   \t\n\r\v\f\u00A0\u3000', {}],

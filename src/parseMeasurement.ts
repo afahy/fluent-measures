@@ -12,12 +12,7 @@ import { convert, FACTOR, type TYPE_CODES, typeOf, UNIT_CODES } from './units';
 import { K } from './words';
 
 const PLAIN =
-  /^(\d+)(?:(,\d\d?|\.\d+)? ?(?:lbs?|c?m|ft|in|kg)?|(?:['’]| ?ft) ?(?!0*$)0*(?:\d|1[01])(?:["”]| ?in)?)$/i;
-
-function longNumberEnd(match: RegExpExecArray): number {
-  if (match[0].length > 1000) /$/.test('');
-  return match[1].length + ((match[2] as string | undefined)?.length || 0);
-}
+  /^(\d+(?:,\d\d?|\.\d+)?) ?(?:ft|in|lbs?|kg|c?m)?$|^(\d+)(?:['’]| ?ft) ?(?!0*$)0*(?:\d|1[01])(?:["”]| ?in)?$/i;
 
 const NO_OPTIONS = Object.create(null) as CreateMeasurementParserOptions;
 function fail(message: string, Type: ErrorConstructor = TypeError): never {
@@ -26,7 +21,7 @@ function fail(message: string, Type: ErrorConstructor = TypeError): never {
 
 const validUnits = Object.keys(FACTOR) as Unit[];
 
-const checkUnit = <T extends '' | undefined>(unit: Unit | T, name: string, omit: T): Unit | T =>
+const checkUnit = <T extends '' | undefined>(unit: Unit | T, name: string, omit?: T): Unit | T =>
   unit === omit || validUnits.includes(unit as Unit)
     ? unit
     : fail(`${name} must be ft, in, cm, m, lb or kg`);
@@ -43,7 +38,7 @@ function prepare(
   if ((type as string) !== 'weight' && (type as string) !== 'height' && (type as string) !== '')
     fail('type must be height or weight');
   const normalizedUnit = checkUnit(options.normalizedUnit ?? '', 'normalizedUnit', '');
-  const defaultUnit = checkUnit(options.defaultUnit, 'defaultUnit', undefined);
+  const defaultUnit = checkUnit(options.defaultUnit, 'defaultUnit');
   const fuzzy = options.fuzzy;
   if (fuzzy !== undefined && (fuzzy as unknown) !== !!(fuzzy as unknown))
     fail('fuzzy must be true or false');
@@ -74,6 +69,7 @@ function prepare(
 
   const general = (input: string): ParsedValue | null => {
     const { kind, value } = token().known;
+    if (kind & K.Other) return null;
     if (
       (kind & K.Word ? value > 2 && value < 9 : kind & K.Number && !token().text.includes('.')) &&
       token(1).text === '-' &&
@@ -97,8 +93,8 @@ function prepare(
 
   const parse = (input: string): ParsedValue | null => {
     if (typeof input !== 'string' || input.length > maxLength) return null;
-    let longMatch: RegExpExecArray | null | undefined;
-    if (input.length > 22 ? (longMatch = PLAIN.exec(input)) : PLAIN.test(input)) {
+    const match = input.length > 22 ? PLAIN.exec(input) : PLAIN.test(input);
+    if (match) {
       const CASE_BIT = 32;
       const ZERO = 48;
       const NINE = 9;
@@ -109,7 +105,8 @@ function prepare(
       const PRECISION_LIMIT = 1e15;
       const INCHES_AND_UNIT = 5;
 
-      let i = longMatch ? longNumberEnd(longMatch) : 0;
+      let i = match === true ? 0 : (match[1] || match[2]).length;
+      if (input.length > 1000) /$/.test('');
       let unit = defaultUnit;
       let scale = 0;
       let value = i * PRECISION_LIMIT;
