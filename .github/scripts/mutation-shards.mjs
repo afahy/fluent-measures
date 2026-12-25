@@ -275,7 +275,7 @@ async function main() {
     await new Stryker({
       dryRunOnly: true,
       testRunner: 'command',
-      commandRunner: { command: 'node --version' },
+      commandRunner: { command: `"${process.execPath}" --version` },
       incremental: false,
       ignorePatterns: [...(config().ignorePatterns ?? []), 'reports/**'],
       appendPlugins: [fileURLToPath(new URL('./mutation-inventory.mjs', import.meta.url))],
