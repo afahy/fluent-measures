@@ -318,20 +318,28 @@ describe('wrapped entry reader work', () => {
   it.each([
     ['"5′11″"', {}],
     ['"5\'11""', {}],
-    ['about "5′11″"', {}],
     ["'5′11″'", {}],
     ['"5\'11"', {}],
-    ['ft five eleven and (70 kg)', { type: 'height' }],
-    ['m: "one and eighty" cm', {}],
-    ["m: 'one and eighty' cm", {}],
-    ['ft "twenty and one" in', {}],
-    ["ft 'twenty and one' in", {}],
     ['"5\'11", 70 kg"', { type: 'height' }],
     ['"5\'11"; 70 kg"', { type: 'height' }],
     ['"5\'11" / 70 kg"', { type: 'height' }],
     ['"5\'11" and 70 kg"', { type: 'height' }],
     ['"5\'11" (70 kg)"', { type: 'height' }],
     ['"5\'11" [70 kg]"', { type: 'height' }],
+  ] as const)('rejects %s with %j before tokenizing', (raw, options: ParseOptions) => {
+    const [result, work] = countWork(() => parseMeasurement(raw, options));
+    expect(result).toBeNull();
+    expect(work).toEqual({ scans: 0, tokens: 0, reads: 0, values: 0, lookups: 0 });
+    expect(parseOnce(` ${raw}`, options)).toBeNull();
+  });
+
+  it.each([
+    ['about "5′11″"', {}],
+    ['ft five eleven and (70 kg)', { type: 'height' }],
+    ['m: "one and eighty" cm', {}],
+    ["m: 'one and eighty' cm", {}],
+    ['ft "twenty and one" in', {}],
+    ["ft 'twenty and one' in", {}],
   ] as const)('rejects %s with %j in bounded work', (raw, options: ParseOptions) => {
     expect(parseOnce(raw, options)).toBeNull();
   });

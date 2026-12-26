@@ -3,23 +3,22 @@ import { ALL_NAMES, oneEdit } from './units';
 
 export const enum Bit {
   Word = 1,
-  Times = 2,
   And = 3,
-  I = 8,
-  Comma = 9,
-  Slash = 10,
-  Colon = 11,
-  Open = 12,
-  Close = 13,
-  Tall = 18,
-  Period = 20,
-  Am = 21,
-  Minus = 22,
-  Hyphen = 23,
-  My = 25,
-  About = 27,
-  Weigh = 28,
-  Im = 29,
+  Comma = 10,
+  Period = 11,
+  Hyphen = 15,
+  Slash = 16,
+  Colon = 17,
+  Open = 18,
+  Close = 19,
+  Im = 20,
+  Minus = 21,
+  Tall = 22,
+  I = 25,
+  Am = 26,
+  My = 27,
+  About = 28,
+  Weigh = 29,
 }
 
 export const enum K {
@@ -33,28 +32,28 @@ export const enum K {
   Point = 128,
   Spoken = 254,
   Numeric = 255,
-  I = 256,
-  Comma = 512,
-  Slash = 1024,
-  Colon = 2048,
-  Open = 4096,
-  Close = 8192,
+  Unit = 256,
+  Other = 512,
+  Comma = 1024,
+  Period = 2048,
+  Dash = 4096,
+  Is = 8192,
   Hash = 16384,
-  Is = 32768,
-  Other = 65536,
-  Unit = 131072,
-  Tall = 262144,
-  Dash = 524288,
-  Period = 1048576,
-  Am = 2097152,
-  Minus = 4194304,
-  Hyphen = 8388608,
-  Height = 16777216,
-  My = 33554432,
-  Weight = 67108864,
-  About = 134217728,
-  Weigh = 268435456,
-  Im = 536870912,
+  Hyphen = 32768,
+  Slash = 65536,
+  Colon = 131072,
+  Open = 262144,
+  Close = 524288,
+  Im = 1048576,
+  Minus = 2097152,
+  Tall = 4194304,
+  Height = 8388608,
+  Weight = 16777216,
+  I = 33554432,
+  Am = 67108864,
+  My = 134217728,
+  About = 268435456,
+  Weigh = 536870912,
 }
 
 export interface Known {
@@ -74,23 +73,23 @@ const FUZZY_NAMES = ALL_NAMES.split('|').flatMap(list =>
   })
 );
 
-const learn = (words: string, bit: Bit, shift = 0, value = (i: number): number => i): void =>
-  words
-    .split('|')
-    .forEach((word, i) => WORDS.set(word, { kind: 1 << (bit + shift * i), value: value(i) }));
-learn(NW, Bit.Word, 0, i => (i > 19 ? (i - 18) * 10 : i));
-learn('hundred|thousand', Bit.Times, 0, i => (i ? 1000 : 100));
+const learn = (words: string, bit: Bit, shift = 0): void =>
+  words.split('|').forEach((word, i) =>
+    WORDS.set(word, {
+      kind: word ? (i > 27 ? K.Times : 1 << (bit + shift * i)) : 0,
+      value: i > 19 && bit === Bit.Word ? (i > 28 ? 1000 : (i - 18) * 10) : i,
+    })
+  );
+learn(NW, Bit.Word);
 learn('about|around|roughly|approximately|approx.', Bit.About);
 learn(
-  "and|a|an|half|point|i|,|/|:|(|)|#|is|||tall||.|am|−||height|my|weight||weigh|i'm",
+  "and|a|an|half|point|||,|.||is|#||/|:|(|)|i'm|−|tall|height|weight|i|am|my||weigh",
   Bit.And,
   1
 );
 learn(' - | -|- |-', Bit.Hyphen);
-WORDS.set('', { kind: 0, value: 0 });
-learn('i’m', Bit.Im);
-learn(';|=|[|]', Bit.Slash, 1);
-learn('﹣', Bit.Minus);
+learn(';|=|[|]|i’m|﹣', Bit.Slash, 1);
+
 export const fuzzyWord = (word: string): Known | undefined =>
   WORDS.get(`~${word}`) ??
   WORDS.get(FUZZY_NAMES.find(name => word[0] === name[0] && oneEdit(word, name))!);

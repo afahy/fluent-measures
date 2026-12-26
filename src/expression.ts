@@ -1,4 +1,4 @@
-import { type Token, tokenize } from './tokenize';
+import { START, type Token, tokenize } from './tokenize';
 import type { MeasurementType, Unit } from './types';
 import { FACTOR, typeOf } from './units';
 import { Bit, K } from './words';
@@ -13,10 +13,15 @@ export type Parts = [first: Part, second: Part | undefined];
 export let at: Token;
 let pull: () => Token;
 
-export function scan<T>(input: string, fuzzy: boolean | undefined, run: (input: string) => T): T {
+export function scan<T>(
+  input: string,
+  fuzzy: boolean | undefined,
+  run: (input: string) => T
+): T | null {
   const from = at;
   const source = pull;
   try {
+    if (!START.test(input)) return null;
     at = { text: '', next: undefined } as Token;
     pull = tokenize(input, fuzzy);
     return run(input);
@@ -27,7 +32,7 @@ export function scan<T>(input: string, fuzzy: boolean | undefined, run: (input: 
   }
 }
 export const token = (ahead?: number, from = at): Token => {
-  const next = (from.next ??= pull());
+  const next = (from.next ||= pull());
   return ahead ? token(ahead - 1, next) : next;
 };
 export const kindAt = (ahead?: number): number => token(ahead).known.kind;
@@ -85,11 +90,10 @@ function readNumber(brief?: boolean): number {
     } else if (kind & (K.Number | K.Word)) {
       const spoken = kind & K.Word ? value : 0;
       if (count) {
-        if (count < 2 && last > 0 && last < 10 && spoken > 19) {
+        if (count === 1 && last && last < 10 && spoken > 19) {
           current *= 100;
           hundred = true;
-        } else if (scale ? value >= scale : last % 10 || last < 10 || value <= 0 || value >= 10)
-          break;
+        } else if (scale ? value >= scale : last % 10 || !last || !value || value >= 10) break;
       }
       current += value;
       last = spoken;

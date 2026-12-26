@@ -5,14 +5,16 @@ const fraction = (text: string, whole = '', n: string, d: string): string => {
   const value = String(+whole + +n / +d);
   return +n < +d && !text.includes('.') && !value.includes('e') ? value : 'x';
 };
-const GATE = /,\d|\d\/|[a-z]\.?\d|[^ -~‐-‘“′″]| {2}|['′]{2}|fourty|ninty/;
+const GATE = /,\d|\d\/|[emrst]\.?\d|[^ -~‐-‘“′″]| {2}|['′]{2}|fourty|ninty/;
+export const START = /^(?![a-z.]$|['"]\w|n[^iｉ])[^-+?u‐-‟]/i;
+
 const TYPOS = /\b(?:fourty|ninty)\b/g;
 type Replacement = string | ((...matches: string[]) => string);
 type Rule = readonly [pattern: RegExp, replacement: Replacement, guard?: RegExp];
 type ReplaceRule = (pattern: RegExp, replacement: Replacement) => string;
 const RULES: readonly Rule[] = [
   [/[！-～㎝㎏]+/g, (form: string): string => form.normalize('NFKC')],
-  [/\s+/g, ' ', /\s\s|[^\S ]/],
+  [/\s+/g, ' ', / {2}|[^\S ]/],
   [/ʺ/g, '″'],
   [/[´ʹ]/g, '′'],
   [TYPOS, (word: string): string => (word[0] === 'f' ? 'forty' : 'ninety')],
@@ -47,7 +49,7 @@ const RULES: readonly Rule[] = [
 ];
 
 const PIECE = patterns.PIECE;
-const DASH = /\p{Dash}/u;
+const DASH = patterns.DASH;
 
 const enum Scan {
   Context = 1000,
