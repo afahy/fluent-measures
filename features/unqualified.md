@@ -35,8 +35,9 @@ words, Unicode digits and other padding. Check the work counts in
 
 The batch parsers prepare the parser once per batch. In
 `tests/parseMeasurement.callIsolation.test.ts`, `175` checks regular expression
-reuse on the fast path. A leading space in ` 175` makes the general parser trim
-the input and tokenize `175`, so the same test checks tokenizer reuse across rows.
+reuse on the fast path. With a leading space in ` 175`, the general parser checks
+the raw prefix before trimming the input and tokenizing `175`. The test records
+regular expressions used on both strings to catch allocations on either step.
 See `tests/parseMeasurements.test.ts` for numbers padded to the input limit.
 The default unit cases in `bench/batch.bench.ts` and `bench/worstCase.bench.ts`
 measure the fast path on a 10,000-row import and a valid 1,000-character number.

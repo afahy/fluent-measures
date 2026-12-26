@@ -120,6 +120,23 @@ describe(`batch full corpus (${corpusInputs.length} items)`, () => {
   }
 });
 
+const shortInvalid = ['x', 'g', 'oz', 'x1', '..', '.', '0x10', 'n', 'zz', 'hello', 'abc', 'r'];
+for (const [name, samples] of [
+  ['short invalid fields', shortInvalid],
+  ['short invalid fields without digits', shortInvalid.filter(field => !/\d/.test(field))],
+] as const) {
+  const batch = makeBatch(samples, 10_000);
+  describe(`batch ${name} (10000 items)`, () => {
+    bench(
+      'parseMeasurement loop',
+      () => {
+        loopParse(batch);
+      },
+      OPTIONS
+    );
+  });
+}
+
 const unitlessBatch = makeBatch(
   ['72', '180', '75', '172.5', '70.25', '190', '170.9', '60,5', '86', '198.25'],
   10_000

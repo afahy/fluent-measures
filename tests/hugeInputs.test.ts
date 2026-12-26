@@ -70,6 +70,7 @@ describe('inputs of millions of characters in the built package', () => {
       [
         ["'я'.repeat(4_300_000)", null],
         ["'”' + 'a'.repeat(4_300_000)", null],
+        ["' ”' + 'a'.repeat(4_300_000)", null],
         ["'a' + '0'.repeat(8_500_000) + '′'", null],
         ["'5 kg ' + 'ā'.repeat(4_300_000)", null],
       ],
@@ -78,6 +79,7 @@ describe('inputs of millions of characters in the built package', () => {
       'digits',
       [
         ["'”' + '1'.repeat(8_600_000)", null],
+        ["' ”' + '1'.repeat(8_600_000)", null],
         ["'0'.repeat(8_500_000) + '5′'", '5 ft'],
         ["'０'.repeat(8_500_000) + '5 kg'", '5 kg'],
         ["'0'.repeat(8_500_000) + '5㎏'", '5 kg'],

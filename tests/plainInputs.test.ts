@@ -17,6 +17,7 @@ const PARITY_RUNS = {
 };
 
 const NO_SCAN_FORMS = [
+  '.',
   '-5 ft',
   '5’11”',
   '72,5 kg',

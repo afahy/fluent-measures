@@ -1076,7 +1076,7 @@ describe('a parse inside a patched RegExp.prototype.exec', () => {
     raw => {
       const patterns = new Set<RegExp>();
       RegExp.prototype.exec = function (text): RegExpExecArray | null {
-        if (text === '175') patterns.add(this);
+        if (text === raw || text === '175') patterns.add(this);
         return execute.call(this, text);
       };
       let first: number;

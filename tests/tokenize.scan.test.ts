@@ -338,6 +338,27 @@ describe('tokenize: words, marks and numbers', () => {
     expect(WORDS.get('')?.kind).toBe(0);
   });
 
+  it('assigns the multiplier mask only to hundred and thousand', () => {
+    const multipliers = [...WORDS].filter(([, token]) => token.kind & K.Times);
+    expect(multipliers.map(([word, token]) => [word, token.value])).toEqual([
+      ['hundred', 100],
+      ['thousand', 1000],
+    ]);
+  });
+
+  it('preserves the positions of labels and pronouns in the primary token table', () => {
+    const [tokens] = readTokens('tall height weight i am my weigh');
+    expect(tokens.map(token => K.And << token.value)).toEqual([
+      K.Tall,
+      K.Height,
+      K.Weight,
+      K.I,
+      K.Am,
+      K.My,
+      K.Weigh,
+    ]);
+  });
+
   it.each([
     ['/', ';', K.Slash],
     [':', '=', K.Colon],

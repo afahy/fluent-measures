@@ -4,6 +4,8 @@ import { hyphenJoins, readTokens, tokenTags } from './tokenView';
 
 describe('tokenize: character forms', () => {
   it.each([
+    ['x1', ['x1'], 0],
+    ['0x10', ['0', 'x10'], 0],
     ['１８０ｃｍ', ['180', 'cm'], 1],
     ['70\u00a0kg', ['70', 'kg'], 2],
   ] as const)('stops searching for rewrites once %j is normalized', (raw, expected, limit) => {
@@ -19,6 +21,16 @@ describe('tokenize: character forms', () => {
     expect(texts).toEqual(expected);
     expect(searches).toBeLessThanOrEqual(limit);
   });
+
+  it.each(["i'm", 'ft', 'foot', 'feet', 'm', 'meter', 'metre', 'meters', 'metres'])(
+    'splits %s before adjacent digits with or without a period',
+    word => {
+      expect(readTokens(`${word}5`)[1]).toEqual([word, '5']);
+      expect(readTokens(`${word}.5`)[1]).toEqual(
+        word === "i'm" ? [word, '.', '5'] : [`${word}.`, '5']
+      );
+    }
+  );
 
   it.each([21, 22])('bounds normalization rechecks at %i characters', length => {
     const digits = '1'.padStart(length - 3, '0');

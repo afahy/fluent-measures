@@ -23,10 +23,21 @@ describe('early rejection', () => {
     'Unknown',
     'undefined',
     '?',
+    'x',
+    'g',
+    'n',
+    'r',
+    'I',
+    'm',
+    '.',
     '-5 ft',
     '+5 ft',
     '‐5 ft',
+    '‑5 ft',
+    '‒5 ft',
+    '–5 ft',
     '—',
+    '―5 ft',
     '"5\'11"',
     '"5′11″"',
     "'5′11″'",
@@ -34,15 +45,20 @@ describe('early rejection', () => {
     '“180 cm”',
     '“5′11″”',
     '‘5’ 11″',
+    '’5 ft',
+    '”5 ft',
     '„5 ft 11”',
     '‚5 ft 11’',
     '‟5 kg',
-  ])('rejects %j before tokenizing', raw => {
-    expect.assertions(6);
+  ])('rejects %j before tokenizing and after a leading space', raw => {
+    expect.assertions(12);
     for (const options of [{ fuzzy: false }, { fuzzy: true }, { maxLength: Infinity }]) {
       const [result, work] = countWork(() => parseMeasurement(raw, options));
       expect(result).toBeNull();
       expect(work).toEqual({ scans: 0, tokens: 0, reads: 0, values: 0, lookups: 0 });
+      const [padded, paddedWork] = countWork(() => parseMeasurement(` ${raw}`, options));
+      expect(padded).toBeNull();
+      expect(paddedWork.scans).toBe(1);
     }
   });
 
@@ -55,6 +71,15 @@ describe('early rejection', () => {
     ["'=6", 6, 'ft'],
   ] as const)('keeps %j available to the grammar', (raw, value, unit) => {
     expect(parseMeasurement(raw, { fuzzy: true })).toMatchObject({ value, unit });
+  });
+
+  it.each([
+    ['5', 5],
+    ['５', 5],
+    ['½', 0.5],
+    ['one', 1],
+  ] as const)('keeps a bare number in %j with a default unit', (raw, value) => {
+    expect(parseMeasurement(raw, { defaultUnit: 'kg' })).toMatchObject({ value, unit: 'kg' });
   });
 
   it('rejects a long quoted field without retaining it as the last match', () => {

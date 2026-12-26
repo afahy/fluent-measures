@@ -26,16 +26,27 @@ Unknown fields, arbitrary prose and fragments reject the whole entry.
 
 ### Early rejection
 
-After the numeric fast path, `scan` checks at most two raw characters before
-creating the tokenizer. It can reject an empty field, a leading ASCII plus or minus
-sign, a question mark, a dash or quote in U+2010 through U+201F, or a word
-starting with `u`. For `n` followed by another character, keep both ordinary
-and full-width `i` in either case so mixed-width forms of `nine` still work.
+After the numeric fast path, `scan` reuses the `START` pattern to check at most
+two raw characters before creating the tokenizer. An empty field, a lone ASCII
+letter or a lone period cannot supply a number. Keep single digits and fractions
+available for `defaultUnit`, including full-width digits.
+
+The same check rejects a leading ASCII plus or minus sign, a question mark, a
+dash or quote in U+2010 through U+201F, or a word starting with `u`. For `n`
+followed by another character, keep both ordinary and full-width `i` in either
+case so mixed-width forms of `nine` still work.
 
 A straight quote followed by an ASCII word character cannot be a unit label.
 Keep other quote prefixes available for labels such as `": 5` and `'=6`.
-Leading whitespace still goes through the tokenizer. Check these boundaries
+Leading whitespace still goes through the tokenizer. `tests/leadingRejectWork.test.ts`
+checks the same invalid fields with and without a leading space. Both forms
+return `null`, and only the padded form starts a scan. `tests/hugeInputs.test.ts`
+also checks both forms with millions of letters and digits. Check these boundaries
 when adding a unit, a number word or an introduction.
+
+`bench/batch.bench.ts` measures short invalid fields with and without the rows
+containing digits. This separates the cost of recognizing a short word from
+the cost of checking for compact measurements.
 
 ## How to verify it
 

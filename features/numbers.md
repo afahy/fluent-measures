@@ -88,12 +88,23 @@ opening bracket immediately before its closing bracket in both lists. The parser
 uses their positions to distinguish parentheses from square brackets. Check the
 aliases in `tests/tokenize.scan.test.ts` when editing these lists.
 
+The number words in `NW` run from zero through nineteen, then twenty through
+ninety in tens, followed by the multipliers hundred and thousand. The table
+assigns values and masks in one pass. Positions 20 through 28 represent 20
+through 100 in steps of ten. Position 29 represents 1,000. Only this list reaches
+the index of `hundred` (28). Keep all other lists shorter so their tokens retain
+their own masks and positions. `tests/tokenize.scan.test.ts` checks both properties.
+
 In a written number, `thousands` holds the completed group and starts at zero.
 The first `thousand` always contributes a positive value because an omitted or zero
 multiplier defaults to one. That makes the value itself enough to detect a repeated
 `thousand`. Each side of it may have its own `hundred`.
 
-`GATE` checks whether normalization might change the text. After a replacement
+`GATE` checks whether normalization might change the text. Before a digit or
+a period followed by a digit, only the endings of `I'm`, `ft`, `foot`, `feet`,
+`m`, `meter`, `metre` and their supported plurals can trigger the compact form
+rule. Other ASCII endings such as the `x` in `0x10` need no rewrite. The separate
+Unicode check covers forms with a long s (U+017F). After a replacement
 leaves fewer than 22 characters, the scanner repeats that check and stops if no
 rule can apply. Keep the check in sync with the rules in `src/tokenize.ts`.
 The tests in `tests/tokenize.forms.test.ts` cover this boundary and cases where

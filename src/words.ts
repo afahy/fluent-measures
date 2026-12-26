@@ -3,11 +3,10 @@ import { ALL_NAMES, oneEdit } from './units';
 
 export const enum Bit {
   Word = 1,
-  Times = 2,
   And = 3,
   Comma = 10,
-  Hyphen = 11,
-  Period = 15,
+  Period = 11,
+  Hyphen = 15,
   Slash = 16,
   Colon = 17,
   Open = 18,
@@ -36,11 +35,11 @@ export const enum K {
   Unit = 256,
   Other = 512,
   Comma = 1024,
-  Hyphen = 2048,
+  Period = 2048,
   Dash = 4096,
   Is = 8192,
   Hash = 16384,
-  Period = 32768,
+  Hyphen = 32768,
   Slash = 65536,
   Colon = 131072,
   Open = 262144,
@@ -74,17 +73,17 @@ const FUZZY_NAMES = ALL_NAMES.split('|').flatMap(list =>
   })
 );
 
-const learn = (words: string, bit: Bit, shift = 0, value = (i: number): number => i): void =>
-  words
-    .split('|')
-    .forEach((word, i) =>
-      WORDS.set(word, { kind: word ? 1 << (bit + shift * i) : 0, value: value(i) })
-    );
-learn(NW, Bit.Word, 0, i => (i > 19 ? (i - 18) * 10 : i));
-learn('hundred|thousand', Bit.Times, 0, i => (i ? 1000 : 100));
+const learn = (words: string, bit: Bit, shift = 0): void =>
+  words.split('|').forEach((word, i) =>
+    WORDS.set(word, {
+      kind: word ? (i > 27 ? K.Times : 1 << (bit + shift * i)) : 0,
+      value: i > 19 && bit === Bit.Word ? (i > 28 ? 1000 : (i - 18) * 10) : i,
+    })
+  );
+learn(NW, Bit.Word);
 learn('about|around|roughly|approximately|approx.', Bit.About);
 learn(
-  "and|a|an|half|point|||,|||is|#|.|/|:|(|)|i'm|−|tall|height|weight|i|am|my||weigh",
+  "and|a|an|half|point|||,|.||is|#||/|:|(|)|i'm|−|tall|height|weight|i|am|my||weigh",
   Bit.And,
   1
 );
