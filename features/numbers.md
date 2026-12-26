@@ -42,11 +42,12 @@ Without a default it returns `null` before any conversion. Short inputs use `tes
 The scalar and feet-and-inches alternatives share one leading integer. Keeping
 that integer outside the alternatives avoids scanning a long run of leading
 zeroes again when the parser reaches the inches. For inputs over 22 characters,
-`exec` captures the integer and the optional decimal part. `longNumberEnd` treats
-a missing decimal part as an empty string and adds the two lengths.
-It also clears the last regex match for inputs over 1,000 characters. Keeping
-this work in `longNumberEnd` lets Node 24 inline the short path in columnar
-batches. Check decimal numbers both with and without an explicit unit.
+`longNumberEnd` runs `exec` and returns zero on a miss. A match always has at
+least one integer digit, so the sum of the integer and decimal lengths is
+positive. The helper clears the last regex match for inputs over 1,000 characters.
+Keeping that work and native decimal conversion in separate helpers lets Node 24
+inline the short path. Check `6 ft`, `150 lbs`, uncached weight conversion and
+normalized height batches alongside decimals with and without an explicit unit.
 Multiplying the length of the number by
 `1e15` gives a starting value that selects native conversion. The pattern has no
 shared cursor, so a nested parse cannot change where the outer number ends.

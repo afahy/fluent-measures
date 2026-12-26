@@ -14,11 +14,6 @@ import { K } from './words';
 const PLAIN =
   /^(\d+)(?:(,\d\d?|\.\d+)? ?(?:lbs?|ft|c?m|kg|in)?|(?:['’]| ?ft) ?(?!0*$)0*(?:\d|1[01])(?:["”]| ?in)?)$/i;
 
-const longNumberEnd = ([input, integer, decimal = '']: RegExpExecArray): number => {
-  if (input.length > 1000) /$/.test('');
-  return integer.length + decimal.length;
-};
-
 const NO_OPTIONS = Object.create(null) as CreateMeasurementParserOptions;
 function fail(message: string, Type: ErrorConstructor = TypeError): never {
   throw Type(message);
@@ -36,6 +31,8 @@ interface PreparedParser {
   (input: string): ParsedValue | null;
   (input: string, compact: true): ColumnRow | null;
 }
+
+const nativeValue = (input: string, end: number): number => +input.slice(0, end).replace(',', '.');
 
 function prepare(options: ParseOptions | null = NO_OPTIONS): [PreparedParser, number] {
   if (typeof options !== 'object' || !options || Array.isArray(options))
@@ -104,8 +101,8 @@ function prepare(options: ParseOptions | null = NO_OPTIONS): [PreparedParser, nu
   function parse(input: string, compact: true): ColumnRow | null;
   function parse(input: string, compact?: true): ColumnRow | null {
     if (typeof input !== 'string' || input.length > maxLength) return null;
-    let longMatch: RegExpExecArray | null | undefined;
-    if (input.length > 22 ? (longMatch = PLAIN.exec(input)) : PLAIN.test(input)) {
+    let i = 0;
+    if (input.length > 22 ? (i = longNumberEnd(input)) : PLAIN.test(input)) {
       const CASE_BIT = 32;
       const ZERO = 48;
       const NINE = 9;
@@ -117,7 +114,6 @@ function prepare(options: ParseOptions | null = NO_OPTIONS): [PreparedParser, nu
       const INCHES_AND_UNIT = 5;
 
       let unit = defaultUnit;
-      let i = longMatch ? longNumberEnd(longMatch) : 0;
       let scale = 0;
       let value = i * PRECISION_LIMIT;
       for (; i < input.length; i++) {
@@ -132,10 +128,7 @@ function prepare(options: ParseOptions | null = NO_OPTIONS): [PreparedParser, nu
         }
       }
       if (!unit || (only && typeOf(unit) !== only)) return null;
-      value =
-        value + scale < PRECISION_LIMIT
-          ? value / (scale || 1)
-          : +input.slice(0, i).replace(',', '.');
+      value = value + scale < PRECISION_LIMIT ? value / (scale || 1) : nativeValue(input, i);
 
       const first = { value, unit };
       if (compact && !normalizedUnit && unit !== 'ft')
@@ -156,6 +149,14 @@ function prepare(options: ParseOptions | null = NO_OPTIONS): [PreparedParser, nu
     return scan(input, fuzzy, general);
   }
   return [parse, maxLength];
+}
+
+function longNumberEnd(input: string): number {
+  const match = PLAIN.exec(input);
+  if (!match) return 0;
+  if (input.length > 1000) /$/.test('');
+  const [, integer, decimal = ''] = match;
+  return integer.length + decimal.length;
 }
 
 const DEFAULT = prepare();
