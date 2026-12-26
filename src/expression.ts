@@ -32,8 +32,8 @@ export function scan<T>(
   }
 }
 export const token = (ahead?: number, from = at): Token => {
-  const next = (from.next ||= pull());
-  return ahead ? token(ahead - 1, next) : next;
+  from = from.next ||= pull();
+  return ahead ? token(ahead - 1, from) : from;
 };
 export const kindAt = (ahead?: number): number => token(ahead).known.kind;
 const advance = (): Token => (at = token());
@@ -184,7 +184,7 @@ function readPart(bareUnit?: Unit): Part | undefined {
     if (token().text === '-' && kindAt(1) & K.Unit && /\w/.test(token(1).text)) advance();
     unit = readUnit() || (value > 0 && (after.text || !kindAt()) ? bareUnit : undefined);
   }
-  return unit && { value, unit };
+  if (unit) return { value, unit };
 }
 
 export const ended = (from: Token = at): boolean => from.text.slice(-1) === '.';

@@ -25,18 +25,17 @@ export const COMPACT = new RegExp(
 
 export const COMMAS = new RegExp(`[${LETTER}_][\\d.${FR}]*,|[.,]?\\d(?:[\\d.,]*\\d)?`, 'g');
 
-export const FRACTIONS = new RegExp(`(?<![\\d/.])(?:${NUM} ?)?([${FR}])(\\d+)?`, 'g');
+export const FRACTIONS = new RegExp(`(?<![\\d/.])(?:${NUM} ?)?[${FR}]\\d*`, 'g');
 
-export const VULGAR = new RegExp(`[${FR}]`);
+const SPECIAL = " {2}|['′]{2}|fourty|ninty";
+export const GATE = new RegExp(`(?<=\\d)/|[,emrst]\\.?\\d|[^ -~‐-‘“′″]|${SPECIAL}`);
+export const EARLY = new RegExp(`[^ -~${FR}⁄′″]|${SPECIAL}`);
 
 export const RATIO = new RegExp(
   `(?<![\\d/⁄.])(?:${NUM} |(?<![${LETTER}'"′″] ?(?:\\/? {2})?))${NUM}[/⁄]${NUM}(?![\\d/⁄])`,
   'g'
 );
 
-export const PIECE = new RegExp(
-  ` ?- ?| #|i['’]m\\b|[${LETTER}_][\\wſ]*\\.?|[\\d.]+|[^ ][\\udc00-\\udfff]?|$`,
-  'g'
-);
+export const PIECE = / ?- ?| #|i['’]m\b|[a-zſ_][\wſ]*\.?|[\d.]+|[^ ][\udc00-\udfff]?/g;
 
 export const DASH = /^\p{Dash}$/u;

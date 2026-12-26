@@ -1,6 +1,6 @@
 # Numbers
 
-<!-- cspell:ignore fourty ninty -->
+<!-- cspell:ignore fourty ninty NFKC -->
 
 ## What it does
 
@@ -104,11 +104,22 @@ multiplier defaults to one. That makes the value itself enough to detect a repea
 a period followed by a digit, only the endings of `I'm`, `ft`, `foot`, `feet`,
 `m`, `meter`, `metre` and their supported plurals can trigger the compact form
 rule. Other ASCII endings such as the `x` in `0x10` need no rewrite. The separate
-Unicode check covers forms with a long s (U+017F). After a replacement
-leaves fewer than 22 characters, the scanner repeats that check and stops if no
-rule can apply. Keep the check in sync with the rules in `src/tokenize.ts`.
-The tests in `tests/tokenize.forms.test.ts` cover this boundary and cases where
-one replacement enables another.
+Unicode check covers forms with a long s (U+017F). At an ASCII slash, the scanner
+checks the preceding character for a digit. After a replacement leaves fewer
+than 22 characters, the scanner repeats the check and stops if no rule can apply.
+
+When `GATE` finds a possible rewrite, `EARLY` checks whether the scanner needs
+the first eight rules. Printable ASCII, single prime marks, the fraction slash
+and the supported fraction glyphs can start at `COMPACT`, unless the input
+contains repeated spaces, paired inch marks or a spelling on the fuzzy number
+list. Keep `LATE` aligned with the index of that rule. Check the search
+counts and cases where one replacement enables another in
+`tests/tokenize.forms.test.ts`.
+
+The fraction pattern consumes any digits immediately after the glyph. An
+ASCII digit stays one character under NFKC, so it identifies an invalid suffix
+such as the `2` in `5½2`. Each supported glyph expands to a numerator, a
+fraction slash and a denominator. Use the entire denominator for `⅒`.
 
 The global `PIECE` pattern runs outside Unicode mode so V8 can read long word and
 digit runs without exhausting the regex stack. Its fallback takes one code unit
@@ -118,10 +129,10 @@ low surrogate after a punctuation mark can join that mark in one invalid token.
 cannot join two measurements. See `tests/tokenize.scan.test.ts` and
 `tests/hugeInputs.test.ts`.
 
-`PIECE` scans the normalized text from an absolute position. Its final `$`
-alternative matches at the end, including after trailing spaces. The starting
-position must stay within the text. A global regex started past the end would
-reset `lastIndex` to zero. When a window grows, the scanner reads the previous
+`PIECE` scans the normalized text from an absolute position. The scanner trims
+the input before taking a window. At the end of the text it returns the empty
+token directly, even if the parser asks for more lookahead. A failed global
+match would reset `lastIndex` to zero. When a window grows, the scanner reads the previous
 token again from its saved start. It reserves 1,000 characters of context at
 the end of each partial window and expands the window before reading tokens
 if that context contains a run of 99 digits, periods or commas. This keeps a

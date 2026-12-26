@@ -114,6 +114,12 @@ describe('mutation shard boundaries', () => {
     });
   });
 
+  it('keeps the tokenizer split when read is an arrow function', () => {
+    const arrow = tokenizer.replace('function read() {}', 'const read = () => {};');
+    const ranges = source => shards.map(shard => selection(shard, 'src/tokenize.ts', source));
+    expect(ranges(arrow)).toEqual(ranges(tokenizer));
+  });
+
   it('follows the top-level grammar boundaries after helpers move', () => {
     const selected = Object.fromEntries(
       shards.map(shard => [shard, selection(shard, 'src/expression.ts', grammar)])

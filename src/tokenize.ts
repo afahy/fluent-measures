@@ -3,9 +3,9 @@ import { fuzzyWord, K, type Known, WORDS } from './words';
 
 const fraction = (text: string, whole = '', n: string, d: string): string => {
   const value = String(+whole + +n / +d);
-  return +n < +d && !text.includes('.') && !value.includes('e') ? value : 'x';
+  return +n < +d && !value.includes('e') && !text.includes('.') ? value : 'x';
 };
-const GATE = /,\d|\d\/|[emrst]\.?\d|[^ -~‐-‘“′″]| {2}|['′]{2}|fourty|ninty/;
+const GATE = patterns.GATE;
 export const START = /^(?![a-z.]$|['"]\w|n[^iｉ])[^-+?u‐-‟]/i;
 
 const TYPOS = /\b(?:fourty|ninty)\b/g;
@@ -38,18 +38,19 @@ const RULES: readonly Rule[] = [
   [/ (?=\d+ ↉)/g, '  '],
   [
     patterns.FRACTIONS,
-    (match: string, whole: string | undefined, char: string, after?: string): string => {
-      if (after || match.includes('.')) return 'x.';
-      const decomposed = char.normalize('NFKD');
-      return fraction(match, whole, decomposed[0], decomposed.slice(2));
+    (match: string, whole?: string): string => {
+      const decomposed = match.slice(-1).normalize('NFKC');
+      return decomposed.length > 1 && !match.includes('.')
+        ? fraction(match, whole, decomposed[0], decomposed.slice(2))
+        : 'x.';
     },
-    patterns.VULGAR,
   ],
-  [patterns.RATIO, fraction, /[/⁄]/],
+  [patterns.RATIO, fraction],
 ];
 
+const LATE = RULES.slice(8);
+const EARLY = patterns.EARLY;
 const PIECE = patterns.PIECE;
-const DASH = patterns.DASH;
 
 const enum Scan {
   Context = 1000,
@@ -62,27 +63,27 @@ export interface Token {
   next: Token | undefined;
 }
 
-function read(text: string, fuzzy?: boolean): Known {
+const read = (text: string, fuzzy?: boolean): Known => {
   const known = WORDS.get(text);
   if (known) return known;
   const value = +text;
   return value >= 0
     ? { kind: K.Number, value }
-    : (fuzzy && fuzzyWord(text)) || { kind: DASH.test(text) ? K.Dash : K.Other, value };
-}
+    : (fuzzy && fuzzyWord(text)) || { kind: patterns.DASH.test(text) ? K.Dash : K.Other, value };
+};
 
 export function tokenize(input: string, fuzzy?: boolean): () => Token {
   const trimmed = input.trim();
   let size: number = Scan.Context;
   let settled = -1;
-  let from: number;
+  let from = 0;
   let end = 0;
   let text: string;
-  const seek = (): RegExpExecArray | null => {
+  const seek = (): string => {
     const index = PIECE.lastIndex;
     try {
       PIECE.lastIndex = from;
-      return PIECE.exec(text);
+      return PIECE.exec(text)![0];
     } finally {
       end = PIECE.lastIndex;
       PIECE.lastIndex = index;
@@ -93,7 +94,7 @@ export function tokenize(input: string, fuzzy?: boolean): () => Token {
       size *= Scan.Growth;
       text = trimmed.slice(0, size).toLowerCase();
       if (GATE.test(text))
-        for (const [pattern, replacement, guard = pattern] of RULES) {
+        for (const [pattern, replacement, guard = pattern] of EARLY.test(text) ? RULES : LATE) {
           const index = pattern.lastIndex;
           try {
             if ((fuzzy || pattern !== TYPOS) && text.search(guard) >= 0) {
@@ -113,7 +114,7 @@ export function tokenize(input: string, fuzzy?: boolean): () => Token {
       if (end) seek();
     }
     from = end;
-    const piece = seek()![0];
+    const piece = from < text.length ? seek() : '';
     let known = read(piece, fuzzy);
     if (known.kind & K.Other && /[^.]\.$/.test(piece)) {
       const word = piece.slice(0, -1);

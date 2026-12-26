@@ -11,6 +11,10 @@ const PARSES = 100;
 const EXAMPLES: [input: string, options?: ParseOptions][] = [
   ['6 ft'],
   ['150 lbs'],
+  ['5½ ft'],
+  ['5 1/2 ft'],
+  ['5′ 11½″'],
+  ['1,234 lbs'],
   ['five foot ten', { type: 'height' }],
   ['eighty kilograms', { type: 'weight' }],
   ['5\' 11"', { type: 'height', normalizedUnit: 'cm' }],
@@ -23,7 +27,7 @@ const EXAMPLES: [input: string, options?: ParseOptions][] = [
   ['I drink 8 oz of water, weight 180 lbs'],
 ];
 
-describe(`README.md and PARSING.md examples, ${PARSES} parses`, () => {
+describe(`Typical measurements, ${PARSES} parses`, () => {
   for (const [input, options] of EXAMPLES) {
     bench(
       [input, ...(options ? [JSON.stringify(options)] : [])].join(' '),

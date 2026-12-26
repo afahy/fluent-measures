@@ -89,7 +89,8 @@ function prepare(
     }
 
     const one = assemble(input, expression(0, defaultUnit));
-    if (!one || !kindAt()) return !only || one?.type === only ? one : null;
+    if (!one) return null;
+    if (!kindAt()) return !only || one.type === only ? one : null;
     const bracket = kindAt() & K.Open;
     if (!only || !(bracket || skip(K.Comma | K.Slash | K.And))) return null;
     const other = assemble(input, expression(bracket));

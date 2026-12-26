@@ -942,6 +942,8 @@ describe('a parse inside a patched RegExp.prototype.exec', () => {
     ['five’', 'two’', '5 ft from 1', '2 ft from 1'],
     ['5´ 11"', '6´ 3"', '71 in from 2', '75 in from 2'],
     ['70ʺ', '62ʺ', '70 in from 1', '62 in from 1'],
+    ['5½ ft', '2⅒ kg', '5.5 ft from 1', '2.1 kg from 1'],
+    ['1 3/4 lb', '11⁄16 in', '1.75 lb from 1', '0.6875 in from 1'],
     ['ft:5 10 ↉/20', 'ft:4 10 ↉/20', '60.5 in from 2', '48.5 in from 2'],
   ])(
     'advances past each match when normalization of %j re-enters',

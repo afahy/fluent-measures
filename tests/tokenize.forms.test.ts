@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { PIECE } from '../src/patterns';
+import { tokenize } from '../src/tokenize';
 import { parseWithin, underStryker } from './timing';
 import { hyphenJoins, readTokens, tokenTags } from './tokenView';
 
@@ -8,6 +10,12 @@ describe('tokenize: character forms', () => {
     ['0x10', ['0', 'x10'], 0],
     ['１８０ｃｍ', ['180', 'cm'], 1],
     ['70\u00a0kg', ['70', 'kg'], 2],
+    ['5½ ft', ['5.5', 'ft'], 4],
+    ['5′ 11⅒″', ['5', '′', '11.1', '″'], 4],
+    ['5 11/16 in', ['5.6875', 'in'], 5],
+    ['1⁄2 kg', ['0.5', 'kg'], 5],
+    ['1,234 lbs', ['1234', 'lbs'], 2],
+    ['5ft11', ['5', 'ft', '11'], 1],
   ] as const)('stops searching for rewrites once %j is normalized', (raw, expected, limit) => {
     const search = vi.spyOn(String.prototype, 'search');
     let texts: string[];
@@ -20,6 +28,27 @@ describe('tokenize: character forms', () => {
     }
     expect(texts).toEqual(expected);
     expect(searches).toBeLessThanOrEqual(limit);
+  });
+
+  it.each([
+    ['', []],
+    ['  ', []],
+    ['five feet', ['five', 'feet']],
+    [' 5½ ft ', ['5.5', 'ft']],
+    ['5 1/2 ft\n', ['5.5', 'ft']],
+  ] as const)('returns the end token repeatedly without scanning past %j', (input, expected) => {
+    const pull = tokenize(input);
+    const matches = vi.spyOn(RegExp.prototype, 'exec');
+    let pieces: string[];
+    let scans: number;
+    try {
+      pieces = Array.from({ length: expected.length + 2 }, () => pull().text);
+      scans = matches.mock.contexts.filter(pattern => pattern === PIECE).length;
+    } finally {
+      matches.mockRestore();
+    }
+    expect(pieces).toEqual([...expected, '', '']);
+    expect(scans).toBe(expected.length);
   });
 
   it.each(["i'm", 'ft', 'foot', 'feet', 'm', 'meter', 'metre', 'meters', 'metres'])(
