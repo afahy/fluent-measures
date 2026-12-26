@@ -90,7 +90,7 @@ function readNumber(brief?: boolean): number {
     } else if (kind & (K.Number | K.Word)) {
       const spoken = kind & K.Word ? value : 0;
       if (count) {
-        if (count === 1 && last && last < 10 && spoken > 19) {
+        if (count === 1 && spoken > 19 && last && last < 10) {
           current *= 100;
           hundred = true;
         } else if (scale ? value >= scale : last % 10 || !last || !value || value >= 10) break;

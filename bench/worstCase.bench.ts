@@ -62,6 +62,15 @@ describe(`inputs at maxLength, ${PARSES} parses`, () => {
     OPTIONS
   );
 
+  const paddedWeight = 'about ' + '5  kg'.padStart(MAX_LENGTH - 'about '.length, '0');
+  bench(
+    'zero-padded weight with repeated spaces before the unit',
+    () => {
+      for (let parse = 0; parse < PARSES; parse++) parseMeasurement(paddedWeight);
+    },
+    OPTIONS
+  );
+
   const decimal = `5.${'0'.repeat(MAX_LENGTH - 6)}1 cm`;
   bench(
     'valid decimal',
@@ -85,6 +94,8 @@ describe(`inputs at maxLength, ${PARSES} parses`, () => {
     '180 lbs, ',
     'one hundred ',
     '1½ ',
+    '5.5½ ',
+    '½1 ',
     '1’',
     '−a',
     ';a-1',

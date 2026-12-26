@@ -905,6 +905,27 @@ describe('numeric properties on built-in prototypes', () => {
   });
 });
 
+it.each([
+  ['5.5½ ft', null, 0],
+  ['5½2 ft', null, 0],
+  ['5.5½ '.repeat(200), null, 0],
+  ['½1 '.repeat(333), null, 0],
+  ['5½ ft', '5.5 ft from 1', 1],
+  ['2⅒ kg', '2.1 kg from 1', 1],
+] as const)('normalizes only usable fraction glyphs in case %#', (raw, expected, count) => {
+  const normalize = vi.spyOn(String.prototype, 'normalize');
+  let result: Result;
+  let calls: number;
+  try {
+    result = parseMeasurement(raw);
+    calls = normalize.mock.calls.length;
+  } finally {
+    normalize.mockRestore();
+  }
+  expect(summary(result)).toBe(expected);
+  expect(calls).toBe(count);
+});
+
 describe('a parse inside a patched RegExp.prototype.exec', () => {
   const execute = Object.getOwnPropertyDescriptor(RegExp.prototype, 'exec')!.value as (
     this: RegExp,
@@ -1071,6 +1092,26 @@ describe('a parse inside a patched RegExp.prototype.exec', () => {
       () => parseMeasurement(`5.${'0'.repeat(994)}1 cm`)
     );
     expect(results).toEqual(['1.1111111111111111e+23 m from 1', ['5 cm from 1']]);
+  });
+
+  it.each([
+    ['5 ft —11 in', 71],
+    ['zebra', NaN],
+  ] as const)('reuses the dash pattern across columnar rows for %j', (raw, value) => {
+    const patterns = new Set<RegExp>();
+    const dash = /^\p{Dash}$/u;
+    RegExp.prototype.exec = function (text): RegExpExecArray | null {
+      if (this.source === dash.source) patterns.add(this);
+      return execute.call(this, text);
+    };
+    let values: Float64Array;
+    try {
+      values = parseMeasurementsColumnar([raw, raw]).values;
+    } finally {
+      RegExp.prototype.exec = execute;
+    }
+    expect([...values]).toEqual([value, value]);
+    expect(patterns.size).toBe(1);
   });
 
   it.each(['175', ' 175'])(

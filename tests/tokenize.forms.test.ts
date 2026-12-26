@@ -1,10 +1,36 @@
 import { describe, expect, it, vi } from 'vitest';
-import { FRACTIONS, PIECE, RATIO } from '../src/patterns';
+import { EARLY, FRACTIONS, PIECE, RATIO } from '../src/patterns';
 import { tokenize } from '../src/tokenize';
 import { parseWithin, underStryker } from './timing';
 import { hyphenJoins, readTokens, tokenTags } from './tokenView';
 
 describe('tokenize: character forms', () => {
+  it.each([
+    ['about ' + '0'.repeat(985) + '5  kg', ['about', '0'.repeat(985) + '5', 'kg'], 0],
+    ['0'.repeat(990) + '5 ㎏', ['0'.repeat(990) + '5', 'kg'], 0],
+    ['0'.repeat(990) + '5’', ['0'.repeat(990) + '5', "'"], 0],
+    ['5½ ft'.padStart(22, '0'), ['5.5', 'ft'], 0],
+    ['5½ ft'.padStart(21, '0'), ['5.5', 'ft'], 1],
+    ['5 ft—11½ in', ['5', 'ft', '—', '11.5', 'in'], 1],
+    ['5½  ㎏', ['5.5', 'kg'], 1],
+  ] as const)(
+    'avoids a second rewrite check on long inputs in case %#',
+    (input, expected, count) => {
+      const pull = tokenize(input);
+      const test = vi.spyOn(RegExp.prototype, 'test');
+      let texts: string[];
+      let checks: number;
+      try {
+        texts = Array.from({ length: expected.length + 1 }, () => pull().text);
+        checks = test.mock.contexts.filter(pattern => pattern === EARLY).length;
+      } finally {
+        test.mockRestore();
+      }
+      expect(texts).toEqual([...expected, '']);
+      expect(checks).toBe(count);
+    }
+  );
+
   it.each([
     ['x1', ['x1'], 0],
     ['0x10', ['0', 'x10'], 0],

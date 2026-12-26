@@ -59,16 +59,16 @@ function prepare(
   if (defaultUnit && only && typeOf(defaultUnit) !== only)
     fail('defaultUnit must match the requested measurement type', Error);
 
-  const assemble = (input: string, parts: Parts | undefined): ParsedValue | null =>
-    parts ? result(input, parts[0], parts[1]) : null;
-
-  const result = (input: string, first: Part, last?: Part | false): ParsedValue | null => {
+  const result = (input: string, parts: Parts | undefined): ParsedValue | null => {
+    if (!parts) return null;
+    const first = parts[0],
+      last = parts[1];
     const type = typeOf(first.unit);
     const unit = type === unitType ? (normalizedUnit as Unit) : (last || first).unit;
     let value = convert(first.value, first.unit, unit);
     if (last) value += convert(last.value, last.unit, unit);
     return value > 0 && value < Infinity
-      ? { value, unit, type, raw: input, matches: last ? [first, last] : [first] }
+      ? { value, unit, type, raw: input, matches: last ? (parts as [Part, Part]) : [first] }
       : null;
   };
 
@@ -84,16 +84,19 @@ function prepare(
     ) {
       const inches = token(2).known.value;
       return type === 'height' && inches < 12
-        ? result(input, { value, unit: 'ft' }, { value: inches, unit: 'in' })
+        ? result(input, [
+            { value, unit: 'ft' },
+            { value: inches, unit: 'in' },
+          ])
         : null;
     }
 
-    const one = assemble(input, expression(0, defaultUnit));
+    const one = result(input, expression(0, defaultUnit));
     if (!one) return null;
     if (!kindAt()) return !only || one.type === only ? one : null;
     const bracket = kindAt() & K.Open;
     if (!only || !(bracket || skip(K.Comma | K.Slash | K.And))) return null;
-    const other = assemble(input, expression(bracket));
+    const other = result(input, expression(bracket));
     return !other || kindAt() || one.type === other.type ? null : one.type === only ? one : other;
   };
 
@@ -135,7 +138,7 @@ function prepare(
         unit,
       };
 
-      let hasInches = false;
+      let hasInches: true | undefined;
       value = 0;
       i = Math.max(input.length - INCHES_AND_UNIT, i + 1);
       for (; i < input.length; i++) {
@@ -145,7 +148,7 @@ function prepare(
           hasInches = true;
         }
       }
-      return result(input, first, hasInches && { value, unit: 'in' });
+      return result(input, [first, hasInches && { value, unit: 'in' }]);
     }
 
     return scan(input, fuzzy, general);
