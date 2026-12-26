@@ -104,9 +104,10 @@ multiplier defaults to one. That makes the value itself enough to detect a repea
 a period followed by a digit, only the endings of `I'm`, `ft`, `foot`, `feet`,
 `m`, `meter`, `metre` and their supported plurals can trigger the compact form
 rule. Other ASCII endings such as the `x` in `0x10` need no rewrite. The separate
-Unicode check covers forms with a long s (U+017F). At an ASCII slash, the scanner
-checks the preceding character for a digit. After a replacement leaves fewer
-than 22 characters, the scanner repeats the check and stops if no rule can apply.
+Unicode check covers forms with a long s (U+017F). The scanner looks for a digit
+followed by an ASCII slash to avoid looking back at each slash in a long run.
+After a replacement leaves fewer than 22 characters, the scanner repeats the
+check and stops if no rule can apply.
 
 When `GATE` finds a possible rewrite, `EARLY` checks whether the scanner needs
 the first eight rules. Printable ASCII, single prime marks, the fraction slash
@@ -115,6 +116,11 @@ contains repeated spaces, paired inch marks or a spelling on the fuzzy number
 list. Keep `LATE` aligned with the index of that rule. Check the search
 counts and cases where one replacement enables another in
 `tests/tokenize.forms.test.ts`.
+
+Check for a fraction glyph or slash before running the corresponding fraction
+pattern. This avoids scanning long runs of unrelated digits after an earlier
+rewrite. Keep `VULGAR` as a single character class so the other patterns can
+reuse its contents.
 
 The fraction pattern consumes any digits immediately after the glyph. An
 ASCII digit stays one character under NFKC, so it identifies an invalid suffix

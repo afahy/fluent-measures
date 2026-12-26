@@ -94,7 +94,7 @@ function prepare(
     const bracket = kindAt() & K.Open;
     if (!only || !(bracket || skip(K.Comma | K.Slash | K.And))) return null;
     const other = assemble(input, expression(bracket));
-    return !other || kindAt() || other.type === one.type ? null : one.type === only ? one : other;
+    return !other || kindAt() || one.type === other.type ? null : one.type === only ? one : other;
   };
 
   const parse = (input: string): ParsedValue | null => {

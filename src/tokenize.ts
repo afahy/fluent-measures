@@ -44,8 +44,9 @@ const RULES: readonly Rule[] = [
         ? fraction(match, whole, decomposed[0], decomposed.slice(2))
         : 'x.';
     },
+    patterns.VULGAR,
   ],
-  [patterns.RATIO, fraction],
+  [patterns.RATIO, fraction, /[/⁄]/],
 ];
 
 const LATE = RULES.slice(8);
@@ -90,14 +91,14 @@ export function tokenize(input: string, fuzzy?: boolean): () => Token {
     }
   };
   return () => {
-    while (end > settled) {
+    while (settled < end) {
       size *= Scan.Growth;
       text = trimmed.slice(0, size).toLowerCase();
       if (GATE.test(text))
         for (const [pattern, replacement, guard = pattern] of EARLY.test(text) ? RULES : LATE) {
           const index = pattern.lastIndex;
           try {
-            if ((fuzzy || pattern !== TYPOS) && text.search(guard) >= 0) {
+            if ((pattern !== TYPOS || fuzzy) && text.search(guard) >= 0) {
               text = (text.replace as ReplaceRule)(pattern, replacement);
               if (text.length < 22 && !GATE.test(text)) break;
             }

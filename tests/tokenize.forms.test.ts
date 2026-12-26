@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { PIECE } from '../src/patterns';
+import { FRACTIONS, PIECE, RATIO } from '../src/patterns';
 import { tokenize } from '../src/tokenize';
 import { parseWithin, underStryker } from './timing';
 import { hyphenJoins, readTokens, tokenTags } from './tokenView';
@@ -28,6 +28,27 @@ describe('tokenize: character forms', () => {
     }
     expect(texts).toEqual(expected);
     expect(searches).toBeLessThanOrEqual(limit);
+  });
+
+  it.each([
+    ['decimal comma', '1,5 kg' + ' 72'.repeat(330), '1.5'],
+    ['curly marks', '1’'.repeat(500), '1'],
+    ['minus signs', '−1 '.repeat(333), '-'],
+  ] as const)('skips both fraction patterns for long inputs with %s', (_, raw, first) => {
+    const pull = tokenize(raw);
+    const matches = vi.spyOn(RegExp.prototype, 'exec');
+    let piece: string;
+    let ranFraction: boolean;
+    try {
+      piece = pull().text;
+      ranFraction = matches.mock.contexts.some(
+        pattern => pattern === FRACTIONS || pattern === RATIO
+      );
+    } finally {
+      matches.mockRestore();
+    }
+    expect(piece).toBe(first);
+    expect(ranFraction).toBe(false);
   });
 
   it.each([
