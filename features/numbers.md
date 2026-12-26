@@ -44,10 +44,10 @@ that integer outside the alternatives avoids scanning a long run of leading
 zeroes again when the parser reaches the inches. For inputs over 22 characters,
 `exec` captures the integer and the optional decimal part. `longNumberEnd` treats
 a missing decimal part as an empty string and adds the two lengths.
-It also clears the last regex match for inputs over 1,000 characters. Keep this
-work in `longNumberEnd` and the native decimal conversion in `readDecimal`
-so Node 24 can inline the short path in columnar batches. Check batches of
-decimal numbers both with and without an explicit unit. Multiplying the length of the number by
+It also clears the last regex match for inputs over 1,000 characters. Keeping
+this work in `longNumberEnd` lets Node 24 inline the short path in columnar
+batches. Check decimal numbers both with and without an explicit unit.
+Multiplying the length of the number by
 `1e15` gives a starting value that selects native conversion. The pattern has no
 shared cursor, so a nested parse cannot change where the outer number ends.
 Check both orders of nested calls in `tests/parseMeasurement.callIsolation.test.ts`.
@@ -69,11 +69,14 @@ the input. `hasInches` records whether the loop found a digit, so `5 ft 0 in`
 keeps its second part even though the value is zero. Check the read counts and
 the bounds in `tests/plainInputs.test.ts` when changing either loop.
 
-Both parsing paths give the result builder two slots. Write `undefined` into
-the second slot when there are no inches or centimeters. This keeps the read
-of that slot independent of inherited array properties. Only a complete pair
-can be returned directly as `matches`. Check both cases in
-`tests/parseMeasurement.callIsolation.test.ts`.
+Pass the first part and optional second part directly to the result builder.
+Wrapping them in a temporary array adds an allocation before the builder
+creates `matches`. Only the general parser unpacks the pair from `expression`.
+Keep its second slot explicitly `undefined` when absent so inherited array
+properties cannot supply a second part. Check both cases in
+`tests/parseMeasurement.callIsolation.test.ts`. Run the centimeter batches in
+`bench/batch.bench.ts` after the mixed inputs to catch allocation costs that
+can disappear when the parser sees only decimals.
 
 After `pnpm build`, run `node bench/decimal-batches.ts` to compare decimal batches
 after whole feet and inches with the same batches after whole centimeters. Each

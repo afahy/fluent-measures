@@ -14,8 +14,6 @@ import { K } from './words';
 const PLAIN =
   /^(\d+)(?:(,\d\d?|\.\d+)? ?(?:lbs?|ft|c?m|kg|in)?|(?:['’]| ?ft) ?(?!0*$)0*(?:\d|1[01])(?:["”]| ?in)?)$/i;
 
-const readDecimal = (input: string, end: number): number => +input.slice(0, end).replace(',', '.');
-
 const longNumberEnd = ([input, integer, decimal = '']: RegExpExecArray): number => {
   if (input.length > 1000) /$/.test('');
   return integer.length + decimal.length;
@@ -61,20 +59,19 @@ function prepare(
   if (defaultUnit && only && typeOf(defaultUnit) !== only)
     fail('defaultUnit must match the requested measurement type', Error);
 
-  const result = (input: string, parts: Parts | undefined): ParsedValue | null => {
-    if (!parts) return null;
-    const first = parts[0],
-      last = parts[1];
+  const result = (input: string, first: Part, last?: Part): ParsedValue | null => {
     const type = typeOf(first.unit);
     const unit = type === unitType ? (normalizedUnit as Unit) : (last || first).unit;
     let value = convert(first.value, first.unit, unit);
-    if (last) value += convert(last.value, last.unit, unit);
+    if (last) value = convert(last.value, last.unit, unit) + value;
     return value > 0 && value < Infinity
-      ? { value, unit, type, raw: input, matches: last ? (parts as [Part, Part]) : [first] }
+      ? { value, unit, type, raw: input, matches: last ? [first, last] : [first] }
       : null;
   };
 
   const general = (input: string): ParsedValue | null => {
+    const assemble = (parts: Parts | undefined): ParsedValue | null | undefined =>
+      parts && result(input, parts[0], parts[1]);
     const { kind, value } = token().known;
     if (kind & K.Other) return null;
     if (
@@ -86,19 +83,16 @@ function prepare(
     ) {
       const inches = token(2).known.value;
       return type === 'height' && inches < 12
-        ? result(input, [
-            { value, unit: 'ft' },
-            { value: inches, unit: 'in' },
-          ])
+        ? result(input, { value, unit: 'ft' }, { value: inches, unit: 'in' })
         : null;
     }
 
-    const one = result(input, expression(0, defaultUnit));
+    const one = assemble(expression(0, defaultUnit));
     if (!one) return null;
     if (!kindAt()) return !only || one.type === only ? one : null;
     const bracket = kindAt() & K.Open;
     if (!only || !(bracket || skip(K.Comma | K.Slash | K.And))) return null;
-    const other = result(input, expression(bracket));
+    const other = assemble(expression(bracket));
     return !other || kindAt() || one.type === other.type ? null : one.type === only ? one : other;
   };
 
@@ -116,8 +110,8 @@ function prepare(
       const PRECISION_LIMIT = 1e15;
       const INCHES_AND_UNIT = 5;
 
-      let i = longMatch ? longNumberEnd(longMatch) : 0;
       let unit = defaultUnit;
+      let i = longMatch ? longNumberEnd(longMatch) : 0;
       let scale = 0;
       let value = i * PRECISION_LIMIT;
       for (; i < input.length; i++) {
@@ -133,7 +127,10 @@ function prepare(
       }
       if (!unit || (only && typeOf(unit) !== only)) return null;
       const first = {
-        value: value + scale < PRECISION_LIMIT ? value / (scale || 1) : readDecimal(input, i),
+        value:
+          value + scale < PRECISION_LIMIT
+            ? value / (scale || 1)
+            : +input.slice(0, i).replace(',', '.'),
         unit,
       };
 
@@ -147,7 +144,7 @@ function prepare(
           hasInches = true;
         }
       }
-      return result(input, [first, hasInches && { value, unit: 'in' }]);
+      return result(input, first, hasInches && { value, unit: 'in' });
     }
 
     return scan(input, fuzzy, general);

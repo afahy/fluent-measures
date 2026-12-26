@@ -35,7 +35,7 @@ export const FACTOR: Record<Unit, number> = { in: 1, ft: 12, kg: 1, cm: 1, m: 10
 const inch = (unit: Unit): number => (unit === 'in' || unit === 'ft' ? 2.54 : 1);
 
 export const oneEdit = (a: string, b: string, aTail = a.slice(1), bTail = b.slice(1)): boolean =>
-  a && b && a[0] === b[0] ? oneEdit(aTail, bTail) : aTail === bTail || a === bTail || aTail === b;
+  a && b && a[0] === b[0] ? oneEdit(aTail, bTail) : a === bTail || aTail === bTail || aTail === b;
 
 export const convert = (v: number, from: Unit, to: Unit): number => {
   if (from === to) return v;
