@@ -59,20 +59,19 @@ function prepare(
   if (defaultUnit && only && typeOf(defaultUnit) !== only)
     fail('defaultUnit must match the requested measurement type', Error);
 
-  const assemble = (input: string, parts: Parts | undefined): ParsedValue | null =>
-    parts ? result(input, parts[0], parts[1]) : null;
-
-  const result = (input: string, first: Part, last?: Part | false): ParsedValue | null => {
+  const result = (input: string, first: Part, last?: Part): ParsedValue | null => {
     const type = typeOf(first.unit);
     const unit = type === unitType ? (normalizedUnit as Unit) : (last || first).unit;
     let value = convert(first.value, first.unit, unit);
-    if (last) value += convert(last.value, last.unit, unit);
+    if (last) value = convert(last.value, last.unit, unit) + value;
     return value > 0 && value < Infinity
       ? { value, unit, type, raw: input, matches: last ? [first, last] : [first] }
       : null;
   };
 
   const general = (input: string): ParsedValue | null => {
+    const assemble = (parts: Parts | undefined): ParsedValue | null | undefined =>
+      parts && result(input, parts[0], parts[1]);
     const { kind, value } = token().known;
     if (kind & K.Other) return null;
     if (
@@ -88,12 +87,13 @@ function prepare(
         : null;
     }
 
-    const one = assemble(input, expression(0, defaultUnit));
-    if (!one || !kindAt()) return !only || one?.type === only ? one : null;
+    const one = assemble(expression(0, defaultUnit));
+    if (!one) return null;
+    if (!kindAt()) return !only || one.type === only ? one : null;
     const bracket = kindAt() & K.Open;
     if (!only || !(bracket || skip(K.Comma | K.Slash | K.And))) return null;
-    const other = assemble(input, expression(bracket));
-    return !other || kindAt() || other.type === one.type ? null : one.type === only ? one : other;
+    const other = assemble(expression(bracket));
+    return !other || kindAt() || one.type === other.type ? null : one.type === only ? one : other;
   };
 
   const parse = (input: string): ParsedValue | null => {
@@ -110,8 +110,8 @@ function prepare(
       const PRECISION_LIMIT = 1e15;
       const INCHES_AND_UNIT = 5;
 
-      let i = longMatch ? longNumberEnd(longMatch) : 0;
       let unit = defaultUnit;
+      let i = longMatch ? longNumberEnd(longMatch) : 0;
       let scale = 0;
       let value = i * PRECISION_LIMIT;
       for (; i < input.length; i++) {
@@ -134,7 +134,7 @@ function prepare(
         unit,
       };
 
-      let hasInches = false;
+      let hasInches: true | undefined;
       value = 0;
       i = Math.max(input.length - INCHES_AND_UNIT, i + 1);
       for (; i < input.length; i++) {

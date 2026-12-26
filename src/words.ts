@@ -76,8 +76,8 @@ const FUZZY_NAMES = ALL_NAMES.split('|').flatMap(list =>
 const learn = (words: string, bit: Bit, shift = 0): void =>
   words.split('|').forEach((word, i) =>
     WORDS.set(word, {
-      kind: word ? (i > 27 ? K.Times : 1 << (bit + shift * i)) : 0,
-      value: i > 19 && bit === Bit.Word ? (i > 28 ? 1000 : (i - 18) * 10) : i,
+      kind: word ? (i >= 28 ? K.Times : 1 << (bit + shift * i)) : 0,
+      value: bit === Bit.Word && i > 19 ? (i > 28 ? 1000 : (i - 18) * 10) : i,
     })
   );
 learn(NW, Bit.Word);

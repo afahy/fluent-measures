@@ -2,22 +2,22 @@
 
 exports[`measurement corpus > matches the committed score 1`] = `
 "Category                 total   agree   wrong  missed  throws
-all                       3649    3649       0       0       0
+all                       3663    3663       0       0       0
 
-symbols                    165     165       0       0       0
+symbols                    166     166       0       0       0
 words                      153     153       0       0       0
-mixed-numbers               83      83       0       0       0
+mixed-numbers               90      90       0       0       0
 decimals                   287     287       0       0       0
 commas                      41      41       0       0       0
-hyphens                     49      49       0       0       0
+hyphens                     51      51       0       0       0
 compact                     76      76       0       0       0
-unicode                    606     606       0       0       0
+unicode                    609     609       0       0       0
 typos                       54      54       0       0       0
 surrounding-text           184     184       0       0       0
 multiple-measurements     1024    1024       0       0       0
 unqualified                 65      65       0       0       0
 conversion                  44      44       0       0       0
-unsupported                779     779       0       0       0
+unsupported                780     780       0       0       0
 prose                       39      39       0       0       0
 
 Entries with the outcome "wrong" (0):

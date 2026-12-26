@@ -1,6 +1,6 @@
 # Numbers
 
-<!-- cspell:ignore fourty ninty -->
+<!-- cspell:ignore fourty ninty NFKC -->
 
 ## What it does
 
@@ -44,9 +44,10 @@ that integer outside the alternatives avoids scanning a long run of leading
 zeroes again when the parser reaches the inches. For inputs over 22 characters,
 `exec` captures the integer and the optional decimal part. `longNumberEnd` treats
 a missing decimal part as an empty string and adds the two lengths.
-It also clears the last regex match for inputs over 1,000 characters. Keeping this
-work in a helper lets Node 24 inline the short path in repeated calls such as
-`parseMeasurement('6 ft')`. Multiplying the length of the number by
+It also clears the last regex match for inputs over 1,000 characters. Keeping
+this work in `longNumberEnd` lets Node 24 inline the short path in columnar
+batches. Check decimal numbers both with and without an explicit unit.
+Multiplying the length of the number by
 `1e15` gives a starting value that selects native conversion. The pattern has no
 shared cursor, so a nested parse cannot change where the outer number ends.
 Check both orders of nested calls in `tests/parseMeasurement.callIsolation.test.ts`.
@@ -67,6 +68,15 @@ first unit character, whichever is later. For a bare number it starts past the e
 the input. `hasInches` records whether the loop found a digit, so `5 ft 0 in`
 keeps its second part even though the value is zero. Check the read counts and
 the bounds in `tests/plainInputs.test.ts` when changing either loop.
+
+Pass the first part and optional second part directly to the result builder.
+Wrapping them in a temporary array adds an allocation before the builder
+creates `matches`. Only the general parser unpacks the pair from `expression`.
+Keep its second slot explicitly `undefined` when absent so inherited array
+properties cannot supply a second part. Check both cases in
+`tests/parseMeasurement.callIsolation.test.ts`. Run the centimeter batches in
+`bench/batch.bench.ts` after the mixed inputs to catch allocation costs that
+can disappear when the parser sees only decimals.
 
 After `pnpm build`, run `node bench/decimal-batches.ts` to compare decimal batches
 after whole feet and inches with the same batches after whole centimeters. Each
@@ -104,11 +114,32 @@ multiplier defaults to one. That makes the value itself enough to detect a repea
 a period followed by a digit, only the endings of `I'm`, `ft`, `foot`, `feet`,
 `m`, `meter`, `metre` and their supported plurals can trigger the compact form
 rule. Other ASCII endings such as the `x` in `0x10` need no rewrite. The separate
-Unicode check covers forms with a long s (U+017F). After a replacement
-leaves fewer than 22 characters, the scanner repeats that check and stops if no
-rule can apply. Keep the check in sync with the rules in `src/tokenize.ts`.
-The tests in `tests/tokenize.forms.test.ts` cover this boundary and cases where
-one replacement enables another.
+Unicode check covers forms with a long s (U+017F). The scanner looks for a digit
+followed by an ASCII slash to avoid looking back at each slash in a long run.
+After a replacement leaves fewer than 22 characters, the scanner repeats the
+check and stops if no rule can apply.
+
+When `GATE` finds a possible rewrite in fewer than 22 characters, `EARLY`
+checks whether the scanner needs the first eight rules. Longer inputs use
+the full rule list directly so a trigger near the end of a long prefix
+doesn't cause a second scan of that prefix. Keep the two length thresholds
+in sync. Printable ASCII, single prime marks, the fraction slash and the
+supported fraction glyphs can start at `COMPACT`, unless the input contains
+repeated spaces, paired inch marks or a spelling on the fuzzy number list.
+Keep `LATE` aligned with the index of that rule. Check the length boundary
+and cases where one replacement enables another in `tests/tokenize.forms.test.ts`.
+
+Check for a fraction glyph or slash before running the corresponding fraction
+pattern. This avoids scanning long runs of unrelated digits after an earlier
+rewrite. Keep `VULGAR` as a single character class so the other patterns can
+reuse its contents.
+
+The fraction pattern captures and consumes any digits immediately after the
+glyph. Reject a decimal whole number or a digit suffix such as the `2` in
+`5½2` before normalizing the glyph. Each supported glyph expands under NFKC
+to a numerator, a fraction slash and a denominator. Use the entire denominator
+for `⅒`. Check repeated malformed fractions and a padded weight in
+`bench/worstCase.bench.ts`.
 
 The global `PIECE` pattern runs outside Unicode mode so V8 can read long word and
 digit runs without exhausting the regex stack. Its fallback takes one code unit
@@ -118,10 +149,12 @@ low surrogate after a punctuation mark can join that mark in one invalid token.
 cannot join two measurements. See `tests/tokenize.scan.test.ts` and
 `tests/hugeInputs.test.ts`.
 
-`PIECE` scans the normalized text from an absolute position. Its final `$`
-alternative matches at the end, including after trailing spaces. The starting
-position must stay within the text. A global regex started past the end would
-reset `lastIndex` to zero. When a window grows, the scanner reads the previous
+`PIECE` scans the normalized text from an absolute position. The scanner trims
+the input before taking a window. Keep the final normalized text free of
+trailing spaces so a token is available at every remaining scan position.
+At the end of the text it returns the empty
+token directly, even if the parser asks for more lookahead. A failed global
+match would reset `lastIndex` to zero. When a window grows, the scanner reads the previous
 token again from its saved start. It reserves 1,000 characters of context at
 the end of each partial window and expands the window before reading tokens
 if that context contains a run of 99 digits, periods or commas. This keeps a

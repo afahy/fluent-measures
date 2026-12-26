@@ -32,8 +32,8 @@ export function scan<T>(
   }
 }
 export const token = (ahead?: number, from = at): Token => {
-  const next = (from.next ||= pull());
-  return ahead ? token(ahead - 1, next) : next;
+  from = from.next ||= pull();
+  return ahead ? token(ahead - 1, from) : from;
 };
 export const kindAt = (ahead?: number): number => token(ahead).known.kind;
 const advance = (): Token => (at = token());
@@ -90,7 +90,7 @@ function readNumber(brief?: boolean): number {
     } else if (kind & (K.Number | K.Word)) {
       const spoken = kind & K.Word ? value : 0;
       if (count) {
-        if (count === 1 && last && last < 10 && spoken > 19) {
+        if (count === 1 && spoken > 19 && last && last < 10) {
           current *= 100;
           hundred = true;
         } else if (scale ? value >= scale : last % 10 || !last || !value || value >= 10) break;
@@ -184,7 +184,7 @@ function readPart(bareUnit?: Unit): Part | undefined {
     if (token().text === '-' && kindAt(1) & K.Unit && /\w/.test(token(1).text)) advance();
     unit = readUnit() || (value > 0 && (after.text || !kindAt()) ? bareUnit : undefined);
   }
-  return unit && { value, unit };
+  if (unit) return { value, unit };
 }
 
 export const ended = (from: Token = at): boolean => from.text.slice(-1) === '.';

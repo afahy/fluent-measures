@@ -12,7 +12,7 @@ const grammar = 'src/expression.ts';
 const units = 'src/units.ts';
 const words = 'src/words.ts';
 const splits = {
-  [tokenizer]: [['1'], ['2', 'function read('], ['3', 'export function tokenize(']],
+  [tokenizer]: [['1'], ['2', 'const read =', 'function read('], ['3', 'export function tokenize(']],
   [parser]: [['4'], ['10', 'function prepare('], ['11', 'export function parseMeasurement(']],
   [grammar]: [
     ['7'],
@@ -47,12 +47,12 @@ export function selection(shard, file, source) {
   const split = Object.hasOwn(splits, file) ? splits[file] : undefined;
   if (!split) return shard === others;
   const lines = source.split('\n');
-  const starts = split.map(([, text], part) => {
+  const starts = split.map(([, ...prefixes], part) => {
     if (part === 0) return 0;
-    const found = lines.findIndex(line => line.startsWith(text));
+    const found = lines.findIndex(line => prefixes.some(prefix => line.startsWith(prefix)));
     if (found < 0) {
       throw new Error(
-        `Cannot find the shard boundary in ${file}: no line starts with "${text}". ` +
+        `Cannot find the shard boundary in ${file}: no line starts with "${prefixes.join('" or "')}". ` +
           'Update the boundaries in .github/scripts/mutation-shards.mjs.'
       );
     }
