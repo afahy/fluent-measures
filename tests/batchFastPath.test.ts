@@ -9,6 +9,45 @@ import {
 import { countWork } from './parserWork';
 
 describe('batch fast path', () => {
+  it('stops at the first unit letter for validated scalar columns', () => {
+    const read = vi.spyOn(String.prototype, 'charCodeAt');
+    let columns;
+    let indices: number[];
+    try {
+      columns = parseMeasurementsColumnar(['175 cm', '180 lbs', '72,5 kg']);
+      indices = read.mock.calls.map(([index]) => index);
+    } finally {
+      read.mockRestore();
+    }
+    expect(Array.from(columns.values)).toEqual([175, 180, 72.5]);
+    expect(Array.from(columns.units)).toEqual([UNIT_CODES.cm, UNIT_CODES.lb, UNIT_CODES.kg]);
+    expect(indices).toEqual([0, 1, 2, 3, 4, 0, 1, 2, 3, 4, 0, 1, 2, 3, 4, 5]);
+  });
+
+  it('keeps zero feet with inches but rejects zero or overflowing scalars', () => {
+    const columns = parseMeasurementsColumnar(
+      ['0', '0 kg', '9'.repeat(310) + ' cm', '0 ft 5 in', '5 ft 0 in', '72.5'],
+      { defaultUnit: 'kg' }
+    );
+    expect(Array.from(columns.values)).toEqual([NaN, NaN, NaN, 5, 60, 72.5]);
+    expect(Array.from(columns.units)).toEqual([
+      UNIT_CODES.none,
+      UNIT_CODES.none,
+      UNIT_CODES.none,
+      UNIT_CODES.in,
+      UNIT_CODES.in,
+      UNIT_CODES.kg,
+    ]);
+    expect(Array.from(columns.types)).toEqual([
+      TYPE_CODES.none,
+      TYPE_CODES.none,
+      TYPE_CODES.none,
+      TYPE_CODES.height,
+      TYPE_CODES.height,
+      TYPE_CODES.weight,
+    ]);
+  });
+
   it('validates only the input array when options are omitted', () => {
     const inputs = ['175 cm'];
     const checks = vi.spyOn(Array, 'isArray');

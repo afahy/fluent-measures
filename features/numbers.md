@@ -69,7 +69,7 @@ the input. `hasInches` records whether the loop found a digit, so `5 ft 0 in`
 keeps its second part even though the value is zero. Check the read counts and
 the bounds in `tests/plainInputs.test.ts` when changing either loop.
 
-Pass the first part and optional second part directly to the result builder.
+For object results, pass the first part and optional second part directly to the result builder.
 Wrapping them in a temporary array adds an allocation before the builder
 creates `matches`. Only the general parser unpacks the pair from `expression`.
 Keep its second slot explicitly `undefined` when absent so inherited array
@@ -104,6 +104,13 @@ assigns values and masks in one pass. Positions 20 through 28 represent 20
 through 100 in steps of ten. Position 29 represents 1,000. Only this list reaches
 the index of `hundred` (28). Keep all other lists shorter so their tokens retain
 their own masks and positions. `tests/tokenize.scan.test.ts` checks both properties.
+
+After normalization and fuzzy lookup, a digit token followed by an unknown token
+cannot start a measurement, even with a default unit. A digit token or a single
+number word immediately followed by a unit supplies one complete part. The
+expression parser still checks the rest of the input, including any second part
+or second measurement. Check the work bounds in `tests/leadingRejectWork.test.ts`
+and `tests/numberReadingWork.test.ts`.
 
 In a written number, `thousands` holds the completed group and starts at zero.
 The first `thousand` always contributes a positive value because an omitted or zero

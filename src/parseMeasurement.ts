@@ -31,9 +31,13 @@ const checkUnit = <T extends '' | undefined>(unit: Unit | T, name: string, omit?
     ? unit
     : fail(`${name} must be ft, in, cm, m, lb or kg`);
 
-function prepare(
-  options: ParseOptions | null = NO_OPTIONS
-): [(input: string) => ParsedValue | null, number] {
+type ColumnRow = Pick<ParsedValue, 'value' | 'unit'>;
+interface PreparedParser {
+  (input: string): ParsedValue | null;
+  (input: string, compact: true): ColumnRow | null;
+}
+
+function prepare(options: ParseOptions | null = NO_OPTIONS): [PreparedParser, number] {
   if (typeof options !== 'object' || !options || Array.isArray(options))
     fail('options must be an object');
   const { maxLength = 1000 } = options;
@@ -73,7 +77,7 @@ function prepare(
     const assemble = (parts: Parts | undefined): ParsedValue | null | undefined =>
       parts && result(input, parts[0], parts[1]);
     const { kind, value } = token().known;
-    if (kind & K.Other) return null;
+    if ((kind & K.Number ? kindAt(1) : kind) & K.Other) return null;
     if (
       (kind & K.Word ? value > 2 && value < 9 : kind & K.Number && !token().text.includes('.')) &&
       token(1).text === '-' &&
@@ -96,7 +100,9 @@ function prepare(
     return !other || kindAt() || one.type === other.type ? null : one.type === only ? one : other;
   };
 
-  const parse = (input: string): ParsedValue | null => {
+  function parse(input: string): ParsedValue | null;
+  function parse(input: string, compact: true): ColumnRow | null;
+  function parse(input: string, compact?: true): ColumnRow | null {
     if (typeof input !== 'string' || input.length > maxLength) return null;
     let longMatch: RegExpExecArray | null | undefined;
     if (input.length > 22 ? (longMatch = PLAIN.exec(input)) : PLAIN.test(input)) {
@@ -126,14 +132,14 @@ function prepare(
         }
       }
       if (!unit || (only && typeOf(unit) !== only)) return null;
-      const first = {
-        value:
-          value + scale < PRECISION_LIMIT
-            ? value / (scale || 1)
-            : +input.slice(0, i).replace(',', '.'),
-        unit,
-      };
+      value =
+        value + scale < PRECISION_LIMIT
+          ? value / (scale || 1)
+          : +input.slice(0, i).replace(',', '.');
 
+      const first = { value, unit };
+      if (compact && !normalizedUnit && unit !== 'ft')
+        return value > 0 && value < Infinity ? first : null;
       let hasInches: true | undefined;
       value = 0;
       i = Math.max(input.length - INCHES_AND_UNIT, i + 1);
@@ -148,7 +154,7 @@ function prepare(
     }
 
     return scan(input, fuzzy, general);
-  };
+  }
   return [parse, maxLength];
 }
 
@@ -198,7 +204,7 @@ export function createMeasurementParser(
   };
   const size = setting('cacheSize', 0, 0);
   const longest = Math.min(setting('maxCachedInputLength', 64, 1), maxLength);
-  if (!size) return parse;
+  if (!size) return input => parse(input);
   const cache = new Map<string, ParsedValue | null>();
   return input => {
     if (typeof input !== 'string' || input.length > longest) return parse(input);
@@ -216,7 +222,7 @@ export function createMeasurementParser(
 const batchParser = (
   inputs: readonly string[],
   options: ParseOptions | null | undefined
-): ((input: string) => ParsedValue | null) => {
+): PreparedParser => {
   if (!Array.isArray(inputs)) fail('inputs must be an array');
   return (options === undefined ? DEFAULT : prepare(options))[0];
 };
@@ -276,10 +282,21 @@ export function parseMeasurementsColumnar(
   const types = new Uint8Array(len);
   const values = new Float64Array(len);
   for (let i = 0; i < len; i++) {
-    const row = parse(inputs[i]);
+    const row = parse(inputs[i], true);
     if (row) {
       values[i] = row.value;
-      units[i] = UNIT_CODES[row.unit!];
+      units[i] =
+        row.unit === 'cm'
+          ? (3 satisfies typeof UNIT_CODES.cm)
+          : row.unit === 'in'
+            ? (2 satisfies typeof UNIT_CODES.in)
+            : row.unit === 'lb'
+              ? (5 satisfies typeof UNIT_CODES.lb)
+              : row.unit === 'kg'
+                ? (6 satisfies typeof UNIT_CODES.kg)
+                : row.unit === 'ft'
+                  ? (1 satisfies typeof UNIT_CODES.ft)
+                  : (4 satisfies typeof UNIT_CODES.m);
       types[i] =
         units[i] < (5 satisfies typeof UNIT_CODES.lb)
           ? (1 satisfies typeof TYPE_CODES.height)

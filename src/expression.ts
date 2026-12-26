@@ -75,7 +75,7 @@ function readNumber(brief?: boolean): number {
   let and: Token | undefined;
   let point: boolean | undefined;
   let half: boolean | undefined;
-  while (!point) {
+  while (!point && kindAt() & (K.Number | K.Word | K.Times | K.Point | K.And)) {
     const { kind, value } = token().known;
     if (kind & K.And) {
       if (and || brief) break;
@@ -98,7 +98,7 @@ function readNumber(brief?: boolean): number {
       current += value;
       last = spoken;
       scale = 0;
-    } else if (kind & K.Times) {
+    } else {
       if (value === 100 ? hundred : thousands) break;
       current = (current || 1) * value;
       hundred = value === 100;
@@ -107,7 +107,7 @@ function readNumber(brief?: boolean): number {
         current = 0;
       }
       scale = value;
-    } else break;
+    }
     and = undefined;
     count++;
     step();
@@ -158,8 +158,8 @@ const closes = (from: Token): boolean =>
 function readUnit(prefix?: boolean): Unit | undefined {
   const from = at;
   const open = skipBit(Bit.Open);
-  if (kindAt() & (prefix ? K.Unit : K.Unit | K.Hash)) {
-    const { known, text } = advance();
+  const { known, text } = advance();
+  if (known.kind & (prefix ? K.Unit : K.Unit | K.Hash)) {
     if (
       (!open || closes(from)) &&
       (!prefix || skipBit(Bit.Colon) || open || (text.length > 1 && text !== 'in'))
@@ -171,6 +171,8 @@ function readUnit(prefix?: boolean): Unit | undefined {
 }
 
 function readPart(bareUnit?: Unit): Part | undefined {
+  if (kindAt() & (K.Number | K.Word) && kindAt(1) & K.Unit)
+    return { value: advance().known.value, unit: advance().known.unit! };
   let unit = readUnit(true);
   const after = at;
   let value = readNumber();

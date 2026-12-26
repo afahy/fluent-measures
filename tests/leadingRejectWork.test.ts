@@ -15,6 +15,16 @@ function parseLong(raw: string, options: ParseOptions): [ParsedValue | null, Par
 }
 
 describe('early rejection', () => {
+  it.each(['12 stone', '５００ ml', '½ gallon'])(
+    'stops at the unknown token after the number in %j',
+    raw => {
+      const [result, work] = countWork(() => parseMeasurement(raw, { defaultUnit: 'kg' }));
+      expect(result).toBeNull();
+      expect(work.tokens).toBe(2);
+      expect(work.reads).toBe(2);
+    }
+  );
+
   it.each([
     '',
     'N/A',

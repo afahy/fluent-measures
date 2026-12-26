@@ -27,6 +27,15 @@ for invalid entries.
 
 ## How to verify it
 
+For a plain scalar with no conversion, the columnar parser can use the validated
+first part directly. It checks the type, positivity and finiteness before writing
+the row. Feet still need the second pass for inches, even when the feet value
+is zero. The object APIs always include the raw input and matches. In particular,
+passing a reusable parser to `Array.map` must never select the compact path.
+
+Check each unit code against `UNIT_CODES`. Compare the mixed batch and the
+decimal batches in `bench/batch.bench.ts` when changing how codes are assigned.
+
 - Source: `src/parseMeasurement.ts`, `src/units.ts`, `src/types.ts`, `src/index.ts`
 - Tests: `tests/parseMeasurements.test.ts`, `tests/batchFastPath.test.ts`, `tests/hugeInputs.test.ts`
   (the memory of a columnar parse)
