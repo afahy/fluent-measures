@@ -78,8 +78,8 @@ export function tokenize(input: string, fuzzy?: boolean): () => Token {
   const trimmed = input.trim();
   let size: number = Scan.Context;
   let settled = -1;
-  let from = 0;
   let end = 0;
+  let from = 0;
   let text: string;
   const seek = (): string => {
     const index = PIECE.lastIndex;

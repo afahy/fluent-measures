@@ -44,9 +44,10 @@ that integer outside the alternatives avoids scanning a long run of leading
 zeroes again when the parser reaches the inches. For inputs over 22 characters,
 `exec` captures the integer and the optional decimal part. `longNumberEnd` treats
 a missing decimal part as an empty string and adds the two lengths.
-It also clears the last regex match for inputs over 1,000 characters. Keeping this
-work in a helper lets Node 24 inline the short path in repeated calls such as
-`parseMeasurement('6 ft')`. Multiplying the length of the number by
+It also clears the last regex match for inputs over 1,000 characters. Keep this
+work in `longNumberEnd` and the native decimal conversion in `readDecimal`
+so Node 24 can inline the short path in columnar batches. Check batches of
+decimal numbers both with and without an explicit unit. Multiplying the length of the number by
 `1e15` gives a starting value that selects native conversion. The pattern has no
 shared cursor, so a nested parse cannot change where the outer number ends.
 Check both orders of nested calls in `tests/parseMeasurement.callIsolation.test.ts`.

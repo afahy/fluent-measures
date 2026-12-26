@@ -32,7 +32,7 @@ export const UNIT_ALIASES: Record<MeasurementType, Names[]> = {
 };
 
 export const FACTOR: Record<Unit, number> = { in: 1, ft: 12, kg: 1, cm: 1, m: 100, lb: 0.45359237 };
-const inch = (unit: Unit): number => (unit === 'ft' || unit === 'in' ? 2.54 : 1);
+const inch = (unit: Unit): number => (unit === 'in' || unit === 'ft' ? 2.54 : 1);
 
 export const oneEdit = (a: string, b: string, aTail = a.slice(1), bTail = b.slice(1)): boolean =>
   a && b && a[0] === b[0] ? oneEdit(aTail, bTail) : aTail === bTail || a === bTail || aTail === b;

@@ -14,6 +14,8 @@ import { K } from './words';
 const PLAIN =
   /^(\d+)(?:(,\d\d?|\.\d+)? ?(?:lbs?|ft|c?m|kg|in)?|(?:['’]| ?ft) ?(?!0*$)0*(?:\d|1[01])(?:["”]| ?in)?)$/i;
 
+const readDecimal = (input: string, end: number): number => +input.slice(0, end).replace(',', '.');
+
 const longNumberEnd = ([input, integer, decimal = '']: RegExpExecArray): number => {
   if (input.length > 1000) /$/.test('');
   return integer.length + decimal.length;
@@ -131,10 +133,7 @@ function prepare(
       }
       if (!unit || (only && typeOf(unit) !== only)) return null;
       const first = {
-        value:
-          value + scale < PRECISION_LIMIT
-            ? value / (scale || 1)
-            : +input.slice(0, i).replace(',', '.'),
+        value: value + scale < PRECISION_LIMIT ? value / (scale || 1) : readDecimal(input, i),
         unit,
       };
 
