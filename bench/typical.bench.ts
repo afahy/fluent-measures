@@ -16,6 +16,7 @@ const EXAMPLES: [input: string, options?: ParseOptions][] = [
   ['5′ 11½″'],
   ['5 1/2 ft, 70 1/2 kg', { type: 'height' }],
   ['5½ ft, 70½ kg', { type: 'weight' }],
+  ['height: 5’ 11” and 70 kg', { type: 'height' }],
   ['5 ft 11,5 in'],
   ['1 m 80,5 cm'],
   ['1,234 lbs'],

@@ -141,24 +141,26 @@ a spelling on the fuzzy number list.
 For those short inputs, `BEFORE_FRACTIONS` checks for a comma, a zero thirds
 glyph or a possible compact unit followed by a number. Without any of these
 the scanner can start at the fraction rules. Keep the indices for typos,
-compact units, commas and fraction glyphs aligned with `RULES`.
+compact units and fraction glyphs aligned with `RULES`.
 
 Each callback pattern is global and must consume at least one character
-per match. The scanner copies the gap before each match, appends the
-replacement and saves the end of that match before searching again.
+per match. For short inputs and callbacks without a guard, the scanner
+copies the gap before each match, appends the replacement and saves the
+end of that match before searching again.
 The callback needs only the matched text and captures. Keep scanning the
 original text for that rule so a replacement cannot affect later matches.
 Restore the pattern's previous `lastIndex` even when a nested parse throws.
 
-The comma rule matches plain numbers too. At 22 characters and above,
-use native `replace` for this rule to avoid building a string one number
-at a time. The guard already checked for a comma followed by a digit, so
-go straight to `replace`. The same applies to a guarded fixed replacement
-such as whitespace. Check the boundary and match counts in
-`tests/tokenize.forms.test.ts` and padded inputs in
-`tests/tokenize.longInputs.test.ts`. Compare pairs with two fractions and
-decimal commas in `bench/typical.bench.ts`, and widely separated fractions
-and long runs of decimal commas in `bench/worstCase.bench.ts`.
+At 22 characters and above, use native `replace` for guarded callbacks.
+The guards look for quote marks, a comma followed by a digit, fraction
+glyphs or slashes. A single input can contain hundreds of curly marks,
+and the comma rule also matches plain numbers. Once the guard succeeds,
+go straight to `replace` to avoid matching the first number or mark twice.
+Check the boundary and match counts in
+`tests/tokenize.forms.test.ts` and `tests/tokenize.longInputs.test.ts`.
+Compare pairs with two fractions, curly marks and decimal commas in
+`bench/typical.bench.ts`. Check widely separated fractions and long runs
+of decimal commas or curly marks in `bench/worstCase.bench.ts`.
 
 Check for a fraction glyph or slash before running the corresponding fraction
 pattern. This avoids scanning long runs of unrelated digits after an earlier

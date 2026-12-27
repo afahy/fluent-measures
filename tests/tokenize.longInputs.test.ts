@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { parseMeasurement, type ParseOptions } from '../src';
 import * as expression from '../src/expression';
-import { RATIO } from '../src/patterns';
+import { QUOTES, RATIO } from '../src/patterns';
 import { tokenize } from '../src/tokenize';
 import { hyphenJoins, readTokens, textsAfter, tokenTags } from './tokenView';
 
@@ -478,6 +478,32 @@ describe('work on long inputs', () => {
       exec.mockRestore();
     }
   });
+
+  it.each([
+    ['1’'.repeat(500), 500, true, null],
+    ['1”'.repeat(500), 500, true, null],
+    ['height: 5’ 11” and 70 kg', 2, true, 71],
+    ['5’ 11” and 70 kg', 2, false, 71],
+  ] as const)(
+    'matches each curly mark once and uses native replacement for long inputs %#',
+    (raw, count, native, inches) => {
+      const exec = vi.spyOn(QUOTES, 'exec');
+      const replace = vi.spyOn(String.prototype, 'replace');
+      try {
+        const result = parseMeasurement(raw, inches === null ? undefined : { type: 'height' });
+        expect(result && [result.value, result.unit]).toEqual(
+          inches === null ? null : [inches, 'in']
+        );
+        expect(
+          exec.mock.results.filter(result => result.type === 'return' && result.value)
+        ).toHaveLength(count);
+        expect(replace.mock.calls.some(([pattern]) => pattern === QUOTES)).toBe(native);
+      } finally {
+        replace.mockRestore();
+        exec.mockRestore();
+      }
+    }
+  );
 
   it('collapses whitespace in a label without Unicode normalization', () => {
     expect.assertions(2);

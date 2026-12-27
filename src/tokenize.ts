@@ -18,7 +18,7 @@ const RULES: readonly Rule[] = [
   [/[´ʹ]/g, '′'],
   [/\b(?:fourty|ninty)\b/g, (word: string): string => (word[0] === 'f' ? 'forty' : 'ninety')],
   [patterns.MINUS, '-'],
-  [patterns.QUOTES, (mark: string): string => (mark === '’' ? "'" : '″')],
+  [patterns.QUOTES, (mark: string): string => (mark === '’' ? "'" : '″'), /['’′”]/],
   [
     patterns.LETTERS,
     (char: string, letter?: string): string => (letter ? 'q' : '_').repeat(char.length),
@@ -97,7 +97,6 @@ export function tokenize(input: string, fuzzy?: boolean): () => Token {
       if (GATE.test(text)) {
         const TYPOS = 4;
         const COMPACT = 8;
-        const COMMAS = 9;
         const FRACTIONS = 11;
         const LONG = 22;
         for (
@@ -115,9 +114,7 @@ export function tokenize(input: string, fuzzy?: boolean): () => Token {
           try {
             re.lastIndex = 0;
             if ((!fuzzy && i === TYPOS) || (guard && text.search(guard) < 0)) continue;
-            if (typeof to === 'string' || (text.length >= LONG && i === COMMAS)) {
-              text = (text.replace as ReplaceRule)(re, to);
-            } else {
+            if (typeof to === 'function' && (!guard || text.length < LONG)) {
               let last = 0;
               let output = '';
               let match;
@@ -127,6 +124,8 @@ export function tokenize(input: string, fuzzy?: boolean): () => Token {
               }
               if (!last) continue;
               text = output + text.slice(last);
+            } else {
+              text = (text.replace as ReplaceRule)(re, to);
             }
             if (text.length < LONG && !GATE.test(text)) break;
           } finally {

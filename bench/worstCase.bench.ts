@@ -108,6 +108,7 @@ describe(`inputs at maxLength, ${PARSES} parses`, () => {
     '5.5½ ',
     '½1 ',
     '1’',
+    '1”',
     '−a',
     ';a-1',
     'kg: -5 ',
