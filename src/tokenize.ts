@@ -49,6 +49,8 @@ const RULES: readonly Rule[] = [
 ];
 
 const LATE = RULES.slice(8);
+const ONLY_FRACTIONS = RULES.slice(11);
+const BEFORE_FRACTIONS = /,|↉|[emrst]\.?[\d¼-¾⅐-⅞]/;
 const DOT = /[^.]\.$/;
 const EARLY = patterns.EARLY;
 const DASH = patterns.DASH;
@@ -96,13 +98,23 @@ export function tokenize(input: string, fuzzy?: boolean): () => Token {
       size *= Scan.Growth;
       text = trimmed.slice(0, size).toLowerCase();
       if (GATE.test(text))
-        for (const [re, to, guard = re] of text.length < 22 && !EARLY.test(text) ? LATE : RULES) {
+        for (const [re, to, guard] of text.length < 22 && !EARLY.test(text)
+          ? BEFORE_FRACTIONS.test(text)
+            ? LATE
+            : ONLY_FRACTIONS
+          : RULES) {
+          if ((!fuzzy && re === TYPOS) || (guard && text.search(guard) < 0)) continue;
           const index = re.lastIndex;
           try {
-            if ((fuzzy || re !== TYPOS) && text.search(guard) >= 0) {
-              text = (text.replace as ReplaceRule)(re, to);
-              if (text.length < 22 && !GATE.test(text)) break;
-            }
+            re.lastIndex = 0;
+            const match = re.exec(text);
+            if (!match) continue;
+            const matchEnd = re.lastIndex;
+            text =
+              typeof to === 'function' && !re.test(text)
+                ? text.slice(0, match.index) + to.apply(undefined, match) + text.slice(matchEnd)
+                : (text.replace as ReplaceRule)(re, to);
+            if (text.length < 22 && !GATE.test(text)) break;
           } finally {
             re.lastIndex = index;
           }

@@ -238,26 +238,29 @@ export function expression(bracket?: number, defaultUnit?: Unit): Parts | undefi
   let next: Part | undefined;
   const { unit } = first;
   const type = typeOf(unit);
-  const smaller = first.value % 1 ? 0 : unit === 'ft' ? 'in' : unit === 'm' && 'cm';
-  const join = at;
+  if (named && type !== named) return;
   const kind = kindAt();
-  if (kind & (K.Hyphen | K.Minus | K.Dash) && (prefixed || token().text[0] === ' ')) return;
-  if (smaller) {
-    let open = kind & K.Open;
-    if (skipBit(Bit.Comma)) skipBit(Bit.Minus);
-    else skip(K.Open | K.And | K.Hyphen | K.Minus | K.Dash);
-    next = readPart(kind & (K.Open | K.Comma) ? undefined : smaller);
-    if (!next && open) {
-      at = join;
-      next = readPart();
-      open = 0;
+  if (kind) {
+    const smaller = first.value % 1 ? 0 : unit === 'ft' ? 'in' : unit === 'm' && 'cm';
+    const join = at;
+    if (kind & (K.Hyphen | K.Minus | K.Dash) && (prefixed || token().text[0] === ' ')) return;
+    if (smaller) {
+      let open = kind & K.Open;
+      if (skipBit(Bit.Comma)) skipBit(Bit.Minus);
+      else skip(K.Open | K.And | K.Hyphen | K.Minus | K.Dash);
+      next = readPart(kind & (K.Open | K.Comma) ? undefined : smaller);
+      if (!next && open) {
+        at = join;
+        next = readPart();
+        open = 0;
+      }
+      if (!(next?.unit === smaller && next.value < FACTOR[unit] && (!open || closes(join)))) {
+        at = join;
+        next = undefined;
+      }
     }
-    if (!(next?.unit === smaller && next.value < FACTOR[unit] && (!open || closes(join)))) {
-      at = join;
-      next = undefined;
-    }
+    if (skipBit(Bit.Tall) && type === 'weight') return;
+    if (!ended()) skipBit(Bit.Period);
   }
-  if ((named && type !== named) || (skipBit(Bit.Tall) && type === 'weight')) return;
-  if (!ended()) skipBit(Bit.Period);
   return [first, next];
 }

@@ -1,10 +1,64 @@
 import { describe, expect, it, vi } from 'vitest';
-import { EARLY, FRACTIONS, PIECE, RATIO } from '../src/patterns';
+import { COMPACT, EARLY, FRACTIONS, PIECE, RATIO } from '../src/patterns';
 import { tokenize } from '../src/tokenize';
 import { parseWithin, underStryker } from './timing';
 import { hyphenJoins, readTokens, tokenTags } from './tokenView';
 
 describe('tokenize: character forms', () => {
+  it.each([
+    ['5½ ft', ['5.5', 'ft']],
+    ['5 11/16 in', ['5.6875', 'in']],
+    ['1⁄2 m', ['0.5', 'm']],
+    ['5′ 11⅒″', ['5', '′', '11.1', '″']],
+  ] as const)('skips the compact unit pattern for %j', (input, expected) => {
+    const compact = vi.spyOn(COMPACT, 'exec');
+    try {
+      expect(readTokens(input)[1]).toEqual(expected);
+      expect(compact).not.toHaveBeenCalled();
+    } finally {
+      compact.mockRestore();
+    }
+  });
+
+  it.each([
+    ['1m80½ cm', ['1', 'm', '80.5', 'cm']],
+    ['5ft11 1/2in', ['5', 'ft', '11.5', 'in']],
+    ['5feet.11½', ['5', 'feet.', '11.5']],
+    ['5ft¼in', ['5', 'ft', '0.25', 'in']],
+    ['1m¾cm', ['1', 'm', '0.75', 'cm']],
+    ['1meter⅐cm', ['1', 'meter', String(1 / 7), 'cm']],
+    ['1metre.⅞cm', ['1', 'metre.', '0.875', 'cm']],
+    ['1,234 1/2 lb', ['1234.5', 'lb']],
+    ['5 1 ↉/2 ft', ['5', '0.5', 'ft']],
+  ] as const)('applies the necessary rewrites before the fraction in %j', (input, expected) => {
+    expect(readTokens(input)[1]).toEqual(expected);
+  });
+
+  it.each([
+    ['½ kg', ['0.5', 'kg']],
+    ['5 3/4 ft', ['5.75', 'ft']],
+    ['5½ ft 1 3/4 in', ['5.5', 'ft', '1.75', 'in']],
+  ] as const)('uses each single fraction match directly in %j', (input, expected) => {
+    const replace = vi.spyOn(String.prototype, 'replace');
+    let texts: string[];
+    let repeated: boolean;
+    try {
+      [, texts] = readTokens(input);
+      repeated = replace.mock.calls.some(([pattern]) => pattern === FRACTIONS || pattern === RATIO);
+    } finally {
+      replace.mockRestore();
+    }
+    expect(texts).toEqual(expected);
+    expect(repeated).toBe(false);
+  });
+
+  it.each([
+    ['½ ft 1¼ in', ['0.5', 'ft', '1.25', 'in']],
+    ['1/2 ft 1 1/4 in', ['0.5', 'ft', '1.25', 'in']],
+  ] as const)('keeps every match of the same fraction rule in %j', (input, expected) => {
+    expect(readTokens(input)[1]).toEqual(expected);
+  });
+
   it.each([
     ['about ' + '0'.repeat(985) + '5  kg', ['about', '0'.repeat(985) + '5', 'kg'], 0],
     ['0'.repeat(990) + '5 ㎏', ['0'.repeat(990) + '5', 'kg'], 0],

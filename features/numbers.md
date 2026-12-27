@@ -138,8 +138,19 @@ doesn't cause a second scan of that prefix. Keep the two length thresholds
 in sync. Printable ASCII, single prime marks, the fraction slash and the
 supported fraction glyphs can start at `COMPACT`, unless the input contains
 repeated spaces, paired inch marks or a spelling on the fuzzy number list.
-Keep `LATE` aligned with the index of that rule. Check the length boundary
-and cases where one replacement enables another in `tests/tokenize.forms.test.ts`.
+For those short inputs, `BEFORE_FRACTIONS` checks for a comma, a zero thirds
+glyph or a possible compact unit followed by a number. Without any of these
+the scanner can start at the fraction rules. Keep `LATE` aligned with
+`COMPACT` and `ONLY_FRACTIONS` aligned with `FRACTIONS`. Check the length
+boundary and cases where one replacement enables another in
+`tests/tokenize.forms.test.ts`.
+
+Every rule with a callback uses a global pattern. A single match supplies
+the text and captures directly to the callback, which must work without
+the offset and input string that `replace` normally supplies. Save the end
+of the first match before checking for a second one. Use `replace` for
+multiple matches and for replacement strings such as `$& `. Restore the
+pattern's previous `lastIndex` even when a nested parse throws.
 
 Check for a fraction glyph or slash before running the corresponding fraction
 pattern. This avoids scanning long runs of unrelated digits after an earlier
@@ -165,7 +176,8 @@ cannot join two measurements. See `tests/tokenize.scan.test.ts` and
 the input before taking a window. Keep the final normalized text free of
 trailing spaces so a token is available at every remaining scan position.
 At the end of the text it returns the empty
-token directly, even if the parser asks for more lookahead. A failed global
+token directly. Once the first part ends there, the parser skips the checks
+for a smaller unit, `tall` and a final period. A failed global
 match would reset `lastIndex` to zero. When a window grows, the scanner reads the previous
 token again from its saved start. It reserves 1,000 characters of context at
 the end of each partial window and expands the window before reading tokens
