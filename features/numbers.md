@@ -42,11 +42,12 @@ Without a default it returns `null` before any conversion. Short inputs use `tes
 The scalar and feet-and-inches alternatives share one leading integer. Keeping
 that integer outside the alternatives avoids scanning a long run of leading
 zeroes again when the parser reaches the inches. For inputs over 22 characters,
-`exec` captures the integer and the optional decimal part. `longNumberEnd` treats
-a missing decimal part as an empty string and adds the two lengths.
-It also clears the last regex match for inputs over 1,000 characters. Keeping
-this work in `longNumberEnd` lets Node 24 inline the short path in columnar
-batches. Check decimal numbers both with and without an explicit unit.
+`longNumberEnd` runs `exec` and returns zero on a miss. A match always has at
+least one integer digit, so the sum of the integer and decimal lengths is
+positive. The helper clears the last regex match for inputs over 1,000 characters.
+Keeping that work and native decimal conversion in separate helpers lets Node 24
+inline the short path. Check `6 ft`, `150 lbs`, uncached weight conversion and
+normalized height batches alongside decimals with and without an explicit unit.
 Multiplying the length of the number by
 `1e15` gives a starting value that selects native conversion. The pattern has no
 shared cursor, so a nested parse cannot change where the outer number ends.
@@ -69,7 +70,7 @@ the input. `hasInches` records whether the loop found a digit, so `5 ft 0 in`
 keeps its second part even though the value is zero. Check the read counts and
 the bounds in `tests/plainInputs.test.ts` when changing either loop.
 
-Pass the first part and optional second part directly to the result builder.
+For object results, pass the first part and optional second part directly to the result builder.
 Wrapping them in a temporary array adds an allocation before the builder
 creates `matches`. Only the general parser unpacks the pair from `expression`.
 Keep its second slot explicitly `undefined` when absent so inherited array
@@ -104,6 +105,17 @@ assigns values and masks in one pass. Positions 20 through 28 represent 20
 through 100 in steps of ten. Position 29 represents 1,000. Only this list reaches
 the index of `hundred` (28). Keep all other lists shorter so their tokens retain
 their own masks and positions. `tests/tokenize.scan.test.ts` checks both properties.
+
+After normalization and fuzzy lookup, a digit token followed by an unknown token
+cannot start a measurement, even with a default unit. A digit token or a single
+number word immediately followed by a unit supplies one complete part. The
+expression parser still checks the rest of the input, including any second part
+or second measurement. Check the work bounds in `tests/leadingRejectWork.test.ts`
+and `tests/numberReadingWork.test.ts`.
+
+The integer loop reads the kind and value from the same token. When the next
+token is a hyphen, `step` checks the preceding kind to decide what may follow.
+The work test compares three and nine number words with the same unit.
 
 In a written number, `thousands` holds the completed group and starts at zero.
 The first `thousand` always contributes a positive value because an omitted or zero

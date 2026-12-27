@@ -124,6 +124,7 @@ const shortInvalid = ['x', 'g', 'oz', 'x1', '..', '.', '0x10', 'n', 'zz', 'hello
 for (const [name, samples] of [
   ['short invalid fields', shortInvalid],
   ['short invalid fields without digits', shortInvalid.filter(field => !/\d/.test(field))],
+  ['numbers with unsupported units', ['500 ml', '250 g', '12 stone', '8 oz', '1800 mm', '5 km']],
 ] as const) {
   const batch = makeBatch(samples, 10_000);
   describe(`batch ${name} (10000 items)`, () => {

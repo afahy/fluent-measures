@@ -16,6 +16,32 @@ function parsePlain(raw: string): ParsedValue | null {
 }
 
 describe('complete-entry number work', () => {
+  it('reads the metadata for each additional number word once', () => {
+    const [short, shortWork] = countWork(() => parseMeasurement('one hundred fifty pounds'));
+    const [long, longWork] = countWork(() =>
+      parseMeasurement('nine hundred ninety nine thousand nine hundred ninety nine pounds')
+    );
+    expect(short).toMatchObject({ value: 150, unit: 'lb' });
+    expect(long).toMatchObject({ value: 999_999, unit: 'lb' });
+    expect(longWork.reads - shortWork.reads).toBeLessThanOrEqual(6);
+  });
+
+  it.each([
+    ['70 kilograms', 70],
+    ['eighty kilograms', 80],
+    ['½ kg', 0.5],
+  ] as const)('takes the number and unit together in %s', (raw, value) => {
+    const [result, work] = countWork(() => parseMeasurement(raw));
+    expect(result).toEqual({
+      raw,
+      value,
+      unit: 'kg',
+      type: 'weight',
+      matches: [{ value, unit: 'kg' }],
+    });
+    expect(work.reads).toBeLessThanOrEqual(14);
+  });
+
   it('avoids fuzzy lookups for zero in a compound height', () => {
     const [result, work] = countWork(() => parseMeasurement('0 m 5 cm', { fuzzy: true }));
     expect(result).toMatchObject({ value: 5, unit: 'cm' });

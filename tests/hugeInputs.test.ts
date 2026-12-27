@@ -45,6 +45,21 @@ afterAll(() => {
   rmSync(directory, { recursive: true, force: true });
 });
 
+it.each([0, 4])('releases caller options with cache size %i', async cacheSize => {
+  const result = await runBuild(`({ createMeasurementParser }) => {
+    const { queryObjects } = require('node:v8');
+    class Options {
+      cacheSize = ${cacheSize};
+      data = new Uint8Array(256 * 1024);
+      get maxLength() { return this.data.length; }
+    }
+    const makeParser = () => createMeasurementParser(new Options());
+    const parse = makeParser();
+    return [queryObjects(Options), parse('175 cm')?.value];
+  }`);
+  expect(result).toEqual([0, 175]);
+});
+
 describe('inputs of millions of characters in the built package', () => {
   it('releases the normalized text after reading a large measurement', async () => {
     const result = await runBuild(`({ parseMeasurement }) => {

@@ -53,6 +53,30 @@ function corpusKey(options?: ParseOptions): string {
 }
 
 describe('createMeasurementParser API and option validation', () => {
+  it('returns complete rows when Array.map passes the index and array', () => {
+    const parse = createMeasurementParser();
+    expect(['bad', '175 cm', '5 ft 1 in'].map(parse)).toEqual([
+      null,
+      {
+        raw: '175 cm',
+        value: 175,
+        unit: 'cm',
+        type: 'height',
+        matches: [{ value: 175, unit: 'cm' }],
+      },
+      {
+        raw: '5 ft 1 in',
+        value: 61,
+        unit: 'in',
+        type: 'height',
+        matches: [
+          { value: 5, unit: 'ft' },
+          { value: 1, unit: 'in' },
+        ],
+      },
+    ]);
+  });
+
   it('preserves runtime arity of 1 for factory and created parsers', () => {
     const uncached: MeasurementParser = createMeasurementParser();
     const cached: MeasurementParser = createMeasurementParser({ cacheSize: 8 });

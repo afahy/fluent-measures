@@ -41,8 +41,12 @@ export const skip = (kinds: number): boolean => !!(kindAt() & kinds && advance()
 const skipBit = (index: Bit): boolean => skip(1 << index);
 
 function step(): void {
-  const next = advance().known.kind & K.Number ? K.Spoken : K.Numeric | K.Period;
-  if (token().text === '-' && kindAt(1) & next) advance();
+  advance();
+  if (
+    token().text === '-' &&
+    kindAt(1) & (at.known.kind & K.Number ? K.Spoken : K.Numeric | K.Period)
+  )
+    advance();
 }
 
 function andAHalf(): boolean {
@@ -75,7 +79,7 @@ function readNumber(brief?: boolean): number {
   let and: Token | undefined;
   let point: boolean | undefined;
   let half: boolean | undefined;
-  while (!point) {
+  while (!point && token().text) {
     const { kind, value } = token().known;
     if (kind & K.And) {
       if (and || brief) break;
@@ -158,8 +162,8 @@ const closes = (from: Token): boolean =>
 function readUnit(prefix?: boolean): Unit | undefined {
   const from = at;
   const open = skipBit(Bit.Open);
-  if (kindAt() & (prefix ? K.Unit : K.Unit | K.Hash)) {
-    const { known, text } = advance();
+  const { known, text } = advance();
+  if (known.kind & (prefix ? K.Unit : K.Unit | K.Hash)) {
     if (
       (!open || closes(from)) &&
       (!prefix || skipBit(Bit.Colon) || open || (text.length > 1 && text !== 'in'))
@@ -171,6 +175,8 @@ function readUnit(prefix?: boolean): Unit | undefined {
 }
 
 function readPart(bareUnit?: Unit): Part | undefined {
+  if (kindAt() & (K.Number | K.Word) && kindAt(1) & K.Unit)
+    return { value: advance().known.value, unit: advance().known.unit! };
   let unit = readUnit(true);
   const after = at;
   let value = readNumber();
