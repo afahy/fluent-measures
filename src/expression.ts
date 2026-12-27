@@ -41,8 +41,12 @@ export const skip = (kinds: number): boolean => !!(kindAt() & kinds && advance()
 const skipBit = (index: Bit): boolean => skip(1 << index);
 
 function step(): void {
-  const next = advance().known.kind & K.Number ? K.Spoken : K.Numeric | K.Period;
-  if (token().text === '-' && kindAt(1) & next) advance();
+  advance();
+  if (
+    token().text === '-' &&
+    kindAt(1) & (at.known.kind & K.Number ? K.Spoken : K.Numeric | K.Period)
+  )
+    advance();
 }
 
 function andAHalf(): boolean {
@@ -75,7 +79,7 @@ function readNumber(brief?: boolean): number {
   let and: Token | undefined;
   let point: boolean | undefined;
   let half: boolean | undefined;
-  while (!point && kindAt() & (K.Number | K.Word | K.Times | K.Point | K.And)) {
+  while (!point && token().text) {
     const { kind, value } = token().known;
     if (kind & K.And) {
       if (and || brief) break;
@@ -98,7 +102,7 @@ function readNumber(brief?: boolean): number {
       current += value;
       last = spoken;
       scale = 0;
-    } else {
+    } else if (kind & K.Times) {
       if (value === 100 ? hundred : thousands) break;
       current = (current || 1) * value;
       hundred = value === 100;
@@ -107,7 +111,7 @@ function readNumber(brief?: boolean): number {
         current = 0;
       }
       scale = value;
-    }
+    } else break;
     and = undefined;
     count++;
     step();

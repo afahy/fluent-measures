@@ -155,8 +155,7 @@ function longNumberEnd(input: string): number {
   const match = PLAIN.exec(input);
   if (!match) return 0;
   if (input.length > 1000) /$/.test('');
-  const [, integer, decimal = ''] = match;
-  return integer.length + decimal.length;
+  return match[1].length + (match[2] || '').length;
 }
 
 const DEFAULT = prepare();
@@ -193,18 +192,8 @@ export function createMeasurementParser(
   options?: CreateMeasurementParserOptions
 ): MeasurementParser {
   const [parse, maxLength] = prepare(options);
-  const setting = (
-    name: 'cacheSize' | 'maxCachedInputLength',
-    fallback: number,
-    min: number
-  ): number => {
-    const { [name]: value = fallback } = options ?? NO_OPTIONS;
-    return Number.isSafeInteger(value) && value >= min
-      ? value
-      : fail(`${name} must be a ${min ? 'positive' : 'non-negative'} safe integer`, Error);
-  };
-  const size = setting('cacheSize', 0, 0);
-  const longest = Math.min(setting('maxCachedInputLength', 64, 1), maxLength);
+  const size = cacheSetting('cacheSize', 0, 0, options);
+  const longest = Math.min(cacheSetting('maxCachedInputLength', 64, 1, options), maxLength);
   if (!size) return input => parse(input);
   const cache = new Map<string, ParsedValue | null>();
   return input => {
@@ -219,6 +208,17 @@ export function createMeasurementParser(
     return parsed && { ...parsed, matches: parsed.matches.map(part => ({ ...part })) };
   };
 }
+
+const cacheSetting = (
+  name: 'cacheSize' | 'maxCachedInputLength',
+  fallback: number,
+  min: number,
+  { [name]: value = fallback }: CreateMeasurementParserOptions = NO_OPTIONS
+): number => {
+  return Number.isSafeInteger(value) && value >= min
+    ? value
+    : fail(`${name} must be a ${min ? 'positive' : 'non-negative'} safe integer`, Error);
+};
 
 const batchParser = (
   inputs: readonly string[],
@@ -289,14 +289,14 @@ export function parseMeasurementsColumnar(
       units[i] =
         row.unit === 'cm'
           ? (3 satisfies typeof UNIT_CODES.cm)
-          : row.unit === 'in'
-            ? (2 satisfies typeof UNIT_CODES.in)
-            : row.unit === 'lb'
-              ? (5 satisfies typeof UNIT_CODES.lb)
-              : row.unit === 'kg'
-                ? (6 satisfies typeof UNIT_CODES.kg)
-                : row.unit === 'ft'
-                  ? (1 satisfies typeof UNIT_CODES.ft)
+          : row.unit === 'ft'
+            ? (1 satisfies typeof UNIT_CODES.ft)
+            : row.unit === 'in'
+              ? (2 satisfies typeof UNIT_CODES.in)
+              : row.unit === 'lb'
+                ? (5 satisfies typeof UNIT_CODES.lb)
+                : row.unit === 'kg'
+                  ? (6 satisfies typeof UNIT_CODES.kg)
                   : (4 satisfies typeof UNIT_CODES.m);
       types[i] =
         units[i] < (5 satisfies typeof UNIT_CODES.lb)

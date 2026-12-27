@@ -113,6 +113,10 @@ expression parser still checks the rest of the input, including any second part
 or second measurement. Check the work bounds in `tests/leadingRejectWork.test.ts`
 and `tests/numberReadingWork.test.ts`.
 
+The integer loop reads the kind and value from the same token. When the next
+token is a hyphen, `step` checks the preceding kind to decide what may follow.
+The work test compares three and nine number words with the same unit.
+
 In a written number, `thousands` holds the completed group and starts at zero.
 The first `thousand` always contributes a positive value because an omitted or zero
 multiplier defaults to one. That makes the value itself enough to detect a repeated

@@ -35,6 +35,8 @@ passing a reusable parser to `Array.map` must never select the compact path.
 
 Check each unit code against `UNIT_CODES`. Compare the mixed batch and the
 decimal batches in `bench/batch.bench.ts` when changing how codes are assigned.
+Also measure single-unit columns. A table lookup can slow those down even
+when the mixed batch shows little change.
 
 - Source: `src/parseMeasurement.ts`, `src/units.ts`, `src/types.ts`, `src/index.ts`
 - Tests: `tests/parseMeasurements.test.ts`, `tests/batchFastPath.test.ts`, `tests/hugeInputs.test.ts`

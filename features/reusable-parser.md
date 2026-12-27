@@ -29,5 +29,10 @@ strings in a private bounded `Map`, returning a fresh clone on every miss and hi
 
 ## How to verify it
 
+Keep cache validation outside the returned parser's closure so the parser can release
+the original options and any data their getters reference. Check both cache modes in
+`tests/hugeInputs.test.ts`. The test counts live options in a worker while the parser
+is still in use.
+
 - Source: `src/parseMeasurement.ts`, `src/types.ts`, `src/index.ts`
-- Tests: `tests/parseMeasurement.createParser.test.ts`
+- Tests: `tests/parseMeasurement.createParser.test.ts`, `tests/hugeInputs.test.ts`

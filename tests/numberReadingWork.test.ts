@@ -16,6 +16,16 @@ function parsePlain(raw: string): ParsedValue | null {
 }
 
 describe('complete-entry number work', () => {
+  it('reads the metadata for each additional number word once', () => {
+    const [short, shortWork] = countWork(() => parseMeasurement('one hundred fifty pounds'));
+    const [long, longWork] = countWork(() =>
+      parseMeasurement('nine hundred ninety nine thousand nine hundred ninety nine pounds')
+    );
+    expect(short).toMatchObject({ value: 150, unit: 'lb' });
+    expect(long).toMatchObject({ value: 999_999, unit: 'lb' });
+    expect(longWork.reads - shortWork.reads).toBeLessThanOrEqual(6);
+  });
+
   it.each([
     ['70 kilograms', 70],
     ['eighty kilograms', 80],
