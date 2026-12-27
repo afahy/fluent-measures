@@ -59,6 +59,20 @@ describe('tokenize: character forms', () => {
     expect(readTokens(input)[1]).toEqual(expected);
   });
 
+  it('only calls replace for the extra space in a mixed number', () => {
+    const replace = vi.spyOn(String.prototype, 'replace');
+    let texts: string[];
+    let replacements: number;
+    try {
+      [, texts] = readTokens('5  1/2 ft');
+      replacements = replace.mock.calls.length;
+    } finally {
+      replace.mockRestore();
+    }
+    expect(texts).toEqual(['5.5', 'ft']);
+    expect(replacements).toBe(1);
+  });
+
   it.each([
     ['about ' + '0'.repeat(985) + '5  kg', ['about', '0'.repeat(985) + '5', 'kg'], 0],
     ['0'.repeat(990) + '5 ㎏', ['0'.repeat(990) + '5', 'kg'], 0],

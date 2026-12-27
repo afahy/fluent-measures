@@ -149,8 +149,11 @@ Every rule with a callback uses a global pattern. A single match supplies
 the text and captures directly to the callback, which must work without
 the offset and input string that `replace` normally supplies. Save the end
 of the first match before checking for a second one. Use `replace` for
-multiple matches and for replacement strings such as `$& `. Restore the
-pattern's previous `lastIndex` even when a nested parse throws.
+multiple matches and for replacement strings such as `$& `. A rule with a
+fixed replacement and a guard only needs to match the guard before calling
+`replace`. Matching the full whitespace run there as well would scan it
+twice. Check padded labels in `tests/tokenize.longInputs.test.ts`. Restore
+the pattern's previous `lastIndex` even when a nested parse throws.
 
 Check for a fraction glyph or slash before running the corresponding fraction
 pattern. This avoids scanning long runs of unrelated digits after an earlier

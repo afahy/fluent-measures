@@ -11,7 +11,6 @@ export const START = /^(?![a-z.]$|['"]\w|n[^iｉ])[^-+?u‐-‟]/i;
 const TYPOS = /\b(?:fourty|ninty)\b/g;
 type Replacement = string | ((...matches: string[]) => string);
 type Rule = readonly [pattern: RegExp, replacement: Replacement, guard?: RegExp];
-type ReplaceRule = (pattern: RegExp, replacement: Replacement) => string;
 const RULES: readonly Rule[] = [
   [/[！-～㎝㎏]+/g, (form: string): string => form.normalize('NFKC')],
   [/\s+/g, ' ', / {2}|[^\S ]/],
@@ -107,13 +106,17 @@ export function tokenize(input: string, fuzzy?: boolean): () => Token {
           const index = re.lastIndex;
           try {
             re.lastIndex = 0;
-            const match = re.exec(text);
-            if (!match) continue;
-            const matchEnd = re.lastIndex;
-            text =
-              typeof to === 'function' && !re.test(text)
-                ? text.slice(0, match.index) + to.apply(undefined, match) + text.slice(matchEnd)
-                : (text.replace as ReplaceRule)(re, to);
+            if (typeof to === 'function') {
+              const match = re.exec(text);
+              if (!match) continue;
+              const matchEnd = re.lastIndex;
+              text = !re.test(text)
+                ? text.slice(0, match.index) + to(...match) + text.slice(matchEnd)
+                : text.replace(re, to);
+            } else {
+              if (!guard && !re.exec(text)) continue;
+              text = text.replace(re, to);
+            }
             if (text.length < 22 && !GATE.test(text)) break;
           } finally {
             re.lastIndex = index;

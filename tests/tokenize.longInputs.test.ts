@@ -474,6 +474,24 @@ describe('work on long inputs', () => {
     expect(normalized).toEqual([]);
   });
 
+  it.each([990, 200_000])('matches the full run of %i spaces in a label once', length => {
+    const spaces = ' '.repeat(length);
+    const raw = `(${spaces}in) 72`;
+    const exec = vi.spyOn(RegExp.prototype, 'exec');
+    let matches: number;
+    let result;
+    try {
+      result = parseMeasurement(raw, length > 1000 ? { maxLength: Infinity } : undefined);
+      matches = exec.mock.results.filter(
+        entry => entry.type === 'return' && entry.value?.[0] === spaces
+      ).length;
+    } finally {
+      exec.mockRestore();
+    }
+    expect(result).toMatchObject({ value: 72, unit: 'in' });
+    expect(matches).toBe(1);
+  });
+
   it('normalizes a run of full-width characters in one call', () => {
     expect.assertions(2);
     const raw = `${'０'.repeat(200)}１８０ｋｇ`;
