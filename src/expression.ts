@@ -234,30 +234,31 @@ export function expression(bracket?: number, defaultUnit?: Unit): Parts | undefi
 
   const prefixed = kindAt() & (K.Unit | K.Open);
   const first = readPart(at.text ? undefined : defaultUnit);
-  if (!first) return;
+  if (!first || (named && typeOf(first.unit) !== named)) return;
   let next: Part | undefined;
   const { unit } = first;
-  const type = typeOf(unit);
-  const smaller = first.value % 1 ? 0 : unit === 'ft' ? 'in' : unit === 'm' && 'cm';
-  const join = at;
   const kind = kindAt();
-  if (kind & (K.Hyphen | K.Minus | K.Dash) && (prefixed || token().text[0] === ' ')) return;
-  if (smaller) {
-    let open = kind & K.Open;
-    if (skipBit(Bit.Comma)) skipBit(Bit.Minus);
-    else skip(K.Open | K.And | K.Hyphen | K.Minus | K.Dash);
-    next = readPart(kind & (K.Open | K.Comma) ? undefined : smaller);
-    if (!next && open) {
-      at = join;
-      next = readPart();
-      open = 0;
+  if (kind) {
+    const smaller = first.value % 1 ? 0 : unit === 'ft' ? 'in' : unit === 'm' && 'cm';
+    if (kind & (K.Hyphen | K.Minus | K.Dash) && (prefixed || token().text[0] === ' ')) return;
+    if (smaller) {
+      const join = at;
+      let open = kind & K.Open;
+      if (skipBit(Bit.Comma)) skipBit(Bit.Minus);
+      else skip(K.Open | K.And | K.Hyphen | K.Minus | K.Dash);
+      next = readPart(kind & (K.Open | K.Comma) ? undefined : smaller);
+      if (!next && open) {
+        at = join;
+        next = readPart();
+        open = 0;
+      }
+      if (!(next?.unit === smaller && next.value < FACTOR[unit] && (!open || closes(join)))) {
+        at = join;
+        next = undefined;
+      }
     }
-    if (!(next?.unit === smaller && next.value < FACTOR[unit] && (!open || closes(join)))) {
-      at = join;
-      next = undefined;
-    }
+    if (skipBit(Bit.Tall) && typeOf(unit) === 'weight') return;
+    if (!ended()) skipBit(Bit.Period);
   }
-  if ((named && type !== named) || (skipBit(Bit.Tall) && type === 'weight')) return;
-  if (!ended()) skipBit(Bit.Period);
   return [first, next];
 }

@@ -42,6 +42,16 @@ describe('complete-entry number work', () => {
     expect(work.reads).toBeLessThanOrEqual(14);
   });
 
+  it.each([
+    ['six feet', 6, 'ft'],
+    ['5 1/2 ft', 5.5, 'ft'],
+    ['1¼ m', 1.25, 'm'],
+  ] as const)('stops looking for a suffix at the end of %s', (raw, value, unit) => {
+    const [result, work] = countWork(() => parseMeasurement(raw));
+    expect(result).toMatchObject({ value, unit });
+    expect(work.reads).toBeLessThanOrEqual(11);
+  });
+
   it('avoids fuzzy lookups for zero in a compound height', () => {
     const [result, work] = countWork(() => parseMeasurement('0 m 5 cm', { fuzzy: true }));
     expect(result).toMatchObject({ value: 5, unit: 'cm' });

@@ -134,12 +134,33 @@ check and stops if no rule can apply.
 When `GATE` finds a possible rewrite in fewer than 22 characters, `EARLY`
 checks whether the scanner needs the first eight rules. Longer inputs use
 the full rule list directly so a trigger near the end of a long prefix
-doesn't cause a second scan of that prefix. Keep the two length thresholds
-in sync. Printable ASCII, single prime marks, the fraction slash and the
-supported fraction glyphs can start at `COMPACT`, unless the input contains
-repeated spaces, paired inch marks or a spelling on the fuzzy number list.
-Keep `LATE` aligned with the index of that rule. Check the length boundary
-and cases where one replacement enables another in `tests/tokenize.forms.test.ts`.
+doesn't cause a second scan of that prefix. Printable ASCII, single prime
+marks, the fraction slash and the supported fraction glyphs can start at
+`COMPACT`, unless the input contains repeated spaces, paired inch marks or
+a spelling on the fuzzy number list.
+For those short inputs, `BEFORE_FRACTIONS` checks for a comma, a zero thirds
+glyph or a possible compact unit followed by a number. Without any of these
+the scanner can start at the fraction rules. Keep the indices for typos,
+compact units and fraction glyphs aligned with `RULES`.
+
+Each callback pattern is global and must consume at least one character
+per match. For short inputs and callbacks without a guard, the scanner
+copies the gap before each match, appends the replacement and saves the
+end of that match before searching again.
+The callback needs only the matched text and captures. Keep scanning the
+original text for that rule so a replacement cannot affect later matches.
+Restore the pattern's previous `lastIndex` even when a nested parse throws.
+
+At 22 characters and above, use native `replace` for guarded callbacks.
+The guards look for quote marks, a comma followed by a digit, fraction
+glyphs or slashes. A single input can contain hundreds of curly marks,
+and the comma rule also matches plain numbers. Once the guard succeeds,
+go straight to `replace` to avoid matching the first number or mark twice.
+Check the boundary and match counts in
+`tests/tokenize.forms.test.ts` and `tests/tokenize.longInputs.test.ts`.
+Compare pairs with two fractions, curly marks and decimal commas in
+`bench/typical.bench.ts`. Check widely separated fractions and long runs
+of decimal commas or curly marks in `bench/worstCase.bench.ts`.
 
 Check for a fraction glyph or slash before running the corresponding fraction
 pattern. This avoids scanning long runs of unrelated digits after an earlier
@@ -165,7 +186,9 @@ cannot join two measurements. See `tests/tokenize.scan.test.ts` and
 the input before taking a window. Keep the final normalized text free of
 trailing spaces so a token is available at every remaining scan position.
 At the end of the text it returns the empty
-token directly, even if the parser asks for more lookahead. A failed global
+token directly. Once the first part ends there, the parser skips the checks
+for a smaller unit, `tall` and a final period. The expression parser checks
+the unit's type only for a named measurement or a `tall` suffix. A failed global
 match would reset `lastIndex` to zero. When a window grows, the scanner reads the previous
 token again from its saved start. It reserves 1,000 characters of context at
 the end of each partial window and expands the window before reading tokens

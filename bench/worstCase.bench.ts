@@ -80,6 +80,16 @@ describe(`inputs at maxLength, ${PARSES} parses`, () => {
     OPTIONS
   );
 
+  const prefix = '1/2 ft, ';
+  const pair = prefix + '1/2 kg'.padStart(MAX_LENGTH - prefix.length, '0');
+  bench(
+    'two fractions with a zero-padded second measurement',
+    () => {
+      for (let parse = 0; parse < PARSES; parse++) parseMeasurement(pair, { type: 'height' });
+    },
+    OPTIONS
+  );
+
   const invalidSuffix = '5x'.padStart(MAX_LENGTH, '0');
   bench(
     'digits followed by an unknown unit',
@@ -92,11 +102,13 @@ describe(`inputs at maxLength, ${PARSES} parses`, () => {
   for (const unit of [
     '5 ft 11 in ',
     '180 lbs, ',
+    '1,5 ',
     'one hundred ',
     '1½ ',
     '5.5½ ',
     '½1 ',
     '1’',
+    '1”',
     '−a',
     ';a-1',
     'kg: -5 ',

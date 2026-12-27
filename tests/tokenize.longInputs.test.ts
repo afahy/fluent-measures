@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { parseMeasurement, type ParseOptions } from '../src';
 import * as expression from '../src/expression';
+import { QUOTES, RATIO } from '../src/patterns';
 import { tokenize } from '../src/tokenize';
 import { hyphenJoins, readTokens, textsAfter, tokenTags } from './tokenView';
 
@@ -465,6 +466,45 @@ describe('work on long inputs', () => {
     expect(calls).not.toContain('72');
   });
 
+  it('matches a zero-padded second fraction only once', () => {
+    const raw = '1/2 ft, ' + '0'.repeat(950) + '1/2 kg';
+    const exec = vi.spyOn(RATIO, 'exec');
+    try {
+      expect(parseMeasurement(raw, { type: 'weight' })).toMatchObject({ value: 0.5, unit: 'kg' });
+      expect(
+        exec.mock.results.filter(result => result.type === 'return' && result.value)
+      ).toHaveLength(2);
+    } finally {
+      exec.mockRestore();
+    }
+  });
+
+  it.each([
+    ['1’'.repeat(500), 500, true, null],
+    ['1”'.repeat(500), 500, true, null],
+    ['height: 5’ 11” and 70 kg', 2, true, 71],
+    ['5’ 11” and 70 kg', 2, false, 71],
+  ] as const)(
+    'matches each curly mark once and uses native replacement for long inputs %#',
+    (raw, count, native, inches) => {
+      const exec = vi.spyOn(QUOTES, 'exec');
+      const replace = vi.spyOn(String.prototype, 'replace');
+      try {
+        const result = parseMeasurement(raw, inches === null ? undefined : { type: 'height' });
+        expect(result && [result.value, result.unit]).toEqual(
+          inches === null ? null : [inches, 'in']
+        );
+        expect(
+          exec.mock.results.filter(result => result.type === 'return' && result.value)
+        ).toHaveLength(count);
+        expect(replace.mock.calls.some(([pattern]) => pattern === QUOTES)).toBe(native);
+      } finally {
+        replace.mockRestore();
+        exec.mockRestore();
+      }
+    }
+  );
+
   it('collapses whitespace in a label without Unicode normalization', () => {
     expect.assertions(2);
     const raw = `(${' '.repeat(950)}in) 72`;
@@ -472,6 +512,24 @@ describe('work on long inputs', () => {
       expect(parseMeasurement(raw)).toMatchObject({ value: 72, unit: 'in' });
     });
     expect(normalized).toEqual([]);
+  });
+
+  it.each([990, 200_000])('matches the full run of %i spaces in a label once', length => {
+    const spaces = ' '.repeat(length);
+    const raw = `(${spaces}in) 72`;
+    const exec = vi.spyOn(RegExp.prototype, 'exec');
+    let matches: number;
+    let result;
+    try {
+      result = parseMeasurement(raw, length > 1000 ? { maxLength: Infinity } : undefined);
+      matches = exec.mock.results.filter(
+        entry => entry.type === 'return' && entry.value?.[0] === spaces
+      ).length;
+    } finally {
+      exec.mockRestore();
+    }
+    expect(result).toMatchObject({ value: 72, unit: 'in' });
+    expect(matches).toBe(1);
   });
 
   it('normalizes a run of full-width characters in one call', () => {
