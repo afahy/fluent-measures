@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { parseMeasurement, type ParseOptions } from '../src';
 import * as expression from '../src/expression';
+import { RATIO } from '../src/patterns';
 import { tokenize } from '../src/tokenize';
 import { hyphenJoins, readTokens, textsAfter, tokenTags } from './tokenView';
 
@@ -463,6 +464,19 @@ describe('work on long inputs', () => {
       expect(parseMeasurement(raw)).toBeNull();
     });
     expect(calls).not.toContain('72');
+  });
+
+  it('matches a zero-padded second fraction only once', () => {
+    const raw = '1/2 ft, ' + '0'.repeat(950) + '1/2 kg';
+    const exec = vi.spyOn(RATIO, 'exec');
+    try {
+      expect(parseMeasurement(raw, { type: 'weight' })).toMatchObject({ value: 0.5, unit: 'kg' });
+      expect(
+        exec.mock.results.filter(result => result.type === 'return' && result.value)
+      ).toHaveLength(2);
+    } finally {
+      exec.mockRestore();
+    }
   });
 
   it('collapses whitespace in a label without Unicode normalization', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { COMPACT, EARLY, FRACTIONS, PIECE, RATIO } from '../src/patterns';
+import { COMMAS, COMPACT, EARLY, FRACTIONS, PIECE, RATIO } from '../src/patterns';
 import { tokenize } from '../src/tokenize';
 import { parseWithin, underStryker } from './timing';
 import { hyphenJoins, readTokens, tokenTags } from './tokenView';
@@ -58,6 +58,63 @@ describe('tokenize: character forms', () => {
   ] as const)('keeps every match of the same fraction rule in %j', (input, expected) => {
     expect(readTokens(input)[1]).toEqual(expected);
   });
+
+  it.each([
+    ['5 1/2 ft, 70 1/2 kg', RATIO, [0, 10], ['5.5', 'ft', ',', '70.5', 'kg']],
+    ['5½ ft, 70½ kg', FRACTIONS, [0, 7], ['5.5', 'ft', ',', '70.5', 'kg']],
+    ['5 ft 11,5 in', COMMAS, [0, 5], ['5', 'ft', '11.5', 'in']],
+    ['1 m 80,5 cm', COMMAS, [0, 4], ['1', 'm', '80.5', 'cm']],
+    ['½ kg, ¼ kg, ⅒ kg', FRACTIONS, [0, 6, 12], ['0.5', 'kg', ',', '0.25', 'kg', ',', '0.1', 'kg']],
+  ] as const)('matches each number once when rewriting %j', (input, pattern, offsets, expected) => {
+    const exec = vi.spyOn(pattern, 'exec');
+    try {
+      expect(readTokens(input)[1]).toEqual(expected);
+      expect(
+        exec.mock.results.flatMap(result =>
+          result.type === 'return' && result.value ? [result.value.index] : []
+        )
+      ).toEqual(offsets);
+    } finally {
+      exec.mockRestore();
+    }
+  });
+
+  it('resumes at the next fraction after a nested normalization throws', () => {
+    const failure = new Error('nested fraction');
+    const normalize = vi.spyOn(String.prototype, 'normalize');
+    let caught: unknown;
+    normalize.mockImplementationOnce(() => {
+      normalize.mockImplementationOnce(() => {
+        throw failure;
+      });
+      try {
+        readTokens('123⅒ kg');
+      } catch (error) {
+        caught = error;
+      }
+      return '1⁄2';
+    });
+    try {
+      expect(readTokens('5½ ft, 70¼ kg')[1]).toEqual(['5.5', 'ft', ',', '70.25', 'kg']);
+      expect(caught).toBe(failure);
+    } finally {
+      normalize.mockRestore();
+    }
+  });
+
+  it.each([21, 22])(
+    'uses native comma replacement starting at 22 characters (length %i)',
+    length => {
+      const feet = '5'.padStart(length - ' ft 11,5 in'.length, '0');
+      const replace = vi.spyOn(String.prototype, 'replace');
+      try {
+        expect(readTokens(`${feet} ft 11,5 in`)[1]).toEqual([feet, 'ft', '11.5', 'in']);
+        expect(replace.mock.calls.some(([pattern]) => pattern === COMMAS)).toBe(length === 22);
+      } finally {
+        replace.mockRestore();
+      }
+    }
+  );
 
   it('only calls replace for the extra space in a mixed number', () => {
     const replace = vi.spyOn(String.prototype, 'replace');

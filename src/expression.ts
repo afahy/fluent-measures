@@ -234,17 +234,15 @@ export function expression(bracket?: number, defaultUnit?: Unit): Parts | undefi
 
   const prefixed = kindAt() & (K.Unit | K.Open);
   const first = readPart(at.text ? undefined : defaultUnit);
-  if (!first) return;
+  if (!first || (named && typeOf(first.unit) !== named)) return;
   let next: Part | undefined;
   const { unit } = first;
-  const type = typeOf(unit);
-  if (named && type !== named) return;
   const kind = kindAt();
   if (kind) {
     const smaller = first.value % 1 ? 0 : unit === 'ft' ? 'in' : unit === 'm' && 'cm';
-    const join = at;
     if (kind & (K.Hyphen | K.Minus | K.Dash) && (prefixed || token().text[0] === ' ')) return;
     if (smaller) {
+      const join = at;
       let open = kind & K.Open;
       if (skipBit(Bit.Comma)) skipBit(Bit.Minus);
       else skip(K.Open | K.And | K.Hyphen | K.Minus | K.Dash);
@@ -259,7 +257,7 @@ export function expression(bracket?: number, defaultUnit?: Unit): Parts | undefi
         next = undefined;
       }
     }
-    if (skipBit(Bit.Tall) && type === 'weight') return;
+    if (skipBit(Bit.Tall) && typeOf(unit) === 'weight') return;
     if (!ended()) skipBit(Bit.Period);
   }
   return [first, next];

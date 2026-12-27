@@ -8,15 +8,15 @@ const fraction = (text: string, whole = '', n: string, d: string): string => {
 const GATE = patterns.GATE;
 export const START = /^(?![a-z.]$|['"]\w|n[^iｉ])[^-+?u‐-‟]/i;
 
-const TYPOS = /\b(?:fourty|ninty)\b/g;
 type Replacement = string | ((...matches: string[]) => string);
 type Rule = readonly [pattern: RegExp, replacement: Replacement, guard?: RegExp];
+type ReplaceRule = (pattern: RegExp, replacement: Replacement) => string;
 const RULES: readonly Rule[] = [
   [/[！-～㎝㎏]+/g, (form: string): string => form.normalize('NFKC')],
   [/\s+/g, ' ', / {2}|[^\S ]/],
   [/ʺ/g, '″'],
   [/[´ʹ]/g, '′'],
-  [TYPOS, (word: string): string => (word[0] === 'f' ? 'forty' : 'ninety')],
+  [/\b(?:fourty|ninty)\b/g, (word: string): string => (word[0] === 'f' ? 'forty' : 'ninety')],
   [patterns.MINUS, '-'],
   [patterns.QUOTES, (mark: string): string => (mark === '’' ? "'" : '″')],
   [
@@ -47,9 +47,7 @@ const RULES: readonly Rule[] = [
   [patterns.RATIO, fraction, /[/⁄]/],
 ];
 
-const LATE = RULES.slice(8);
-const ONLY_FRACTIONS = RULES.slice(11);
-const BEFORE_FRACTIONS = /,|↉|[emrst]\.?[\d¼-¾⅐-⅞]/;
+const BEFORE_FRACTIONS = /[,↉]|[emrst]\.?[\d¼-¾⅐-⅞]/;
 const DOT = /[^.]\.$/;
 const EARLY = patterns.EARLY;
 const DASH = patterns.DASH;
@@ -96,32 +94,46 @@ export function tokenize(input: string, fuzzy?: boolean): () => Token {
     while (settled < end) {
       size *= Scan.Growth;
       text = trimmed.slice(0, size).toLowerCase();
-      if (GATE.test(text))
-        for (const [re, to, guard] of text.length < 22 && !EARLY.test(text)
-          ? BEFORE_FRACTIONS.test(text)
-            ? LATE
-            : ONLY_FRACTIONS
-          : RULES) {
-          if ((!fuzzy && re === TYPOS) || (guard && text.search(guard) < 0)) continue;
+      if (GATE.test(text)) {
+        const TYPOS = 4;
+        const COMPACT = 8;
+        const COMMAS = 9;
+        const FRACTIONS = 11;
+        const LONG = 22;
+        for (
+          let i =
+            text.length < LONG && !EARLY.test(text)
+              ? BEFORE_FRACTIONS.test(text)
+                ? COMPACT
+                : FRACTIONS
+              : 0;
+          i < RULES.length;
+          i++
+        ) {
+          const [re, to, guard = typeof to === 'string' && re] = RULES[i];
           const index = re.lastIndex;
           try {
             re.lastIndex = 0;
-            if (typeof to === 'function') {
-              const match = re.exec(text);
-              if (!match) continue;
-              const matchEnd = re.lastIndex;
-              text = !re.test(text)
-                ? text.slice(0, match.index) + to(...match) + text.slice(matchEnd)
-                : text.replace(re, to);
+            if ((!fuzzy && i === TYPOS) || (guard && text.search(guard) < 0)) continue;
+            if (typeof to === 'string' || (text.length >= LONG && i === COMMAS)) {
+              text = (text.replace as ReplaceRule)(re, to);
             } else {
-              if (!guard && !re.exec(text)) continue;
-              text = text.replace(re, to);
+              let last = 0;
+              let output = '';
+              let match;
+              while ((match = re.exec(text))) {
+                output += text.slice(last, match.index) + to(...match);
+                last = re.lastIndex;
+              }
+              if (!last) continue;
+              text = output + text.slice(last);
             }
-            if (text.length < 22 && !GATE.test(text)) break;
+            if (text.length < LONG && !GATE.test(text)) break;
           } finally {
             re.lastIndex = index;
           }
         }
+      }
       settled =
         size >= trimmed.length
           ? Infinity
