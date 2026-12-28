@@ -148,8 +148,9 @@ marks, the fraction slash and the supported fraction glyphs can start at
 a spelling on the fuzzy number list.
 For those short inputs, `BEFORE_FRACTIONS` checks for a comma, a zero thirds
 glyph or a possible compact unit followed by a number. Without any of these
-the scanner can start at the fraction rules. Keep the indices for typos,
-compact units and fraction glyphs aligned with `RULES`.
+the scanner can start at the fraction rules. Derive the start indices for
+typos, compact units and fraction glyphs from `RULES` so a new earlier rule
+cannot leave them pointing at the wrong entry.
 
 After quote normalization, `EARLY` also guards the Unicode letter, number and
 mark replacement. When it misses, the remaining characters are printable ASCII,

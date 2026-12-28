@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { COMMAS, COMPACT, EARLY, FRACTIONS, LETTERS, PIECE, RATIO } from '../src/patterns';
 import { tokenize } from '../src/tokenize';
@@ -5,6 +6,14 @@ import { parseWithin, underStryker } from './timing';
 import { hyphenJoins, readTokens, tokenTags } from './tokenView';
 
 describe('tokenize: character forms', () => {
+  it('records short-input rule starts when registering RULES, not as magic indices', () => {
+    const source = readFileSync(new URL('../src/tokenize.ts', import.meta.url), 'utf8');
+    expect(source).toMatch(/const TYPOS = rule\(/);
+    expect(source).toMatch(/const COMPACT = rule\(/);
+    expect(source).toMatch(/const FRACTIONS = rule\(/);
+    expect(source).not.toMatch(/const (?:TYPOS|COMPACT|FRACTIONS) = \d+/);
+  });
+
   it('replaces a long run of letters in chunks of at most 256 code points', () => {
     const letters = vi.spyOn(LETTERS, 'exec');
     try {
