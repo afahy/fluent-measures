@@ -1,15 +1,8 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { workflowFiles } from './workflowSteps';
 
-const files = [
-  ...readdirSync('.github/actions', { recursive: true, encoding: 'utf8' })
-    .map(name => name.replace(/\\/g, '/'))
-    .filter(name => /(?:^|\/)action\.ya?ml$/.test(name))
-    .map(name => `.github/actions/${name}`),
-  ...readdirSync('.github/workflows')
-    .filter(name => /\.ya?ml$/.test(name))
-    .map(name => `.github/workflows/${name}`),
-];
+const files = workflowFiles();
 
 function actionReferences(text: string): string[] {
   return [...text.matchAll(/^ *(?:- )?uses: +(.*)$/gm)].map(([, reference]) => reference);
