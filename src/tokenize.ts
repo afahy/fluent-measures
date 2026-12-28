@@ -8,6 +8,8 @@ const fraction = (text: string, whole = '', n: string, d: string): string => {
 const EARLY = patterns.EARLY;
 const GATE = patterns.GATE;
 export const START = /^(?![a-z.]$|\d{1,3} ?[a-z]{1,2}$|['"]\w|n[^iｉ])[^-+?u‐-‟]/i;
+export const STRICT_START =
+  /^(?!(?:\d{1,6}(?:\.\d{1,6})? ?)?[a-z]{1,12}$|\s{1,26}$|\.?\.$|['"]\w|n[^iｉ])[^-+?u‐-‟]/i;
 
 type Replacement = string | ((...matches: string[]) => string);
 type Rule = readonly [pattern: RegExp, replacement: Replacement, guard?: RegExp];

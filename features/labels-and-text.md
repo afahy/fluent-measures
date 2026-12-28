@@ -26,30 +26,34 @@ Unknown fields, arbitrary prose and fragments reject the whole entry.
 
 ### Early rejection
 
-After the numeric fast path misses, the parser passes `START` to `scan`. It
-checks at most six UTF-16 code units and the end of the field before creating
-the tokenizer. An empty field, a lone ASCII
-letter or a lone period cannot supply a number. Keep single digits and fractions
-available for `defaultUnit`, including full-width digits.
+The parser chooses a check when it reads the options. It applies the check
+only after `PLAIN` misses, so exact units such as `5 ft` and `1.5 kilograms`
+have already had a chance to match. A direct call to `scan` can still read
+`5 ft` without applying the check.
 
-The fast path already handles every exact one- or two-letter unit after an
-integer with at most one space. Fuzzy unit matches need at least three letters.
-So a remaining field made of one to three ASCII digits, an optional space and
-one or two ASCII letters, such as `500 ml`, can be rejected immediately.
-This depends on checking `PLAIN` first. A direct call to `scan` can still read
-`5 ft` without applying that filter. Keep longer amounts and mixed-width
-spellings on the normal path.
+With fuzzy matching off and no `defaultUnit`, `STRICT_START` rejects a word of
+1–12 ASCII letters alone or after a number and at most one space. The number
+has 1–6 ASCII digits and may have a decimal point followed by 1–6 more digits.
+A word alone lacks a number or a unit, and a remaining suffix such as `stone`
+in `12 stone` cannot be an exact unit. This check also rejects one or two
+periods and fields of up to 26 whitespace characters. Longer forms, mixed-width
+spellings and labels such as `kg.one` remain available to the tokenizer.
 
-The same check rejects a leading ASCII plus or minus sign, a question mark, a
+With fuzzy matching or a default unit, `START` leaves `5 inc`, `one` and
+`5 hundred` available to the grammar. It rejects a lone ASCII letter or period
+and fields made of 1–3 ASCII digits, an optional space and 1–2 ASCII letters
+such as `500 ml`. Fuzzy unit matches need at least three letters.
+
+Both checks reject an empty field, a leading ASCII plus or minus sign, a question mark, a
 dash or quote in U+2010 through U+201F, or a word starting with `u`. For `n`
 followed by another character, keep both ordinary and full-width `i` in either
 case so mixed-width forms of `nine` still work.
 
 A straight quote followed by an ASCII word character cannot be a unit label.
 Keep other quote prefixes available for labels such as `": 5` and `'=6`.
-Leading whitespace still goes through the tokenizer. `tests/leadingRejectWork.test.ts`
-checks the same invalid fields with and without a leading space. Both forms
-return `null`, and only the padded form starts a scan. `tests/hugeInputs.test.ts`
+Leading whitespace before non-whitespace text still goes through the tokenizer.
+`tests/leadingRejectWork.test.ts` checks the same invalid fields with and without
+a leading space and counts how often the tokenizer starts. `tests/hugeInputs.test.ts`
 also checks both forms with millions of letters and digits. Check these boundaries
 when adding a unit, a number word or an introduction.
 

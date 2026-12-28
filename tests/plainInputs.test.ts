@@ -9,7 +9,7 @@ import {
   type Unit,
 } from '../src';
 import { GATE } from '../src/patterns';
-import { START } from '../src/tokenize';
+import { START, STRICT_START } from '../src/tokenize';
 import { ALL_NAMES } from '../src/units';
 import { countWork } from './parserWork';
 import { parseWithin } from './timing';
@@ -35,6 +35,13 @@ const NO_SCAN_FORMS = [
   '1 g',
   '5 st',
   '5 oz',
+  '175 centimeters' + 'x',
+  '5 fts',
+  '5 ins',
+  '180 lbx',
+  '5 inc',
+  '180 ponds',
+  '5 stone',
 ];
 
 function stripRaw(result: ParsedValue | null): Omit<ParsedValue, 'raw'> | null {
@@ -521,26 +528,32 @@ describe('the fast path and the general parser', () => {
     expect(calls).toBe(raw.length);
   });
 
-  it('checks only the first pair of spaces before collapsing a long run', () => {
-    const raw = `175${' '.repeat(990)}cm`;
-    const search = vi.spyOn(String.prototype, 'search');
-    const test = vi.spyOn(RegExp.prototype, 'test');
-    let result: ParsedValue | null;
-    let guards: RegExp[];
-    try {
-      result = parseMeasurement(raw);
-      expect(search).not.toHaveBeenCalled();
-      guards = test.mock.contexts.flatMap(pattern =>
-        pattern instanceof RegExp && pattern !== GATE && pattern !== START ? [pattern] : []
-      );
-    } finally {
-      test.mockRestore();
-      search.mockRestore();
+  it.each([
+    [undefined, STRICT_START],
+    [{ fuzzy: true }, START],
+  ] as const)(
+    'checks only the first pair of spaces before collapsing a long run with %j',
+    (options, start) => {
+      const raw = `175${' '.repeat(990)}cm`;
+      const search = vi.spyOn(String.prototype, 'search');
+      const test = vi.spyOn(RegExp.prototype, 'test');
+      let result: ParsedValue | null;
+      let guards: RegExp[];
+      try {
+        result = parseMeasurement(raw, options);
+        expect(search).not.toHaveBeenCalled();
+        guards = test.mock.contexts.flatMap(pattern =>
+          pattern instanceof RegExp && pattern !== GATE && pattern !== start ? [pattern] : []
+        );
+      } finally {
+        test.mockRestore();
+        search.mockRestore();
+      }
+      expect(result).toMatchObject({ value: 175, unit: 'cm', raw });
+      const matches = guards.flatMap(guard => raw.match(guard)?.[0] ?? []);
+      expect(matches).toEqual(['  ']);
     }
-    expect(result).toMatchObject({ value: 175, unit: 'cm', raw });
-    const matches = guards.flatMap(guard => raw.match(guard)?.[0] ?? []);
-    expect(matches).toEqual(['  ']);
-  });
+  );
 
   it('reads each character of a plain decimal once without rewriting the number', () => {
     const raw = '70,25 kg';

@@ -1101,25 +1101,29 @@ describe('a parse inside a patched RegExp.prototype.exec', () => {
   });
 
   it.each([
-    ['5 ft —11 in', 71],
-    ['zebra', NaN],
-    ['５ zebra', NaN],
-  ] as const)('reuses the dash pattern across columnar rows for %j', (raw, value) => {
-    const patterns = new Set<RegExp>();
-    const dash = /^\p{Dash}$/u;
-    RegExp.prototype.exec = function (text): RegExpExecArray | null {
-      if (this.source === dash.source) patterns.add(this);
-      return execute.call(this, text);
-    };
-    let values: Float64Array;
-    try {
-      values = parseMeasurementsColumnar([raw, raw]).values;
-    } finally {
-      RegExp.prototype.exec = execute;
+    ['5 ft —11 in', undefined, 71, 1],
+    ['zebra', undefined, NaN, 0],
+    ['zebra', { defaultUnit: 'kg' }, NaN, 1],
+    ['５ zebra', undefined, NaN, 1],
+  ] as const)(
+    'checks dash pattern use across columnar rows for %j with %j',
+    (raw, options, value, count) => {
+      const patterns = new Set<RegExp>();
+      const dash = /^\p{Dash}$/u;
+      RegExp.prototype.exec = function (text): RegExpExecArray | null {
+        if (this.source === dash.source) patterns.add(this);
+        return execute.call(this, text);
+      };
+      let values: Float64Array;
+      try {
+        values = parseMeasurementsColumnar([raw, raw], options).values;
+      } finally {
+        RegExp.prototype.exec = execute;
+      }
+      expect([...values]).toEqual([value, value]);
+      expect(patterns.size).toBe(count);
     }
-    expect([...values]).toEqual([value, value]);
-    expect(patterns.size).toBe(1);
-  });
+  );
 
   it.each(['175', ' 175'])(
     'reuses regular expressions across unitless columnar rows for %j',

@@ -77,9 +77,9 @@ Mitigations:
   group in the loop, because V8 then stores no state for each character and throws no `RangeError`
   on a long string. `tests/hugeInputs.test.ts` gives the built package strings of 4 to 24 million
   characters, and fails when a parse throws.
-- After the numeric fast path misses, the parser checks at most six leading UTF-16 code units
-  and the end of the field before creating a tokenizer. This bounds the work to reject common
-  missing values, invalid prefixes and short unsupported units even with a higher `maxLength`.
+- After the numeric fast path misses, the parser checks the end of the field and at most 26
+  leading UTF-16 code units before creating a tokenizer. With fuzzy matching or a default unit,
+  it checks at most six leading code units. These bounds hold even with a higher `maxLength`.
   Long inputs still go through the regular expression cleanup in `src/expression.ts`.
 - The tokenizer rewrites the first 9,000 characters, and reads more only when the grammar needs the
   text after them. The grammar stops at the first word that cannot continue the entry, reads a
