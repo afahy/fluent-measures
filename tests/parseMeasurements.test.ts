@@ -1180,45 +1180,49 @@ describe('batch call isolation and re-entrancy', () => {
     ]);
   });
 
-  it('preserves fast-path values and scan position when spied builtins re-enter the parser', () => {
-    expect(runWithReentrantMapGet('999 kg', () => parseMeasurement('180 pounds'))).toEqual({
+  it.each(['', '.'])('preserves unit names ending in %j during a nested parse', suffix => {
+    const pounds = '180 pounds' + suffix;
+    const feet = '6 feet' + suffix;
+    const lookup = suffix ? runWithReentrantMapGet : runWithReentrantExec;
+    expect(lookup('999 kg', () => parseMeasurement(pounds))).toEqual({
       value: 180,
       unit: 'lb',
       type: 'weight',
-      raw: '180 pounds',
+      raw: pounds,
       matches: [{ value: 180, unit: 'lb' }],
     });
-    expect(
-      runWithReentrantMapGet('900 kg', () => parseMeasurements(['6 feet', '180 pounds']))
-    ).toEqual([
+    expect(lookup('900 kg', () => parseMeasurements([feet, pounds]))).toEqual([
       {
         value: 6,
         unit: 'ft',
         type: 'height',
-        raw: '6 feet',
+        raw: feet,
         matches: [{ value: 6, unit: 'ft' }],
       },
       {
         value: 180,
         unit: 'lb',
         type: 'weight',
-        raw: '180 pounds',
+        raw: pounds,
         matches: [{ value: 180, unit: 'lb' }],
       },
     ]);
-    expect(
-      toColumnRows(
-        runWithReentrantMapGet('999 kg', () => parseMeasurementsColumnar(['180 pounds']))
-      )
-    ).toEqual([{ value: 180, unit: UNIT_CODES.lb, type: TYPE_CODES.weight }]);
+    expect(toColumnRows(lookup('999 kg', () => parseMeasurementsColumnar([pounds])))).toEqual([
+      { value: 180, unit: UNIT_CODES.lb, type: TYPE_CODES.weight },
+    ]);
 
-    expect(runWithReentrantToLowerCase('999 kg', () => parseMeasurement('5 feet'))).toEqual({
+    const lower = suffix ? runWithReentrantToLowerCase : runWithReentrantExec;
+    const input = '5 feet' + suffix;
+    expect(lower('999 kg', () => parseMeasurement(input))).toEqual({
       value: 5,
       unit: 'ft',
       type: 'height',
-      raw: '5 feet',
+      raw: input,
       matches: [{ value: 5, unit: 'ft' }],
     });
+  });
+
+  it('preserves fast-path values and scan position when spied builtins re-enter the parser', () => {
     expect(
       runWithReentrantToLowerCase('1800000000000 kg', () => parseMeasurement('5 feet 11 inches'))
     ).toEqual({

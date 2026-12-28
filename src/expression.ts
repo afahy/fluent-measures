@@ -175,8 +175,11 @@ function readUnit(prefix?: boolean): Unit | undefined {
 }
 
 function readPart(bareUnit?: Unit): Part | undefined {
-  if (kindAt() & (K.Number | K.Word) && kindAt(1) & K.Unit)
-    return { value: advance().known.value, unit: advance().known.unit! };
+  const first = token();
+  if (first.known.kind & (K.Number | K.Word) && kindAt(1) & K.Unit) {
+    at = first.next!;
+    return { value: first.known.value, unit: at.known.unit! };
+  }
   let unit = readUnit(true);
   const after = at;
   let value = readNumber();

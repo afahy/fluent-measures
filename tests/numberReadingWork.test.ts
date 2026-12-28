@@ -125,7 +125,7 @@ describe('complete prefix scalar reader work', () => {
 });
 
 describe('marked compound reader work', () => {
-  it.each(['5′11″', 'about 5′11″', "5'11''", 'about 5\'11"', "about 5'11''"])(
+  it.each(['about 5′11″', "5'11''", 'about 5\'11"', "about 5'11''"])(
     'reads each complete numeric part in one scan in %s',
     raw => {
       expect(parseOnce(raw)).toEqual({
@@ -141,18 +141,21 @@ describe('marked compound reader work', () => {
     }
   );
 
-  it.each(['5\'11"', '5’11”'])('reads the plain marked compound %s without tokens', raw => {
-    expect(parsePlain(raw)).toEqual({
-      value: 71,
-      unit: 'in',
-      type: 'height',
-      raw,
-      matches: [
-        { value: 5, unit: 'ft' },
-        { value: 11, unit: 'in' },
-      ],
-    });
-  });
+  it.each(['5\'11"', '5’11”', '5′11″'])(
+    'reads the plain marked compound %s without tokens',
+    raw => {
+      expect(parsePlain(raw)).toEqual({
+        value: 71,
+        unit: 'in',
+        type: 'height',
+        raw,
+        matches: [
+          { value: 5, unit: 'ft' },
+          { value: 11, unit: 'in' },
+        ],
+      });
+    }
+  );
 });
 
 describe('earlier prefix numeric failure reader work', () => {
@@ -411,6 +414,7 @@ describe('end-of-input scalar compound guard', () => {
 
   it.each([
     ['6 ft', 6, 'ft', 'height'],
+    ["5'", 5, 'ft', 'height'],
     ['1.80 m', 1.8, 'm', 'height'],
   ] as const)('reads the plain scalar %s without tokens', (raw, value, unit, type) => {
     expect(parsePlain(raw)).toEqual({
@@ -423,7 +427,6 @@ describe('end-of-input scalar compound guard', () => {
   });
 
   it.each([
-    ["5'", 5, 'ft', 'height'],
     ['about 6 ft', 6, 'ft', 'height'],
     ["about 5'", 5, 'ft', 'height'],
     ['about 1.80 m', 1.8, 'm', 'height'],

@@ -11,6 +11,11 @@ const PARSES = 100;
 const EXAMPLES: [input: string, options?: ParseOptions][] = [
   ['6 ft'],
   ['150 lbs'],
+  ['70 kilograms'],
+  ['180㎝'],
+  ['185#'],
+  ['1 m 80 cm'],
+  ['5′11″'],
   ['5½ ft'],
   ['5 1/2 ft'],
   ['5′ 11½″'],

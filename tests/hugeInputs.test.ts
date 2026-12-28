@@ -154,6 +154,11 @@ describe('inputs of millions of characters in the built package', () => {
 describe('long inputs with a small heap in the built package', () => {
   it.each([
     ['letters outside ASCII', "'я'.repeat(1_500_000)", null],
+    [
+      'combining marks after a padded weight',
+      "'0'.repeat(81_100) + '5 kg ' + '\u0301'.repeat(262_144)",
+      null,
+    ],
     ['curly marks', "'1’'.repeat(750_000)", null],
     ['units joined to digits', "'foot5 '.repeat(250_000)", null],
     ['spoken digits', "'five point seven ' + 'zero '.repeat(350_000) + 'kg'", '5.7 kg'],

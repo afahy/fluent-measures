@@ -36,10 +36,14 @@ fractions, decimal commas and thousands groups.
 
 ## How to verify it
 
-`PLAIN` checks the entire input, including the unit or feet-and-inches suffix.
+`PLAIN` checks the entire input, including the unit or the second part of a
+height. Its scalar alternative uses the exact names in `ALL_NAMES`, omitting
+the entries marked with `~` for fuzzy matching. Avoid names with characters
+that have a special meaning in a regular expression. The pattern also accepts curly closing
+quotes, `㎝`, `㎏` and an attached `#`. A space before `#` changes its meaning.
 The unit is optional, so a bare number takes the same path and uses `defaultUnit`.
 Without a default it returns `null` before any conversion. Short inputs use `test`.
-The scalar and feet-and-inches alternatives share one leading integer. Keeping
+The scalar, feet-and-inches and meter-centimeter alternatives share one leading integer. Keeping
 that integer outside the alternatives avoids scanning a long run of leading
 zeroes again when the parser reaches the inches. For inputs over 22 characters,
 `longNumberEnd` runs `exec` and returns zero on a miss. A match always has at
@@ -55,19 +59,21 @@ Check both orders of nested calls in `tests/parseMeasurement.callIsolation.test.
 
 Up to 22 characters, the loop reads digits directly. That covers 17 digits, a
 decimal point, a space and `lbs`. Folding a character with `| 32` and then applying
-`^ 48` maps the digits to codes below 10. The comma, period and space get codes from
-16 to 30, and the unit letters get higher ones. The apostrophe gets 23, so the
-separator check excludes it. The first separator sets the decimal scale. A space can
+`^ 48` maps the digits to codes below 10. Only the comma, period and space act as
+separators. The folded codes for comma (28) and period (30) differ by one bit,
+so `code | 2` maps both to 30. Check space (16) separately. Quotes and the
+pound sign also fall between 16 and 30. The first separator sets the decimal scale. A space can
 only follow the number, where the scale no longer changes the result. Once the sum of
 the unscaled value and its decimal scale reaches `1e15`, the parser uses native
 conversion. Below that cutoff both integers are exact, so a single division gives the
 rounded value.
 
-A second loop reads the inches. Only the last five characters can contain significant
-inch digits and their suffix, as in `11 in`. The loop starts there or just after the
+A second loop reads inches or centimeters. Only the last five characters can contain
+significant digits and their suffix, as in `11 in` or `99 cm`. The loop starts there or just after the
 first unit character, whichever is later. For a bare number it starts past the end of
-the input. `hasInches` records whether the loop found a digit, so `5 ft 0 in`
-keeps its second part even though the value is zero. Check the read counts and
+the input. The second value stays `undefined` until the loop finds a digit, so
+`5 ft 0 in` and `1 m 00 cm` keep their explicit zero. Bare zero second parts
+still go through the general parser. Check the read counts and
 the bounds in `tests/plainInputs.test.ts` when changing either loop.
 
 For object results, pass the first part and optional second part directly to the result builder.
@@ -108,7 +114,9 @@ their own masks and positions. `tests/tokenize.scan.test.ts` checks both propert
 
 After normalization and fuzzy lookup, a digit token followed by an unknown token
 cannot start a measurement, even with a default unit. A digit token or a single
-number word immediately followed by a unit supplies one complete part. The
+number word immediately followed by a unit supplies one complete part. Keep
+the number token. Checking the next token's kind populates `first.next` so
+the cursor can move directly to the unit. The
 expression parser still checks the rest of the input, including any second part
 or second measurement. Check the work bounds in `tests/leadingRejectWork.test.ts`
 and `tests/numberReadingWork.test.ts`.
@@ -143,6 +151,15 @@ glyph or a possible compact unit followed by a number. Without any of these
 the scanner can start at the fraction rules. Keep the indices for typos,
 compact units and fraction glyphs aligned with `RULES`.
 
+After quote normalization, `EARLY` also guards the Unicode letter, number and
+mark replacement. When it misses, the remaining characters are printable ASCII,
+prime marks, a fraction slash or supported fraction glyphs. None need that
+replacement. When it matches, process `LETTERS` one match at a time at every
+input length. V8 collects all matches before calling a native `replace`
+callback. A run of combining marks or non-ASCII digits can produce a match
+per character. Check the skipped and required cases in `tests/tokenize.forms.test.ts`
+and the heap bound in `tests/hugeInputs.test.ts`.
+
 Each callback pattern is global and must consume at least one character
 per match. For short inputs and callbacks without a guard, the scanner
 copies the gap before each match, appends the replacement and saves the
@@ -151,7 +168,7 @@ The callback needs only the matched text and captures. Keep scanning the
 original text for that rule so a replacement cannot affect later matches.
 Restore the pattern's previous `lastIndex` even when a nested parse throws.
 
-At 22 characters and above, use native `replace` for guarded callbacks.
+At 22 characters and above, use native `replace` for the other guarded callbacks.
 The guards look for quote marks, a comma followed by a digit, fraction
 glyphs or slashes. A single input can contain hundreds of curly marks,
 and the comma rule also matches plain numbers. Once the guard succeeds,
@@ -197,11 +214,21 @@ numeric rewrite across the boundary from invalidating the saved start.
 Restore `lastIndex` after each match so a nested parse leaves the outer cursor
 intact.
 
-The first unit character, folded with `| 32`, indexes the keys of `FACTOR` with
-`(code ^ 889) % 7`. In the fast path the mask is 841, because `^ 48` has already been
-applied. Keep those keys in the order `in, ft, kg, cm, m, lb`. Both apostrophes map to
-the same slot as `f`. When changing the pattern or the table, check all six units and
-both apostrophes in `tests/plainInputs.test.ts`.
+After the whole pattern matches, the first unit character determines the unit.
+The folded code above selects a bit offset with `(code ^ 2172) % 28`.
+Read three bits of `8489490` at that offset to index the keys of `FACTOR`.
+The fields overlap. For example, both `l` and `p` select offset 8 and index 2.
+Keep the following order and rerun the exact suffix tests in `tests/plainInputs.test.ts`
+whenever a spelling, symbol or factor changes.
+
+| Index | Unit | Initial characters | Bit offsets   |
+| ----: | ---- | ------------------ | ------------- |
+|     0 | ft   | `f` `'` `’` `′`    | 18, 27, 25, 6 |
+|     1 | cm   | `c` `㎝`           | 23, 1         |
+|     2 | lb   | `l` `p` `#`        | 8, 8, 3       |
+|     3 | kg   | `k` `㎏`           | 15, 15        |
+|     4 | in   | `i` `"` `”` `″`    | 13, 2, 21, 7  |
+|     5 | m    | `m`                | 9             |
 
 - Source: `src/words.ts`, `src/patterns.ts`, `src/tokenize.ts`, `src/expression.ts`, `src/parseMeasurement.ts`
 - Tests: `tests/plainInputs.test.ts`, `tests/parseMeasurement.curlyInchPair.test.ts`, `tests/parseMeasurement.curlyWrapperComposition.test.ts`, `tests/parseMeasurement.curlyQuoteOwnership.test.ts`, `tests/parseMeasurement.curlyScalarClose.test.ts`, `tests/parseMeasurement.curlyEntryClose.test.ts`, `tests/curlyEntryCloseTokens.test.ts`, `tests/parseMeasurement.completeEntryRoundFive.test.ts`, `tests/parseMeasurement.completeEntryQuoteSurvivors.test.ts`, `tests/parseMeasurement.completeEntryQuotes.test.ts`, `tests/parseMeasurement.completeEntryRoundThree.test.ts`, `tests/parseMeasurement.completeEntryRoundTwo.test.ts`, `tests/parseMeasurement.completeEntryReview.test.ts`, `tests/parseMeasurement.completeEntryPrefix.test.ts`, `tests/parseMeasurement.completeEntry.test.ts`, `tests/parseMeasurement.completeEntryDecimals.test.ts`, `tests/parseMeasurement.completeEntryWork.test.ts`, `tests/numberReading.test.ts`, `tests/numberReadingWork.test.ts`, `tests/parseMeasurement.signedOtherTypeOwnership.test.ts`, `tests/parseMeasurement.signedWeightOwnership.test.ts`, `tests/parseMeasurement.quoteContext.test.ts`, `tests/parseMeasurement.fractionBoundaries.test.ts`, `tests/parseMeasurement.rangeUnits.test.ts`, `tests/parseMeasurement.andAHalf.test.ts`, `tests/parseMeasurement.commaBoundaries.test.ts`, `tests/parseMeasurement.compactUnits.test.ts`, `tests/parseMeasurement.spokenDecimalFields.test.ts`, `tests/parseMeasurement.spokenDecimalSemicolons.test.ts`, `tests/parseMeasurement.spokenDecimalReview.test.ts`, `tests/parseMeasurement.calculator.test.ts`, `tests/parseMeasurement.spokenDecimalBoundaries.test.ts`, `tests/parseMeasurement.spokenDecimals.test.ts`, `tests/parseMeasurement.unicodeMinusCost.test.ts`, `tests/parseMeasurement.unicodeMinusLabels.test.ts`, `tests/parseMeasurement.wordedRangeBoundaries.test.ts`, `tests/parseMeasurement.wordedRanges.test.ts`,

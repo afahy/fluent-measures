@@ -6,9 +6,42 @@ import {
   UNIT_CODES,
   type ParseOptions,
 } from '../src';
+import * as units from '../src/units';
 import { countWork } from './parserWork';
 
 describe('batch fast path', () => {
+  it('writes centimeter, inch and pound codes without a table lookup', () => {
+    const codes = vi.spyOn(units, 'UNIT_CODES', 'get');
+    try {
+      const columns = parseMeasurementsColumnar(['180 cm', '72 in', '150 lb']);
+      expect(Array.from(columns.units)).toEqual([3, 2, 5]);
+      expect(codes).not.toHaveBeenCalled();
+      expect(Array.from(parseMeasurementsColumnar(['70 kg']).units)).toEqual([6]);
+      expect(codes).toHaveBeenCalledOnce();
+    } finally {
+      codes.mockRestore();
+    }
+  });
+
+  it('converts written units and metric pairs before checking the column value', () => {
+    const inputs = [
+      '2 inches',
+      '2′',
+      '2 m',
+      '0 m 05 cm',
+      '0 in',
+      '1 kilogram',
+      '9'.repeat(308) + ' in',
+    ];
+    const [rows, work] = countWork(() =>
+      parseMeasurementsColumnar(inputs, { normalizedUnit: 'cm' })
+    );
+    expect(Array.from(rows.values)).toEqual([5.08, 60.96, 200, 5, NaN, NaN, NaN]);
+    expect(Array.from(rows.units)).toEqual([3, 3, 3, 3, 0, 0, 0]);
+    expect(Array.from(rows.types)).toEqual([1, 1, 1, 1, 0, 0, 0]);
+    expect(work.scans).toBe(0);
+  });
+
   it('stops at the first unit letter for validated scalar columns', () => {
     const read = vi.spyOn(String.prototype, 'charCodeAt');
     let columns;
@@ -22,6 +55,21 @@ describe('batch fast path', () => {
     expect(Array.from(columns.values)).toEqual([175, 180, 72.5]);
     expect(Array.from(columns.units)).toEqual([UNIT_CODES.cm, UNIT_CODES.lb, UNIT_CODES.kg]);
     expect(indices).toEqual([0, 1, 2, 3, 4, 0, 1, 2, 3, 4, 0, 1, 2, 3, 4, 5]);
+  });
+
+  it('skips the second part lookup for decimal feet and meters in columns', () => {
+    const read = vi.spyOn(String.prototype, 'charCodeAt');
+    let columns;
+    let indices: number[];
+    try {
+      columns = parseMeasurementsColumnar(['5.5 feet', '1,8 meters']);
+      indices = read.mock.calls.map(([index]) => index);
+    } finally {
+      read.mockRestore();
+    }
+    expect(Array.from(columns.values)).toEqual([5.5, 1.8]);
+    expect(Array.from(columns.units)).toEqual([UNIT_CODES.ft, UNIT_CODES.m]);
+    expect(indices).toEqual([0, 1, 2, 3, 4, 0, 1, 2, 3, 4]);
   });
 
   it('keeps zero feet with inches but rejects zero or overflowing scalars', () => {
@@ -111,10 +159,10 @@ describe('batch fast path', () => {
       TYPE_CODES.none,
       TYPE_CODES.none,
     ]);
-    expect(work.scans).toBe(2);
-    expect(columnWork.scans).toBe(2);
+    expect(work.scans).toBe(1);
+    expect(columnWork.scans).toBe(1);
     const scans = inputs.map(input => countWork(() => parseMeasurements([input], opts))[1].scans);
-    expect(scans).toEqual([0, 0, 0, 0, 0, 1, 0, 0, 1]);
+    expect(scans).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 1]);
   });
 
   it('reads tokens only for the complex rows in a mixed batch', () => {

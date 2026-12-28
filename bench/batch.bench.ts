@@ -217,3 +217,38 @@ describe('batch mixed spreadsheet 80/15/5 (10000 items)', () => {
     );
   }
 });
+
+if (hasColumnar) {
+  describe('decimal columns (10000 items)', () => {
+    const meters = Array.from(
+      { length: 10_000 },
+      (_, i) => `${((12_000 + i) / 10_000).toFixed(4)} m`
+    );
+    const pounds = Array.from(
+      { length: 10_000 },
+      (_, i) => `${((12_000 + i) / 100).toFixed(2)} lbs`
+    );
+    const inches = Array.from({ length: 10_000 }, (_, i) => `${((4_700 + i) / 100).toFixed(2)} in`);
+    bench(
+      'meters',
+      () => {
+        parser.parseMeasurementsColumnar(meters);
+      },
+      OPTIONS
+    );
+    bench(
+      'pounds',
+      () => {
+        parser.parseMeasurementsColumnar(pounds);
+      },
+      OPTIONS
+    );
+    bench(
+      'inches to centimeters',
+      () => {
+        parser.parseMeasurementsColumnar(inches, NORMALIZED_HEIGHT);
+      },
+      OPTIONS
+    );
+  });
+}

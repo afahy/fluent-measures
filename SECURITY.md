@@ -85,8 +85,10 @@ Mitigations:
   second number only after a unit that has a smaller unit, and keeps one token for the digits after
   `point`. See `src/tokenize.ts` and `src/expression.ts`. `tests/tokenize.longInputs.test.ts`,
   `tests/leadingRejectWork.test.ts` and `tests/numberReadingWork.test.ts` count this work.
-  `tests/hugeInputs.test.ts` parses strings of about 1.5 million characters with a heap limit of
-  24 MB.
+  The tokenizer processes Unicode letters, numbers and combining marks one match at a time
+  so it doesn't retain every match until the end of the string. `tests/hugeInputs.test.ts`
+  covers a padded weight followed by 262,144 combining marks and strings of about 1.5 million
+  characters with a heap limit of 24 MiB.
 - `parseMeasurementsColumnar` keeps no result objects. `tests/hugeInputs.test.ts` parses a million
   rows with a heap limit of 64 MB.
 - CodeQL scans `main` with queries for slow regular expressions (`js/redos` and
