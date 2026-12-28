@@ -240,6 +240,7 @@ whenever a spelling, symbol or factor changes.
   `tests/parseMeasurement.commaWeightOwnership.test.ts`,
   `tests/parseMeasurement.commaFractions.test.ts`, `tests/parseMeasurement.commaGroups.test.ts`,
   `tests/parseMeasurement.commaSyntax.test.ts`, `tests/parseMeasurement.commas.test.ts`,
+  `tests/tokenize.registration.test.ts`,
   `tests/parseMeasurement.fractions.test.ts`, `tests/parseMeasurement.numberWords.test.ts`,
   `tests/parseMeasurement.numberPhrases.test.ts`, `tests/parseMeasurement.zeroThirds.test.ts`,
   `tests/parseMeasurement.signedParts.test.ts`, `tests/parseMeasurement.spokenNumbers.test.ts`,
