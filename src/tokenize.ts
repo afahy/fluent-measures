@@ -6,6 +6,7 @@ const fraction = (text: string, whole = '', n: string, d: string): string => {
   return +n < +d && !value.includes('e') && !text.includes('.') ? value : 'x';
 };
 const GATE = patterns.GATE;
+const EARLY = patterns.EARLY;
 export const START = /^(?![a-z.]$|['"]\w|n[^iｉ])[^-+?u‐-‟]/i;
 
 type Replacement = string | ((...matches: string[]) => string);
@@ -22,6 +23,7 @@ const RULES: readonly Rule[] = [
   [
     patterns.LETTERS,
     (char: string, letter?: string): string => (letter ? 'q' : '_').repeat(char.length),
+    EARLY,
   ],
   [patterns.COMPACT, '$& '],
   [
@@ -49,7 +51,6 @@ const RULES: readonly Rule[] = [
 
 const BEFORE_FRACTIONS = /[,↉]|[emrst]\.?[\d¼-¾⅐-⅞]/;
 const DOT = /[^.]\.$/;
-const EARLY = patterns.EARLY;
 const DASH = patterns.DASH;
 const PIECE = patterns.PIECE;
 

@@ -31,7 +31,7 @@ export const UNIT_ALIASES: Record<MeasurementType, Names[]> = {
   },
 };
 
-export const FACTOR: Record<Unit, number> = { in: 1, ft: 12, kg: 1, cm: 1, m: 100, lb: 0.45359237 };
+export const FACTOR: Record<Unit, number> = { ft: 12, cm: 1, lb: 0.45359237, kg: 1, in: 1, m: 100 };
 const inch = (unit: Unit): number => (unit === 'in' || unit === 'ft' ? 2.54 : 1);
 
 export const oneEdit = (a: string, b: string, aTail = a.slice(1), bTail = b.slice(1)): boolean =>

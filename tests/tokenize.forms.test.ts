@@ -1,10 +1,42 @@
 import { describe, expect, it, vi } from 'vitest';
-import { COMMAS, COMPACT, EARLY, FRACTIONS, PIECE, RATIO } from '../src/patterns';
+import { COMMAS, COMPACT, EARLY, FRACTIONS, LETTERS, PIECE, RATIO } from '../src/patterns';
 import { tokenize } from '../src/tokenize';
 import { parseWithin, underStryker } from './timing';
 import { hyphenJoins, readTokens, tokenTags } from './tokenView';
 
 describe('tokenize: character forms', () => {
+  it('replaces a long run of letters in chunks of at most 256 code points', () => {
+    const letters = vi.spyOn(LETTERS, 'exec');
+    try {
+      expect(readTokens('é'.repeat(257))[1]).toEqual(['q'.repeat(257)]);
+      const matches = letters.mock.results.filter(result => result.type === 'return');
+      expect(matches.map(result => result.value?.[0].length)).toEqual([256, 1, undefined]);
+    } finally {
+      letters.mockRestore();
+    }
+  });
+
+  it('skips Unicode letter replacement when only quote marks need rewriting', () => {
+    const letters = vi.spyOn(LETTERS, 'exec');
+    try {
+      expect(readTokens('height: about 5’11” tall')[1]).toEqual([
+        'height',
+        ':',
+        'about',
+        '5',
+        "'",
+        '11',
+        '″',
+        'tall',
+      ]);
+      expect(letters).not.toHaveBeenCalled();
+      expect(readTokens('é 5’11”')[1]).toEqual(['q', '5', "'", '11', '″']);
+      expect(letters).toHaveBeenCalled();
+    } finally {
+      letters.mockRestore();
+    }
+  });
+
   it.each([
     ['5½ ft', ['5.5', 'ft']],
     ['5 11/16 in', ['5.6875', 'in']],

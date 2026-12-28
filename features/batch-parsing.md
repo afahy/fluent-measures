@@ -27,13 +27,18 @@ for invalid entries.
 
 ## How to verify it
 
-For a plain scalar with no conversion, the columnar parser can use the validated
-first part directly. It checks the type, positivity and finiteness before writing
-the row. Feet still need the second pass for inches, even when the feet value
-is zero. The object APIs always include the raw input and matches. In particular,
+For a plain scalar, the columnar parser checks the type and converts the number
+directly if a normalized unit was requested. It checks positivity and finiteness
+after conversion and writes just the value and unit. Whole feet and meters still need
+the second pass for inches or centimeters, even when the first value is zero.
+A decimal scale above one means the short input contained a fractional digit.
+Only the scalar form permits it, so these rows can skip the second pass.
+Long inputs use native conversion and still check for a second part.
+The object APIs always include the raw input and matches. In particular,
 passing a reusable parser to `Array.map` must never select the compact path.
 
-Check each unit code against `UNIT_CODES`. Compare the mixed batch and the
+The column writer uses constant codes for centimeters, inches and pounds and
+looks up the other units in `UNIT_CODES`. Compare the mixed batch and the
 decimal batches in `bench/batch.bench.ts` when changing how codes are assigned.
 Also measure single-unit columns. A table lookup can slow those down even
 when the mixed batch shows little change.

@@ -8,6 +8,7 @@ import {
   type ParseOptions,
   type Unit,
 } from '../src';
+import { ALL_NAMES } from '../src/units';
 import { countWork } from './parserWork';
 import { parseWithin } from './timing';
 
@@ -19,6 +20,7 @@ const PARITY_RUNS = {
 const NO_SCAN_FORMS = [
   '.',
   '-5 ft',
+  '5′11″',
   '5’11”',
   '72,5 kg',
   '1000000000000000 kg',
@@ -355,6 +357,73 @@ describe('plain inputs', () => {
 });
 
 describe('the fast path and the general parser', () => {
+  const directUnits = [
+    ['ft', "ft feet foot ' ’ ′"],
+    ['in', 'in inch inches " ” ″'],
+    ['cm', 'cm cms centimeter centimeters centimetre centimetres ㎝'],
+    ['m', 'm meter meters metre metres'],
+    ['lb', 'lb lbs pound pounds #'],
+    ['kg', 'kg kgs kilo kilos kilogram kilograms kilogramme kilogrammes ㎏'],
+  ] as const;
+
+  it('covers every exact spelling inserted into the plain input pattern', () => {
+    expect.hasAssertions();
+    for (const group of ALL_NAMES.split('|')) {
+      const names = group.split(' ');
+      const aliases = directUnits.find(([unit]) => unit === names[0])?.[1].split(' ');
+      expect(aliases).toEqual(expect.arrayContaining(names.filter(name => !name.startsWith('~'))));
+    }
+  });
+
+  it.each(directUnits)('reads every exact %s suffix directly', (unit, aliases) => {
+    expect.hasAssertions();
+    for (const alias of aliases.split(' ')) {
+      for (const raw of [
+        '12.5' + alias,
+        '12,5' + (alias === '#' ? '' : ' ') + alias.toUpperCase(),
+      ]) {
+        const [result, work] = countWork(() => parseMeasurement(raw));
+        expect(result).toMatchObject({ raw, unit, value: 12.5, matches: [{ value: 12.5, unit }] });
+        expect(work.scans).toBe(0);
+      }
+    }
+  });
+
+  it.each([
+    ['1m01', 1, 1],
+    ['0 M 9 cm', 0, 9],
+    ['1 m 00cm', 1, 0],
+    ['1m00099 CM', 1, 99],
+    [`1 m ${'0'.repeat(990)}80 cm`, 1, 80],
+  ] as const)('reads both metric parts directly in %j', (raw, metres, centimetres) => {
+    const [result, work] = countWork(() => parseMeasurement(raw));
+    expect(result).toEqual({
+      raw,
+      type: 'height',
+      unit: 'cm',
+      value: metres * 100 + centimetres,
+      matches: [
+        { value: metres, unit: 'm' },
+        { value: centimetres, unit: 'cm' },
+      ],
+    });
+    expect(work.scans).toBe(0);
+  });
+
+  it.each([
+    '5 ft 11 iŮ',
+    '1 m 80 cŭ',
+    '2.5m05',
+    '1m00',
+    '1 m 0100 cm',
+    '50 #',
+    '5 ~ibs',
+    '5 ~kilgrm',
+    '5 lbss',
+  ])('rejects %j without interpreting part of the suffix as a unit', raw => {
+    expect(parseMeasurement(raw)).toBeNull();
+  });
+
   it.each([
     ['7fT', 7, 'ft', 'height'],
     ['9In', 9, 'in', 'height'],
@@ -520,6 +589,12 @@ describe('the fast path and the general parser', () => {
 
   it.each([
     ['180 lbs', undefined, 180, 'lb', 'weight'],
+    ['1000000000000000 kgs', undefined, 1e15, 'kg', 'weight'],
+    ['0000000000000001 kgs', undefined, 1, 'kg', 'weight'],
+    ['1 m 80 cm', undefined, 180, 'cm', 'height'],
+    ["6'", undefined, 6, 'ft', 'height'],
+    ['72"', undefined, 72, 'in', 'height'],
+    ['185#', undefined, 185, 'lb', 'weight'],
     ['175 cm', undefined, 175, 'cm', 'height'],
     ['72.5 kg', undefined, 72.5, 'kg', 'weight'],
     ['5\'11"', undefined, 71, 'in', 'height'],
@@ -594,10 +669,9 @@ describe('the fast path and the general parser', () => {
   });
 
   it.each([
-    ['1 m 80 cm', undefined, 180, 'cm'],
-    ["6'", undefined, 6, 'ft'],
-    ['72"', undefined, 72, 'in'],
-    ['185#', undefined, 185, 'lb'],
+    ['about 1 m 80 cm', undefined, 180, 'cm'],
+    ["about 6'", undefined, 6, 'ft'],
+    ['about 72"', undefined, 72, 'in'],
     [' 72', { defaultUnit: 'in' }, 72, 'in'],
     ['1m.80', undefined, 180, 'cm'],
     ['1 m.80', undefined, 180, 'cm'],
@@ -608,8 +682,8 @@ describe('the fast path and the general parser', () => {
     ['180 ponds', { fuzzy: true }, 180, 'lb'],
     ['72.5 kg.', undefined, 72.5, 'kg'],
     ['5\'11", 180 lbs', { type: 'weight' }, 180, 'lb'],
-    ['1000000000000000 kgs', undefined, 1e15, 'kg'],
-    ['0000000000000001 kgs', undefined, 1, 'kg'],
+    ['about 1000000000000000 kgs', undefined, 1e15, 'kg'],
+    ['about 0000000000000001 kgs', undefined, 1, 'kg'],
   ] as readonly (readonly [string, ParseOptions | undefined, number, Unit])[])(
     'parses %j in one scan',
     (raw, options, value, unit) => {
