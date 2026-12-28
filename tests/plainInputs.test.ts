@@ -8,6 +8,8 @@ import {
   type ParseOptions,
   type Unit,
 } from '../src';
+import { GATE } from '../src/patterns';
+import { START } from '../src/tokenize';
 import { ALL_NAMES } from '../src/units';
 import { countWork } from './parserWork';
 import { parseWithin } from './timing';
@@ -26,6 +28,13 @@ const NO_SCAN_FORMS = [
   '1000000000000000 kg',
   '0000000000000001 kg',
   '0.000000000000001 kg',
+  '180 a',
+  '180 A',
+  '180 z',
+  '180 Z',
+  '1 g',
+  '5 st',
+  '5 oz',
 ];
 
 function stripRaw(result: ParsedValue | null): Omit<ParsedValue, 'raw'> | null {
@@ -479,14 +488,16 @@ describe('the fast path and the general parser', () => {
   ] as const)('bounds digit reads after validating %j', (raw, value, unit) => {
     const read = vi.spyOn(String.prototype, 'charCodeAt');
     const search = vi.spyOn(String.prototype, 'search');
+    const gate = vi.spyOn(GATE, 'test');
     let result: ParsedValue | null;
     let calls: number;
     let searches: number;
     try {
       result = parseMeasurement(raw);
       calls = read.mock.calls.length;
-      searches = search.mock.calls.length;
+      searches = search.mock.calls.length + gate.mock.calls.length;
     } finally {
+      gate.mockRestore();
       search.mockRestore();
       read.mockRestore();
     }
@@ -513,12 +524,17 @@ describe('the fast path and the general parser', () => {
   it('checks only the first pair of spaces before collapsing a long run', () => {
     const raw = `175${' '.repeat(990)}cm`;
     const search = vi.spyOn(String.prototype, 'search');
+    const test = vi.spyOn(RegExp.prototype, 'test');
     let result: ParsedValue | null;
     let guards: RegExp[];
     try {
       result = parseMeasurement(raw);
-      guards = search.mock.calls.flatMap(([guard]) => (guard instanceof RegExp ? [guard] : []));
+      expect(search).not.toHaveBeenCalled();
+      guards = test.mock.contexts.flatMap(pattern =>
+        pattern instanceof RegExp && pattern !== GATE && pattern !== START ? [pattern] : []
+      );
     } finally {
+      test.mockRestore();
       search.mockRestore();
     }
     expect(result).toMatchObject({ value: 175, unit: 'cm', raw });
@@ -631,16 +647,20 @@ describe('the fast path and the general parser', () => {
     'reads %j without searching for or replacing text to normalize',
     (raw, options, value, unit) => {
       const search = vi.spyOn(String.prototype, 'search');
+      const gate = vi.spyOn(GATE, 'test');
       const replace = vi.spyOn(String.prototype, 'replace');
       let result: ParsedValue | null;
       let searches: number;
       let replacements: number;
       try {
         result = parseMeasurement(raw, options);
-        searches = search.mock.calls.length;
+        searches =
+          search.mock.calls.length +
+          gate.mock.results.filter(result => result.type === 'return' && result.value).length;
         replacements = replace.mock.calls.length;
       } finally {
         replace.mockRestore();
+        gate.mockRestore();
         search.mockRestore();
       }
       expect(result).toMatchObject({ value, unit, raw });
@@ -883,14 +903,16 @@ describe('bare numbers', () => {
   ] as const)('does not read the digits of %j again after validating them', (raw, value) => {
     const read = vi.spyOn(String.prototype, 'charCodeAt');
     const search = vi.spyOn(String.prototype, 'search');
+    const gate = vi.spyOn(GATE, 'test');
     let result: ParsedValue | null;
     let indices: number[];
     let searches: number;
     try {
       result = parseMeasurement(raw, { defaultUnit: 'cm' });
       indices = read.mock.calls.map(([index]) => index);
-      searches = search.mock.calls.length;
+      searches = search.mock.calls.length + gate.mock.calls.length;
     } finally {
+      gate.mockRestore();
       search.mockRestore();
       read.mockRestore();
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { COMMAS, COMPACT, EARLY, FRACTIONS, LETTERS, PIECE, RATIO } from '../src/patterns';
+import { COMMAS, COMPACT, EARLY, FRACTIONS, GATE, LETTERS, PIECE, RATIO } from '../src/patterns';
 import { tokenize } from '../src/tokenize';
 import { parseWithin, underStryker } from './timing';
 import { hyphenJoins, readTokens, tokenTags } from './tokenView';
@@ -104,6 +104,8 @@ describe('tokenize: character forms', () => {
   it.each([
     ['5 1/2 ft, 70 1/2 kg', RATIO, [0, 10], ['5.5', 'ft', ',', '70.5', 'kg']],
     ['5½ ft, 70½ kg', FRACTIONS, [0, 7], ['5.5', 'ft', ',', '70.5', 'kg']],
+    ['5½ ft, 70½  kg', FRACTIONS, [0, 7], ['5.5', 'ft', ',', '70.5', 'kg']],
+    ['5 1/2 ft, 70 1/2  kg', RATIO, [0, 10], ['5.5', 'ft', ',', '70.5', 'kg']],
     ['5 ft 11,5 in', COMMAS, [0, 5], ['5', 'ft', '11.5', 'in']],
     ['1 m 80,5 cm', COMMAS, [0, 4], ['1', 'm', '80.5', 'cm']],
     ['½ kg, ¼ kg, ⅒ kg', FRACTIONS, [0, 6, 12], ['0.5', 'kg', ',', '0.25', 'kg', ',', '0.1', 'kg']],
@@ -120,6 +122,32 @@ describe('tokenize: character forms', () => {
       exec.mockRestore();
     }
   });
+
+  it.each([
+    ['5½ ft, 70½ kg', ['5.5', 'ft', ',', '70.5', 'kg']],
+    ['5 1/2 ft, 70 1/2 kg', ['5.5', 'ft', ',', '70.5', 'kg']],
+  ] as const)('skips compact units and numeric commas in %j', (input, expected) => {
+    const compact = vi.spyOn(COMPACT, 'exec');
+    const commas = vi.spyOn(COMMAS, 'exec');
+    try {
+      expect(readTokens(input)[1]).toEqual(expected);
+      expect(compact).not.toHaveBeenCalled();
+      expect(commas).not.toHaveBeenCalled();
+    } finally {
+      commas.mockRestore();
+      compact.mockRestore();
+    }
+  });
+
+  it.each([
+    ['5½ ft, 70,5 kg', ['5.5', 'ft', ',', '70.5', 'kg']],
+    ['5ft6½, 70 kg', ['5', 'ft', '6.5', ',', '70', 'kg']],
+  ] as const)(
+    'still rewrites a compact unit or decimal alongside a separator in %j',
+    (input, expected) => {
+      expect(readTokens(input)[1]).toEqual(expected);
+    }
+  );
 
   it('resumes at the next fraction after a nested normalization throws', () => {
     const failure = new Error('nested fraction');
@@ -189,7 +217,9 @@ describe('tokenize: character forms', () => {
       let checks: number;
       try {
         texts = Array.from({ length: expected.length + 1 }, () => pull().text);
-        checks = test.mock.contexts.filter(pattern => pattern === EARLY).length;
+        checks = test.mock.contexts.filter(
+          (pattern, i) => pattern === EARLY && test.mock.contexts[i - 1] === GATE
+        ).length;
       } finally {
         test.mockRestore();
       }
@@ -199,28 +229,31 @@ describe('tokenize: character forms', () => {
   );
 
   it.each([
-    ['x1', ['x1'], 0],
-    ['0x10', ['0', 'x10'], 0],
-    ['１８０ｃｍ', ['180', 'cm'], 1],
-    ['70\u00a0kg', ['70', 'kg'], 2],
-    ['5½ ft', ['5.5', 'ft'], 4],
-    ['5′ 11⅒″', ['5', '′', '11.1', '″'], 4],
-    ['5 11/16 in', ['5.6875', 'in'], 5],
-    ['1⁄2 kg', ['0.5', 'kg'], 5],
-    ['1,234 lbs', ['1234', 'lbs'], 2],
-    ['5ft11', ['5', 'ft', '11'], 1],
-  ] as const)('stops searching for rewrites once %j is normalized', (raw, expected, limit) => {
+    ['x1', ['x1'], 3],
+    ['0x10', ['0', 'x10'], 3],
+    ['１８０ｃｍ', ['180', 'cm'], 3],
+    ['70\u00a0kg', ['70', 'kg'], 4],
+    ['5½ ft', ['5.5', 'ft'], 5],
+    ['5′ 11⅒″', ['5', '′', '11.1', '″'], 5],
+    ['5 11/16 in', ['5.6875', 'in'], 6],
+    ['1⁄2 kg', ['0.5', 'kg'], 6],
+    ['1,234 lbs', ['1234', 'lbs'], 8],
+    ['5ft11', ['5', 'ft', '11'], 5],
+  ] as const)('bounds all pattern tests while tokenizing %j', (raw, expected, limit) => {
+    const test = vi.spyOn(RegExp.prototype, 'test');
     const search = vi.spyOn(String.prototype, 'search');
     let texts: string[];
-    let searches: number;
+    let checks: number;
     try {
       [, texts] = readTokens(raw);
-      searches = search.mock.calls.length;
+      checks = test.mock.calls.length;
+      expect(search).not.toHaveBeenCalled();
     } finally {
       search.mockRestore();
+      test.mockRestore();
     }
     expect(texts).toEqual(expected);
-    expect(searches).toBeLessThanOrEqual(limit);
+    expect(checks).toBeLessThanOrEqual(limit);
   });
 
   it.each([
@@ -277,7 +310,7 @@ describe('tokenize: character forms', () => {
 
   it.each([21, 22])('bounds normalization rechecks at %i characters', length => {
     const digits = '1'.padStart(length - 3, '0');
-    const test = vi.spyOn(RegExp.prototype, 'test');
+    const test = vi.spyOn(GATE, 'test');
     let texts: string[];
     let rechecked: boolean;
     try {

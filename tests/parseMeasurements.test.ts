@@ -1242,6 +1242,13 @@ describe('batch call isolation and re-entrancy', () => {
         )
       )
     ).toEqual([{ value: NaN, unit: UNIT_CODES.none, type: TYPE_CODES.none }]);
+    expect(
+      toColumnRows(
+        runWithReentrantToLowerCase(' '.repeat(23) + '180 lbs', () =>
+          parseMeasurementsColumnar(['5 feet 11 inches extra garbage'], { fuzzy: true })
+        )
+      )
+    ).toEqual([{ value: NaN, unit: UNIT_CODES.none, type: TYPE_CODES.none }]);
 
     expect(runWithReentrantExec('8 kg', () => parseMeasurement('6 ft'))).toEqual({
       value: 6,

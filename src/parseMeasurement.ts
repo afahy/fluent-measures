@@ -1,3 +1,4 @@
+import { START } from './tokenize';
 import type {
   CreateMeasurementParserOptions,
   MeasurementColumns,
@@ -33,8 +34,6 @@ interface PreparedParser {
   (input: string): ParsedResult | null;
   (input: string, compact: true): Part | null;
 }
-
-const nativeValue = (input: string, end: number): number => +input.slice(0, end).replace(',', '.');
 
 function prepare(options: ParseOptions | null = NO_OPTIONS): [PreparedParser, number] {
   if (typeof options !== 'object' || !options || Array.isArray(options))
@@ -148,7 +147,10 @@ function prepare(options: ParseOptions | null = NO_OPTIONS): [PreparedParser, nu
         }
       }
       if (!unit || (only && typeOf(unit) !== only)) return null;
-      value = value + scale < PRECISION_LIMIT ? value / (scale || 1) : nativeValue(input, i);
+      value =
+        value + scale < PRECISION_LIMIT
+          ? value / (scale || 1)
+          : +input.slice(0, i).replace(',', '.');
 
       if (compact && (scale > 1 || (unit !== 'm' && unit !== 'ft'))) {
         if (normalizedUnit) {
@@ -160,7 +162,7 @@ function prepare(options: ParseOptions | null = NO_OPTIONS): [PreparedParser, nu
       return finishPlain(input, { value, unit }, i);
     }
 
-    return scan(input, fuzzy, general);
+    return scan(input, fuzzy, general, START);
   }
   return [parse, maxLength];
 }

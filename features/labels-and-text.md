@@ -26,10 +26,19 @@ Unknown fields, arbitrary prose and fragments reject the whole entry.
 
 ### Early rejection
 
-After the numeric fast path, `scan` reuses the `START` pattern to check at most
-two raw characters before creating the tokenizer. An empty field, a lone ASCII
+After the numeric fast path misses, the parser passes `START` to `scan`. It
+checks at most six UTF-16 code units and the end of the field before creating
+the tokenizer. An empty field, a lone ASCII
 letter or a lone period cannot supply a number. Keep single digits and fractions
 available for `defaultUnit`, including full-width digits.
+
+The fast path already handles every exact one- or two-letter unit after an
+integer with at most one space. Fuzzy unit matches need at least three letters.
+So a remaining field made of one to three ASCII digits, an optional space and
+one or two ASCII letters, such as `500 ml`, can be rejected immediately.
+This depends on checking `PLAIN` first. A direct call to `scan` can still read
+`5 ft` without applying that filter. Keep longer amounts and mixed-width
+spellings on the normal path.
 
 The same check rejects a leading ASCII plus or minus sign, a question mark, a
 dash or quote in U+2010 through U+201F, or a word starting with `u`. For `n`
