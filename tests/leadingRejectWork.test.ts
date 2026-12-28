@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { parseMeasurement, type ParsedValue, type ParseOptions } from '../src';
 import * as expression from '../src/expression';
+import { START } from '../src/tokenize';
 import { countWork, type ParserWork } from './parserWork';
 import { readTokens, textsAfter } from './tokenView';
 
@@ -28,6 +29,12 @@ describe('early rejection', () => {
   it.each([
     '',
     'N/A',
+    '8 oz',
+    '5g',
+    '12 ST',
+    '250 G',
+    '500 ml',
+    '999AZ',
     'null',
     'none',
     'Unknown',
@@ -70,6 +77,58 @@ describe('early rejection', () => {
       expect(padded).toBeNull();
       expect(paddedWork.scans).toBe(1);
     }
+  });
+
+  it.each(['5', '75 ', '150'])('requires a suffix before excluding the integer in %j', raw => {
+    expect(START.test(raw)).toBe(true);
+    expect(parseMeasurement(raw, { defaultUnit: 'kg' })).toMatchObject({
+      value: Number(raw),
+      unit: 'kg',
+    });
+  });
+
+  it.each(['5g', '8 oz', '500 ml'])(
+    'rejects %j even with a default unit and fuzzy matching',
+    raw => {
+      const [result, work] = countWork(() =>
+        parseMeasurement(raw, { defaultUnit: 'kg', fuzzy: true })
+      );
+      expect(result).toBeNull();
+      expect(work).toEqual({ scans: 0, tokens: 0, reads: 0, values: 0, lookups: 0 });
+    }
+  );
+
+  it.each(['kg', '1000 ml', '5 xyz', '8  oz', '8 oz.', '1.5 g', 'x5g', '5g!', '5é'])(
+    'keeps %j outside the short suffix check',
+    raw => {
+      const [result, work] = countWork(() => parseMeasurement(raw));
+      expect(result).toBeNull();
+      expect(work.scans).toBe(1);
+    }
+  );
+
+  it.each([
+    ['5m', 5, 'm'],
+    ['5 ft', 5, 'ft'],
+    ['6IN', 6, 'in'],
+    ['175 cm', 175, 'cm'],
+    ['70KG', 70, 'kg'],
+    ['150 lb', 150, 'lb'],
+  ] as const)('reads the exact unit before checking the suffix in %j', (raw, value, unit) => {
+    const [result, work] = countWork(() => parseMeasurement(raw, { fuzzy: true }));
+    expect(result).toMatchObject({ value, unit, raw });
+    expect(work.scans).toBe(0);
+  });
+
+  it.each([
+    ['5 inc', 5, 'in'],
+    ['70 kｇs', 70, 'kg'],
+    ['70 ㎏s', 70, 'kg'],
+    ['70 Kgs', 70, 'kg'],
+    ['APPROX. 70 kg', 70, 'kg'],
+    ['seventy kilograms', 70, 'kg'],
+  ] as const)('keeps %j available for normalization and fuzzy matching', (raw, value, unit) => {
+    expect(parseMeasurement(raw, { fuzzy: true })).toMatchObject({ value, unit, raw });
   });
 
   it.each([
