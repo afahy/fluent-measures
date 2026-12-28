@@ -236,7 +236,12 @@ describe('pair reader work', () => {
 });
 
 describe('hyphen and non-numeric reader work', () => {
-  it.each(['kg .', '. kg', 'foo kg'])('rejects the non-numeric start in %s with one scan', raw => {
+  it('rejects an unknown word without a scan', () => {
+    expect(parsePlain('foo kg')).toBeNull();
+    expect(parseOnce('foo kg', { fuzzy: true })).toBeNull();
+  });
+
+  it.each(['kg .', '. kg'])('rejects the non-numeric start in %s with one scan', raw => {
     expect(parseOnce(raw)).toBeNull();
   });
 

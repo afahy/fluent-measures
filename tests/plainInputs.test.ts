@@ -237,6 +237,41 @@ describe('plain inputs', () => {
   );
 
   it.each([
+    '!180 lbs',
+    '180 z',
+    '180 Z',
+    '60 k\u0167',
+    '5 f\u6674',
+    '5 c\u025b',
+    '180 d\u6862',
+    '180 l\u6c42',
+    '5 l\u0442',
+    '1m80!\u426d',
+    '175 centimeters' + 'x',
+    '180 ' + 'x'.repeat(20),
+    '180 ' + 'x'.repeat(990),
+    '1 g',
+    '5 st',
+    '5 oz',
+    '5 fts',
+    '5 ins',
+    '180 lbx',
+    '5 inc',
+    '180 ponds',
+    '5 stone',
+    '5 ft 11 in extra',
+    '5 ft 11 inc',
+    '5 ft abc',
+  ])('rejects %j and its padded form before scanning', raw => {
+    expect.assertions(4);
+    for (const input of [raw, `\u00a0${raw}`]) {
+      const [result, work] = countWork(() => parseMeasurement(input));
+      expect(result).toBeNull();
+      expect(work).toEqual({ scans: 0, tokens: 0, reads: 0, values: 0, lookups: 0 });
+    }
+  });
+
+  it.each([
     'five feet',
     'kg 70',
     'about 180 cm',
@@ -267,7 +302,6 @@ describe('plain inputs', () => {
     '\x08180 lbs',
     '\x0e180 lbs',
     '\x1f180 lbs',
-    '!180 lbs',
     '\u00a0180 lbs',
     '180\x08lbs',
     '180\x0elbs',
@@ -276,42 +310,21 @@ describe('plain inputs', () => {
     '180 lbs\u00a0',
     '180 a',
     '180 A',
-    '180 z',
-    '180 Z',
     '180 lb@',
     '180 lb[',
     '180 lb`',
     '180 lb{',
     '180 lb_',
-    '60 k\u0167',
-    '5 f\u6674',
     '5 \u01fa',
     '5 \u212ags3',
-    '5 c\u025b',
-    '180 d\u6862',
-    '180 l\u6c42',
     '5 ft 11 a\u696e',
-    '5 l\u0442',
     '180,\u6c42',
-    '1m80!\u426d',
     '5$\u6674',
     '5 ft 11 $\u696e',
-    '175 centimeters' + 'x',
-    '180 ' + 'x'.repeat(20),
-    '180 ' + 'x'.repeat(990),
     '5 @ft',
     '5 [ft',
     '5 `ft',
     '5 {ft',
-    '1 g',
-    '5 st',
-    '5 oz',
-    '5 fts',
-    '5 ins',
-    '180 lbx',
-    '5 inc',
-    '180 ponds',
-    '5 stone',
     "72 ''",
     "72'''",
     "72''’",
@@ -334,15 +347,12 @@ describe('plain inputs', () => {
     '1 m 80 kg',
     '5 ft 11 lbs',
     "5ft11'",
-    '5 ft 11 in extra',
     '5 ft 11 in.',
     '5 ft 11 in\u00a0',
     '5\'11", 180 lbs',
     '5\'11" tall',
     "5 ft 11 ''",
     "5 ft 11'''",
-    '5 ft 11 inc',
-    '5 ft abc',
     '5 ft in',
     '5\'"',
     '1 m cm',
@@ -854,8 +864,6 @@ describe('bare numbers', () => {
     ['1.2.3', null],
     ['1,2,3', null],
     ['72,5.', null],
-    ['1e3', null],
-    ['0x10', null],
     ['٢١', null],
     ['5 11', null],
     ['5-11', null],
@@ -865,14 +873,14 @@ describe('bare numbers', () => {
     expect(work.scans).toBe(1);
   });
 
-  it.each(['-175', '+175'])('rejects %j before applying a default unit', raw => {
+  it.each(['1e3', '0x10', '-175', '+175'])('rejects %j before applying a default unit', raw => {
     const options = { defaultUnit: 'cm' } as const;
     const [result, work] = countWork(() => parseMeasurement(raw, options));
     expect(result).toBeNull();
     expect(work.scans).toBe(0);
     const [general, generalWork] = countWork(() => parseMeasurement(` ${raw}`, options));
     expect(general).toBeNull();
-    expect(generalWork.scans).toBe(1);
+    expect(generalWork.scans).toBe(raw === '1e3' || raw === '0x10' ? 0 : 1);
   });
 
   it.each([

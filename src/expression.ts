@@ -1,4 +1,4 @@
-import { START, type Token, tokenize } from './tokenize';
+import { VOCABULARY, START, type Token, tokenize } from './tokenize';
 import type { MeasurementType, Unit } from './types';
 import { FACTOR, typeOf } from './units';
 import { Bit, K } from './words';
@@ -21,7 +21,8 @@ export function scan<T>(
   const from = at;
   const source = pull;
   try {
-    if (!START.test(input)) return null;
+    if (!START.test(input) || (!fuzzy && input.length <= 1000 && !VOCABULARY.test(input)))
+      return null;
     at = { text: '', next: undefined } as Token;
     pull = tokenize(input, fuzzy);
     return run(input);

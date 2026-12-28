@@ -38,11 +38,19 @@ case so mixed-width forms of `nine` still work.
 
 A straight quote followed by an ASCII word character cannot be a unit label.
 Keep other quote prefixes available for labels such as `": 5` and `'=6`.
-Leading whitespace still goes through the tokenizer. `tests/leadingRejectWork.test.ts`
-checks the same invalid fields with and without a leading space. Both forms
-return `null`, and only the padded form starts a scan. `tests/hugeInputs.test.ts`
-also checks both forms with millions of letters and digits. Check these boundaries
-when adding a unit, a number word or an introduction.
+
+With fuzzy matching off, `VOCABULARY` checks fields of up to 1,000 UTF-16 code
+units for unknown ASCII words before tokenization. It uses the word table and
+the stem of `approx.`. Each alternative must consume a complete word. Keep
+alternatives unique so a run of words has only one way to match. The check
+defers to the tokenizer when a full-width character, `㎏`, `㎝` or `K` could
+complete a word after normalization. The grammar still decides whether each
+word is valid in context.
+
+`tests/leadingRejectWork.test.ts` covers fields with and without padding, fuzzy
+matching and the length cutoff. `tests/hugeInputs.test.ts` covers inputs
+with millions of letters and digits. Check these boundaries when adding a
+unit, a number word or an introduction.
 
 `bench/batch.bench.ts` measures short invalid fields with and without the rows
 containing digits. This separates the cost of recognizing a short word from

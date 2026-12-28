@@ -146,10 +146,18 @@ doesn't cause a second scan of that prefix. Printable ASCII, single prime
 marks, the fraction slash and the supported fraction glyphs can start at
 `COMPACT`, unless the input contains repeated spaces, paired inch marks or
 a spelling on the fuzzy number list.
-For those short inputs, `BEFORE_FRACTIONS` checks for a comma, a zero thirds
-glyph or a possible compact unit followed by a number. Without any of these
-the scanner can start at the fraction rules. Keep the indices for typos,
-compact units and fraction glyphs aligned with `RULES`.
+
+On these short inputs the scanner can read a fraction and its optional whole
+number in one token. `GLYPHS` and `RATIOS` each try the fraction before
+`PIECE`. The first capture holds the whole number. The second holds the
+glyph or numerator, and only a slash fraction has a third capture for the
+denominator. Only read captures from the two fraction patterns to avoid
+inherited properties on a plain `PIECE` match. Keep the slash boundaries in sync with `RATIO` so
+that a separator between measurements cannot become part of a number.
+
+Use the existing rewrite rules for decimal forms, compact units, adjacent
+digits that could join a word, zero thirds, and mixtures of glyphs and
+slashes. Keep the indices for typos and compact units aligned with `RULES`.
 
 After quote normalization, `EARLY` also guards the Unicode letter, number and
 mark replacement. When it misses, the remaining characters are printable ASCII,

@@ -1,5 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
-import { COMMAS, COMPACT, EARLY, FRACTIONS, LETTERS, PIECE, RATIO } from '../src/patterns';
+import {
+  COMMAS,
+  COMPACT,
+  EARLY,
+  FRACTIONS,
+  GATE,
+  GLYPHS,
+  LETTERS,
+  PIECE,
+  RATIO,
+  RATIOS,
+} from '../src/patterns';
 import { tokenize } from '../src/tokenize';
 import { parseWithin, underStryker } from './timing';
 import { hyphenJoins, readTokens, tokenTags } from './tokenView';
@@ -102,18 +113,24 @@ describe('tokenize: character forms', () => {
   });
 
   it.each([
-    ['5 1/2 ft, 70 1/2 kg', RATIO, [0, 10], ['5.5', 'ft', ',', '70.5', 'kg']],
-    ['5½ ft, 70½ kg', FRACTIONS, [0, 7], ['5.5', 'ft', ',', '70.5', 'kg']],
+    ['5 1/2 ft, 70 1/2 kg', RATIOS, [0, 10], ['5.5', 'ft', ',', '70.5', 'kg']],
+    ['5½ ft, 70½ kg', GLYPHS, [0, 7], ['5.5', 'ft', ',', '70.5', 'kg']],
     ['5 ft 11,5 in', COMMAS, [0, 5], ['5', 'ft', '11.5', 'in']],
     ['1 m 80,5 cm', COMMAS, [0, 4], ['1', 'm', '80.5', 'cm']],
-    ['½ kg, ¼ kg, ⅒ kg', FRACTIONS, [0, 6, 12], ['0.5', 'kg', ',', '0.25', 'kg', ',', '0.1', 'kg']],
+    ['5½ ft, 70½  kg', FRACTIONS, [0, 7], ['5.5', 'ft', ',', '70.5', 'kg']],
+    ['5 1/2 ft, 70 1/2  kg', RATIO, [0, 10], ['5.5', 'ft', ',', '70.5', 'kg']],
+    ['½ kg, ¼ kg, ⅒ kg', GLYPHS, [0, 6, 12], ['0.5', 'kg', ',', '0.25', 'kg', ',', '0.1', 'kg']],
   ] as const)('matches each number once when rewriting %j', (input, pattern, offsets, expected) => {
     const exec = vi.spyOn(pattern, 'exec');
     try {
       expect(readTokens(input)[1]).toEqual(expected);
       expect(
         exec.mock.results.flatMap(result =>
-          result.type === 'return' && result.value ? [result.value.index] : []
+          result.type === 'return' &&
+          result.value &&
+          ((pattern !== GLYPHS && pattern !== RATIOS) || result.value[2])
+            ? [result.value.index]
+            : []
         )
       ).toEqual(offsets);
     } finally {
@@ -176,6 +193,8 @@ describe('tokenize: character forms', () => {
     ['about ' + '0'.repeat(985) + '5  kg', ['about', '0'.repeat(985) + '5', 'kg'], 0],
     ['0'.repeat(990) + '5 ㎏', ['0'.repeat(990) + '5', 'kg'], 0],
     ['0'.repeat(990) + '5’', ['0'.repeat(990) + '5', "'"], 0],
+    ["5' 11", ['5', "'", '11'], 0],
+    ['5′ 11', ['5', '′', '11'], 0],
     ['5½ ft'.padStart(22, '0'), ['5.5', 'ft'], 0],
     ['5½ ft'.padStart(21, '0'), ['5.5', 'ft'], 1],
     ['5 ft—11½ in', ['5', 'ft', '—', '11.5', 'in'], 1],
@@ -201,12 +220,12 @@ describe('tokenize: character forms', () => {
   it.each([
     ['x1', ['x1'], 0],
     ['0x10', ['0', 'x10'], 0],
-    ['１８０ｃｍ', ['180', 'cm'], 1],
-    ['70\u00a0kg', ['70', 'kg'], 2],
-    ['5½ ft', ['5.5', 'ft'], 4],
-    ['5′ 11⅒″', ['5', '′', '11.1', '″'], 4],
-    ['5 11/16 in', ['5.6875', 'in'], 5],
-    ['1⁄2 kg', ['0.5', 'kg'], 5],
+    ['１８０ｃｍ', ['180', 'cm'], 0],
+    ['70\u00a0kg', ['70', 'kg'], 1],
+    ['5½ ft', ['5.5', 'ft'], 0],
+    ['5′ 11⅒″', ['5', '′', '11.1', '″'], 0],
+    ['5 11/16 in', ['5.6875', 'in'], 0],
+    ['1⁄2 kg', ['0.5', 'kg'], 0],
     ['1,234 lbs', ['1234', 'lbs'], 2],
     ['5ft11', ['5', 'ft', '11'], 1],
   ] as const)('stops searching for rewrites once %j is normalized', (raw, expected, limit) => {
@@ -223,6 +242,16 @@ describe('tokenize: character forms', () => {
     expect(searches).toBeLessThanOrEqual(limit);
   });
 
+  it('rechecks for rewrites only after a rule changes the text', () => {
+    const check = vi.spyOn(GATE, 'test');
+    try {
+      expect(readTokens('70\tkg')[1]).toEqual(['70', 'kg']);
+      expect(check.mock.calls).toEqual([['70\tkg'], ['70 kg']]);
+    } finally {
+      check.mockRestore();
+    }
+  });
+
   it.each([
     ['decimal comma', '1,5 kg' + ' 72'.repeat(330), '1.5'],
     ['curly marks', '1’'.repeat(500), '1'],
@@ -235,7 +264,8 @@ describe('tokenize: character forms', () => {
     try {
       piece = pull().text;
       ranFraction = matches.mock.contexts.some(
-        pattern => pattern === FRACTIONS || pattern === RATIO
+        pattern =>
+          pattern === FRACTIONS || pattern === RATIO || pattern === GLYPHS || pattern === RATIOS
       );
     } finally {
       matches.mockRestore();
@@ -257,7 +287,9 @@ describe('tokenize: character forms', () => {
     let scans: number;
     try {
       pieces = Array.from({ length: expected.length + 2 }, () => pull().text);
-      scans = matches.mock.contexts.filter(pattern => pattern === PIECE).length;
+      scans = matches.mock.contexts.filter(
+        pattern => pattern === PIECE || pattern === GLYPHS || pattern === RATIOS
+      ).length;
     } finally {
       matches.mockRestore();
     }

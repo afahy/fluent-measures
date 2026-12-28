@@ -12,7 +12,7 @@ import { ALL_NAMES, convert, FACTOR, type TYPE_CODES, typeOf, UNIT_CODES } from 
 import { K } from './words';
 
 const PLAIN = new RegExp(
-  String.raw`^(\d+)(?:(?:['’′]| ?ft) ?(?!0*$)0*(?:\d|1[01])(?:["”″]| ?in)?|(,\d\d?|\.\d+)?(?: ?(?:${ALL_NAMES.replace(/ ~\w+/g, '').replace(/ /g, '|')}|[”’㎝㎏])?|#)| ?m ?(?!0*$)0*\d\d?(?: ?cm)?)$`,
+  String.raw`^(\d+)(?:(?:['’′]| ?ft) ?(?!0*$)0*(?:\d|1[01])(?:["”″]| ?in)?|(,\d\d?|\.\d+)?(?: ?(?:${ALL_NAMES.replace(/ ~\w+/g, '').split(' ').join('|')}|[”’㎝㎏])?|#)| ?m ?(?!0*$)0*\d\d?(?: ?cm)?)$`,
   'i'
 );
 
@@ -33,8 +33,6 @@ interface PreparedParser {
   (input: string): ParsedResult | null;
   (input: string, compact: true): Part | null;
 }
-
-const nativeValue = (input: string, end: number): number => +input.slice(0, end).replace(',', '.');
 
 function prepare(options: ParseOptions | null = NO_OPTIONS): [PreparedParser, number] {
   if (typeof options !== 'object' || !options || Array.isArray(options))
@@ -148,7 +146,10 @@ function prepare(options: ParseOptions | null = NO_OPTIONS): [PreparedParser, nu
         }
       }
       if (!unit || (only && typeOf(unit) !== only)) return null;
-      value = value + scale < PRECISION_LIMIT ? value / (scale || 1) : nativeValue(input, i);
+      value =
+        value + scale < PRECISION_LIMIT
+          ? value / (scale || 1)
+          : +input.slice(0, i).replace(',', '.');
 
       if (compact && (scale > 1 || (unit !== 'm' && unit !== 'ft'))) {
         if (normalizedUnit) {

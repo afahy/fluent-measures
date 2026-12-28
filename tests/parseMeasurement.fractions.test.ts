@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { parseMeasurement } from '../src';
-import { RATIO } from '../src/patterns';
+import { RATIO, RATIOS } from '../src/patterns';
 import { parseWithin, underStryker } from './timing';
 
 describe('fractions', () => {
@@ -28,15 +28,32 @@ describe('fractions', () => {
     ['68 11/16 in', 68.6875, 'in'],
     ['5 11⁄16 in', 5.6875, 'in'],
     ['５ １１／１６ in', 5.6875, 'in'],
+    ['Kg: 1/2', 0.5, 'kg'],
+    ['inch: 3/8', 0.375, 'in'],
   ] as const)('reads the whole number and fraction in %s as %s %s', (raw, value, unit) => {
     expect(parseMeasurement(raw)).toMatchObject({ value, unit });
+  });
+
+  it.each(['Kg 1/2', 'inch 3/8', '1/2¾ kg', '5/6 ½ in', '1/123456789 kg'])(
+    'preserves the fraction boundaries in %j',
+    raw => {
+      expect(parseMeasurement(raw)).toBeNull();
+    }
+  );
+
+  it('selects either part of a pair with both fraction forms', () => {
+    const raw = '5⅞ in, 1⁄2 lb';
+    expect(parseMeasurement(raw, { type: 'height' })).toMatchObject({ value: 5.875, unit: 'in' });
+    expect(parseMeasurement(raw, { type: 'weight' })).toMatchObject({ value: 0.5, unit: 'lb' });
   });
 
   it('skips the ratio pattern for comma numbers and fraction glyphs without a slash', () => {
     const matches = vi.spyOn(RegExp.prototype, 'exec');
     const ranRatio = (): boolean =>
       matches.mock.contexts.some(
-        pattern => pattern instanceof RegExp && pattern.source === RATIO.source
+        pattern =>
+          pattern instanceof RegExp &&
+          (pattern.source === RATIO.source || pattern.source === RATIOS.source)
       );
     try {
       expect(parseMeasurement('1,234 lbs')?.value).toBe(1234);
