@@ -45,7 +45,7 @@ function failure(parse: Parse, change: Partial<FuzzRun> = {}): string {
   return 'no failure';
 }
 
-describe('the Unicode fuzz test with a broken parser', () => {
+describe('the Unicode fuzz test with a broken parser', { timeout: 2 * RUN.timeLimit }, () => {
   it.each([
     ['a lone surrogate', /\p{Surrogate}/u, /^\p{Surrogate}$/u],
     ['a combining mark', /\p{M}/u, /^\p{M}$/u],
