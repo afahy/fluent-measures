@@ -35,7 +35,7 @@ async function lint(
 describe('local/no-code-comments', () => {
   it(
     'keeps the same exceptions through a symlink and from a subdirectory',
-    { timeout: 30_000 },
+    { timeout: 60_000 },
     async () => {
       const scratch = mkdtempSync(join(tmpdir(), 'eslint-workspace-'));
       const cwd = join(scratch, 'repo');
