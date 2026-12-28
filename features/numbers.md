@@ -243,7 +243,8 @@ whenever a spelling, symbol or factor changes.
   `tests/parseMeasurement.numberPhrases.test.ts`, `tests/parseMeasurement.zeroThirds.test.ts`,
   `tests/parseMeasurement.signedParts.test.ts`, `tests/parseMeasurement.spokenNumbers.test.ts`,
   `tests/parseMeasurement.unicodeMinus.test.ts`, `tests/parseMeasurement.zeroBeforeUnit.test.ts`,
-  `tests/wordsToNumber.test.ts`, `tests/wordsToNumberTable.test.ts`, `tests/tokenize.forms.test.ts`,
+  `tests/wordKinds.test.ts`, `tests/wordsToNumber.test.ts`, `tests/wordsToNumberTable.test.ts`,
+  `tests/tokenize.forms.test.ts`,
   `tests/tokenize.fractions.test.ts`, `tests/parseMeasurement.fuzzyTypos.test.ts`
 - Properties: "generated single measurements" in `tests/properties.test.ts`
 - Properties: "generated number phrases" in `tests/properties.test.ts`
