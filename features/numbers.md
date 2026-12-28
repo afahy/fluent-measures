@@ -49,8 +49,7 @@ zeroes again when the parser reaches the inches. For inputs over 22 characters,
 `longNumberEnd` runs `exec` and returns zero on a miss. A match always has at
 least one integer digit, so the sum of the integer and decimal lengths is
 positive. The helper clears the last regex match for inputs over 1,000 characters.
-Keeping that work and native decimal conversion in separate helpers lets Node 24
-inline the short path. Check `6 ft`, `150 lbs`, uncached weight conversion and
+Keep long-match handling outside the short digit loop. Check `6 ft`, `150 lbs`, uncached weight conversion and
 normalized height batches alongside decimals with and without an explicit unit.
 Multiplying the length of the number by
 `1e15` gives a starting value that selects native conversion. The pattern has no
@@ -146,9 +145,11 @@ doesn't cause a second scan of that prefix. Printable ASCII, single prime
 marks, the fraction slash and the supported fraction glyphs can start at
 `COMPACT`, unless the input contains repeated spaces, paired inch marks or
 a spelling on the fuzzy number list.
-For those short inputs, `BEFORE_FRACTIONS` checks for a comma, a zero thirds
-glyph or a possible compact unit followed by a number. Without any of these
-the scanner can start at the fraction rules. Derive the start indices for
+For those short inputs, `BEFORE_FRACTIONS` checks for a comma followed by a
+digit, a zero thirds glyph or a possible compact unit followed by a number.
+The comma in `5½ ft, 70½ kg` separates the two measurements, so the scanner
+can start at the fraction rules. In `5½ ft, 70,5 kg` the second comma still
+triggers the numeric comma rule. Derive the start indices for
 typos, compact units and fraction glyphs from `RULES` so a new earlier rule
 cannot leave them pointing at the wrong entry.
 
@@ -168,6 +169,8 @@ end of that match before searching again.
 The callback needs only the matched text and captures. Keep scanning the
 original text for that rule so a replacement cannot affect later matches.
 Restore the pattern's previous `lastIndex` even when a nested parse throws.
+When a global pattern guards its own string replacement, `test` advances
+`lastIndex` and the native global `replace` starts again at zero.
 
 At 22 characters and above, use native `replace` for the other guarded callbacks.
 The guards look for quote marks, a comma followed by a digit, fraction
