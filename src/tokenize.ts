@@ -12,43 +12,44 @@ export const START = /^(?![a-z.]$|\d{1,3} ?[a-z]{1,2}$|['"]\w|n[^iｉ])[^-+?u‐
 type Replacement = string | ((...matches: string[]) => string);
 type Rule = readonly [pattern: RegExp, replacement: Replacement, guard?: RegExp];
 type ReplaceRule = (pattern: RegExp, replacement: Replacement) => string;
-const RULES: readonly Rule[] = [
-  [/[！-～㎝㎏]+/g, (form: string): string => form.normalize('NFKC')],
-  [/\s+/g, ' ', / {2}|[^\S ]/],
-  [/ʺ/g, '″'],
-  [/[´ʹ]/g, '′'],
-  [/\b(?:fourty|ninty)\b/g, (word: string): string => (word[0] === 'f' ? 'forty' : 'ninety')],
-  [patterns.MINUS, '-'],
-  [patterns.QUOTES, (mark: string): string => (mark === '’' ? "'" : '″'), /['’′”]/],
-  [
-    patterns.LETTERS,
-    (char: string, letter?: string): string => (letter ? 'q' : '_').repeat(char.length),
-    EARLY,
-  ],
-  [patterns.COMPACT, '$& '],
-  [
-    patterns.COMMAS,
-    (number: string): string =>
-      !/,\d{1,3}(?!\d)/.test(number)
-        ? number
-        : /^(\d{1,3}(?:,\d{3})+|\d*)(,\d\d?|\.\d*)?$/.test(number)
-          ? number.replace(/,(?=\d{3})/g, '').replace(',', '.')
-          : 'x',
-    /,\d/,
-  ],
-  [/ (?=\d+ ↉)/g, '  '],
-  [
-    patterns.FRACTIONS,
-    (match: string, whole: string | undefined, after: string): string => {
-      if (after || match.includes('.')) return 'x.';
-      const decomposed = match.slice(-1).normalize('NFKC');
-      return fraction(match, whole, decomposed[0], decomposed.slice(2));
-    },
-    patterns.VULGAR,
-  ],
-  [patterns.RATIO, fraction, /[/⁄]/],
-];
-
+const RULES: Rule[] = [];
+const rule = (...entry: Rule): number => RULES.push(entry) - 1;
+rule(/[！-～㎝㎏]+/g, (form: string): string => form.normalize('NFKC'));
+rule(/\s+/g, ' ', / {2}|[^\S ]/);
+rule(/ʺ/g, '″');
+rule(/[´ʹ]/g, '′');
+const TYPOS = rule(/\b(?:fourty|ninty)\b/g, (word: string): string =>
+  word[0] === 'f' ? 'forty' : 'ninety'
+);
+rule(patterns.MINUS, '-');
+rule(patterns.QUOTES, (mark: string): string => (mark === '’' ? "'" : '″'), /['’′”]/);
+rule(
+  patterns.LETTERS,
+  (char: string, letter?: string): string => (letter ? 'q' : '_').repeat(char.length),
+  EARLY
+);
+const COMPACT = rule(patterns.COMPACT, '$& ');
+rule(
+  patterns.COMMAS,
+  (number: string): string =>
+    !/,\d{1,3}(?!\d)/.test(number)
+      ? number
+      : /^(\d{1,3}(?:,\d{3})+|\d*)(,\d\d?|\.\d*)?$/.test(number)
+        ? number.replace(/,(?=\d{3})/g, '').replace(',', '.')
+        : 'x',
+  /,\d/
+);
+rule(/ (?=\d+ ↉)/g, '  ');
+const FRACTIONS = rule(
+  patterns.FRACTIONS,
+  (match: string, whole: string | undefined, after: string): string => {
+    if (after || match.includes('.')) return 'x.';
+    const decomposed = match.slice(-1).normalize('NFKC');
+    return fraction(match, whole, decomposed[0], decomposed.slice(2));
+  },
+  patterns.VULGAR
+);
+rule(patterns.RATIO, fraction, /[/⁄]/);
 const BEFORE_FRACTIONS = /[emrst]\.?[\d¼-¾⅐-⅞]|↉|,\d/;
 const DOT = /[^.]\.$/;
 const DASH = patterns.DASH;
@@ -96,9 +97,6 @@ export function tokenize(input: string, fuzzy?: boolean): () => Token {
       size *= Scan.Growth;
       text = trimmed.slice(0, size).toLowerCase();
       if (GATE.test(text)) {
-        const TYPOS = 4;
-        const COMPACT = 8;
-        const FRACTIONS = 11;
         const LONG = 22;
         for (
           let i =

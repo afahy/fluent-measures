@@ -149,8 +149,9 @@ For those short inputs, `BEFORE_FRACTIONS` checks for a comma followed by a
 digit, a zero thirds glyph or a possible compact unit followed by a number.
 The comma in `5½ ft, 70½ kg` separates the two measurements, so the scanner
 can start at the fraction rules. In `5½ ft, 70,5 kg` the second comma still
-triggers the numeric comma rule. Keep the indices for typos,
-compact units and fraction glyphs aligned with `RULES`.
+triggers the numeric comma rule. Derive the start indices for
+typos, compact units and fraction glyphs from `RULES` so a new earlier rule
+cannot leave them pointing at the wrong entry.
 
 After quote normalization, `EARLY` also guards the Unicode letter, number and
 mark replacement. When it misses, the remaining characters are printable ASCII,
@@ -239,11 +240,13 @@ whenever a spelling, symbol or factor changes.
   `tests/parseMeasurement.commaWeightOwnership.test.ts`,
   `tests/parseMeasurement.commaFractions.test.ts`, `tests/parseMeasurement.commaGroups.test.ts`,
   `tests/parseMeasurement.commaSyntax.test.ts`, `tests/parseMeasurement.commas.test.ts`,
+  `tests/tokenize.registration.test.ts`,
   `tests/parseMeasurement.fractions.test.ts`, `tests/parseMeasurement.numberWords.test.ts`,
   `tests/parseMeasurement.numberPhrases.test.ts`, `tests/parseMeasurement.zeroThirds.test.ts`,
   `tests/parseMeasurement.signedParts.test.ts`, `tests/parseMeasurement.spokenNumbers.test.ts`,
   `tests/parseMeasurement.unicodeMinus.test.ts`, `tests/parseMeasurement.zeroBeforeUnit.test.ts`,
-  `tests/wordsToNumber.test.ts`, `tests/wordsToNumberTable.test.ts`, `tests/tokenize.forms.test.ts`,
+  `tests/wordKinds.test.ts`, `tests/wordsToNumber.test.ts`, `tests/wordsToNumberTable.test.ts`,
+  `tests/tokenize.forms.test.ts`,
   `tests/tokenize.fractions.test.ts`, `tests/parseMeasurement.fuzzyTypos.test.ts`
 - Properties: "generated single measurements" in `tests/properties.test.ts`
 - Properties: "generated number phrases" in `tests/properties.test.ts`
