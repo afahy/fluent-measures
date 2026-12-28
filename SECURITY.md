@@ -77,13 +77,10 @@ Mitigations:
   group in the loop, because V8 then stores no state for each character and throws no `RangeError`
   on a long string. `tests/hugeInputs.test.ts` gives the built package strings of 4 to 24 million
   characters, and fails when a parse throws.
-- The general parser checks at most two leading UTF-16 code units for invalid prefixes. With
-  fuzzy matching off, it also checks for unknown words before tokenization on inputs of at most
-  1,000 code units. Raising `maxLength` leaves that bound in place. Longer inputs still go
-  through the regular expression cleanup in `src/expression.ts`.
-- Direct fraction matching runs only on trimmed, lowercased text shorter than 22 code units.
-  The tokenizer restores each global pattern's position even if another parse runs during
-  the match or fraction conversion. See `tests/parseMeasurement.callIsolation.test.ts`.
+- After the numeric fast path misses, the parser checks at most six leading UTF-16 code units
+  and the end of the field before creating a tokenizer. This bounds the work to reject common
+  missing values, invalid prefixes and short unsupported units even with a higher `maxLength`.
+  Long inputs still go through the regular expression cleanup in `src/expression.ts`.
 - The tokenizer rewrites the first 9,000 characters, and reads more only when the grammar needs the
   text after them. The grammar stops at the first word that cannot continue the entry, reads a
   second number only after a unit that has a smaller unit, and keeps one token for the digits after

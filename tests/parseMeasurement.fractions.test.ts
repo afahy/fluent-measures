@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { parseMeasurement } from '../src';
-import { RATIO, RATIOS } from '../src/patterns';
+import { RATIO } from '../src/patterns';
 import { parseWithin, underStryker } from './timing';
 
 describe('fractions', () => {
@@ -51,9 +51,7 @@ describe('fractions', () => {
     const matches = vi.spyOn(RegExp.prototype, 'exec');
     const ranRatio = (): boolean =>
       matches.mock.contexts.some(
-        pattern =>
-          pattern instanceof RegExp &&
-          (pattern.source === RATIO.source || pattern.source === RATIOS.source)
+        pattern => pattern instanceof RegExp && pattern.source === RATIO.source
       );
     try {
       expect(parseMeasurement('1,234 lbs')?.value).toBe(1234);

@@ -1237,7 +1237,7 @@ describe('batch call isolation and re-entrancy', () => {
     });
     expect(
       toColumnRows(
-        runWithReentrantExec(' '.repeat(23) + '180 lbs', () =>
+        runWithReentrantToLowerCase(' '.repeat(23) + '180 lbs', () =>
           parseMeasurementsColumnar(['5 feet 11 inches extra garbage'])
         )
       )

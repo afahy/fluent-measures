@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { parseMeasurement, type ParsedValue, type ParseOptions } from '../src';
 import * as expression from '../src/expression';
+import { START } from '../src/tokenize';
 import { countWork, type ParserWork } from './parserWork';
 import { readTokens, textsAfter } from './tokenView';
 
@@ -15,72 +16,25 @@ function parseLong(raw: string, options: ParseOptions): [ParsedValue | null, Par
 }
 
 describe('early rejection', () => {
-  it.each([
-    ['70 kｇs', 70],
-    ['70 ㎏s', 70],
-    ['70 Kgs', 70],
-    ['APPROX. 70 kg', 70],
-    ['seventy kilograms', 70],
-  ] as const)('keeps normalized words in %j available to the grammar', (input, value) => {
-    expect(parseMeasurement(input)).toMatchObject({ value, unit: 'kg', raw: input });
-  });
-
-  it.each([
-    'approxX 5 kg',
-    `${'a'.repeat(14)}é`,
-    'x\u007F 5 ft',
-    'kilgrm 70',
-    'ninty kg',
-    'fourty kg',
-    'fet 5',
-    'age=28, kg=72',
-    'hello world nothing here',
-    '5 ~lbss',
-    '5 kg?',
-    '75%',
-    'five footnote',
-  ])('rejects %j without reading a token', input => {
-    expect.assertions(4);
-    for (const options of [undefined, { maxLength: Infinity }]) {
-      const [result, work] = countWork(() => parseMeasurement(input, options));
+  it.each(['12 stone', '５００ ml', '½ gallon'])(
+    'stops at the unknown token after the number in %j',
+    raw => {
+      const [result, work] = countWork(() => parseMeasurement(raw, { defaultUnit: 'kg' }));
       expect(result).toBeNull();
-      expect(work).toEqual({ scans: 0, tokens: 0, reads: 0, values: 0, lookups: 0 });
+      expect(work.tokens).toBe(2);
+      expect(work.reads).toBe(2);
     }
-  });
+  );
 
   it.each([
-    [1000, 0],
-    [1001, 1],
-  ])('limits the word check when maxLength allows %i code units', (length, tokens) => {
-    const raw = 'pending'.padEnd(length);
-    const [result, work] = countWork(() => parseMeasurement(raw, { maxLength: Infinity }));
-    expect(result).toBeNull();
-    expect(work.scans).toBe(tokens);
-    expect(work.tokens).toBe(tokens);
-    expect(work.lookups).toBe(tokens);
-  });
-
-  it.each([
-    ['12 stone', 0],
-    ['５００ ml', 2],
-    ['½ gallon', 0],
-  ] as const)('avoids reading past the unknown unit in %j', (raw, reads) => {
-    const [result, work] = countWork(() => parseMeasurement(raw, { defaultUnit: 'kg' }));
-    expect(result).toBeNull();
-    expect(work.scans).toBe(reads ? 1 : 0);
-    expect(work.tokens).toBe(reads);
-    expect(work.reads).toBe(reads);
-    expect(work.lookups).toBe(reads);
-    const [fuzzyResult, fuzzyWork] = countWork(() =>
-      parseMeasurement(raw, { defaultUnit: 'kg', fuzzy: true })
-    );
-    expect(fuzzyResult).toBeNull();
-    expect(fuzzyWork.tokens).toBe(2);
-    expect(fuzzyWork.reads).toBe(2);
-  });
-
-  const invalidFields = [
+    '',
     'N/A',
+    '8 oz',
+    '5g',
+    '12 ST',
+    '250 G',
+    '500 ml',
+    '999AZ',
     'null',
     'none',
     'Unknown',
@@ -90,12 +44,6 @@ describe('early rejection', () => {
     'g',
     'n',
     'r',
-    '"unknown"',
-  ];
-
-  it.each([
-    ...invalidFields,
-    '',
     'I',
     'm',
     '.',
@@ -110,6 +58,7 @@ describe('early rejection', () => {
     '"5\'11"',
     '"5′11″"',
     "'5′11″'",
+    '"unknown"',
     '“180 cm”',
     '“5′11″”',
     '‘5’ 11″',
@@ -126,8 +75,60 @@ describe('early rejection', () => {
       expect(work).toEqual({ scans: 0, tokens: 0, reads: 0, values: 0, lookups: 0 });
       const [padded, paddedWork] = countWork(() => parseMeasurement(` ${raw}`, options));
       expect(padded).toBeNull();
-      expect(paddedWork.scans).toBe(!options.fuzzy && invalidFields.includes(raw) ? 0 : 1);
+      expect(paddedWork.scans).toBe(1);
     }
+  });
+
+  it.each(['5', '75 ', '150'])('requires a suffix before excluding the integer in %j', raw => {
+    expect(START.test(raw)).toBe(true);
+    expect(parseMeasurement(raw, { defaultUnit: 'kg' })).toMatchObject({
+      value: Number(raw),
+      unit: 'kg',
+    });
+  });
+
+  it.each(['5g', '8 oz', '500 ml'])(
+    'rejects %j even with a default unit and fuzzy matching',
+    raw => {
+      const [result, work] = countWork(() =>
+        parseMeasurement(raw, { defaultUnit: 'kg', fuzzy: true })
+      );
+      expect(result).toBeNull();
+      expect(work).toEqual({ scans: 0, tokens: 0, reads: 0, values: 0, lookups: 0 });
+    }
+  );
+
+  it.each(['kg', '1000 ml', '5 xyz', '8  oz', '8 oz.', '1.5 g', 'x5g', '5g!', '5é'])(
+    'keeps %j outside the short suffix check',
+    raw => {
+      const [result, work] = countWork(() => parseMeasurement(raw));
+      expect(result).toBeNull();
+      expect(work.scans).toBe(1);
+    }
+  );
+
+  it.each([
+    ['5m', 5, 'm'],
+    ['5 ft', 5, 'ft'],
+    ['6IN', 6, 'in'],
+    ['175 cm', 175, 'cm'],
+    ['70KG', 70, 'kg'],
+    ['150 lb', 150, 'lb'],
+  ] as const)('reads the exact unit before checking the suffix in %j', (raw, value, unit) => {
+    const [result, work] = countWork(() => parseMeasurement(raw, { fuzzy: true }));
+    expect(result).toMatchObject({ value, unit, raw });
+    expect(work.scans).toBe(0);
+  });
+
+  it.each([
+    ['5 inc', 5, 'in'],
+    ['70 kｇs', 70, 'kg'],
+    ['70 ㎏s', 70, 'kg'],
+    ['70 Kgs', 70, 'kg'],
+    ['APPROX. 70 kg', 70, 'kg'],
+    ['seventy kilograms', 70, 'kg'],
+  ] as const)('keeps %j available for normalization and fuzzy matching', (raw, value, unit) => {
+    expect(parseMeasurement(raw, { fuzzy: true })).toMatchObject({ value, unit, raw });
   });
 
   it.each([
@@ -169,8 +170,8 @@ describe('early rejection', () => {
       for (const fuzzy of [false, true]) {
         const [result, work] = countWork(() => parseMeasurement(raw, { fuzzy }));
         expect(result).toBeNull();
-        expect(work.tokens).toBe(fuzzy ? 1 : 0);
-        expect(work.reads).toBe(fuzzy ? 1 : 0);
+        expect(work.tokens).toBe(1);
+        expect(work.reads).toBe(1);
       }
     }
   );
@@ -201,14 +202,21 @@ describe('early rejection', () => {
     ['﹣5 ft', {}],
     ['－5 ft', {}],
     ['；5 ft', {}],
+    ['hello world nothing here', {}],
     ['and 5 ft', {}],
     ['half kg', {}],
+    ['age=28, kg=72', {}],
+    ['fet 5', {}],
+    ['fourty kg', {}],
+    ['ninty kg', {}],
+    ['kilgrm 70', {}],
     ['heavy 70 kg', { fuzzy: true }],
     ['zebra 70 kg', { fuzzy: true }],
     ['x5 70 kg', { fuzzy: true }],
     ['x'.repeat(200_000), { maxLength: Infinity }, '200k letters'],
     [`${'x'.repeat(200_000)}é`, { maxLength: Infinity }, '200k letters + non-ASCII'],
     [`f${'a'.repeat(200_000)}`, { fuzzy: true, maxLength: Infinity }, '200k fuzzy word'],
+    [`${'a'.repeat(14)}é`, {}],
     ['from 5 ft', { fuzzy: true }],
     ['item 5 ft', { fuzzy: true }],
     ['cat 5 ft', { fuzzy: true }],
@@ -220,6 +228,7 @@ describe('early rejection', () => {
     ['\u0008 5 ft', {}],
     ['\u000E 5 ft', {}],
     ['\u007F 5 ft', {}],
+    ['x\u007F 5 ft', {}],
     ['\u00A1 5 ft', {}],
     ['\uFF00 5 ft', {}],
     ['\uFF5F 5 ft', {}],

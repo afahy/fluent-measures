@@ -1,32 +1,15 @@
 import * as patterns from './patterns';
 import { fuzzyWord, K, type Known, WORDS } from './words';
 
-const fraction = (
-  text: string,
-  whole = '',
-  numerator: string,
-  denominator?: string
-): number | 'x' => {
-  if (!denominator) {
-    const form = numerator.normalize('NFKC');
-    denominator = form.slice(2);
-    numerator = form[0];
-  }
-  const value = +whole + +numerator / +denominator;
-  return +denominator > +numerator && !String(value).includes('e') && !text.includes('.')
-    ? value
-    : 'x';
+const fraction = (text: string, whole = '', n: string, d: string): string => {
+  const value = String(+whole + +n / +d);
+  return +n < +d && !value.includes('e') && !text.includes('.') ? value : 'x';
 };
 const EARLY = patterns.EARLY;
 const GATE = patterns.GATE;
-export const START = /^(?![a-z.]$|['"]\w|n[^iｉ])[^-+?u‐-‟]/i;
+export const START = /^(?![a-z.]$|\d{1,3} ?[a-z]{1,2}$|['"]\w|n[^iｉ])[^-+?u‐-‟]/i;
 
-export const VOCABULARY = new RegExp(
-  `^(?:[^a-z%?!]|(?:${[...WORDS.keys()].filter(w => w && !/\W/.test(w)).join('|')}|approx)(?![a-z]))*(?:$|[a-z]*[K！-～㎝㎏])`,
-  'i'
-);
-
-type Replacement = string | ((...matches: string[]) => string | number);
+type Replacement = string | ((...matches: string[]) => string);
 type Rule = readonly [pattern: RegExp, replacement: Replacement, guard?: RegExp];
 type ReplaceRule = (pattern: RegExp, replacement: Replacement) => string;
 const RULES: readonly Rule[] = [
@@ -56,18 +39,17 @@ const RULES: readonly Rule[] = [
   [/ (?=\d+ ↉)/g, '  '],
   [
     patterns.FRACTIONS,
-    (match: string, whole: string | undefined, after: string): string | number => {
+    (match: string, whole: string | undefined, after: string): string => {
       if (after || match.includes('.')) return 'x.';
-      return fraction(match, whole, match.slice(-1));
+      const decomposed = match.slice(-1).normalize('NFKC');
+      return fraction(match, whole, decomposed[0], decomposed.slice(2));
     },
     patterns.VULGAR,
   ],
   [patterns.RATIO, fraction, /[/⁄]/],
 ];
 
-const GLYPHS = patterns.GLYPHS;
-const RATIOS = patterns.RATIOS;
-const AMBIGUOUS = /[.↉]|[a-z_,¼-¾⅐-⅞][\d¼-¾⅐-⅞]|\d[a-z_]/;
+const BEFORE_FRACTIONS = /[emrst]\.?[\d¼-¾⅐-⅞]|↉|,\d/;
 const DOT = /[^.]\.$/;
 const DASH = patterns.DASH;
 const PIECE = patterns.PIECE;
@@ -94,24 +76,19 @@ const read = (text: string, fuzzy?: boolean): Known => {
 
 export function tokenize(input: string, fuzzy?: boolean): () => Token {
   const trimmed = input.trim();
-  let pattern = PIECE;
   let size: number = Scan.Context;
   let settled = -1;
   let end = 0;
   let from = 0;
   let text: string;
-
-  const seek = (): string | number => {
-    const index = pattern.lastIndex;
+  const seek = (): string => {
+    const index = PIECE.lastIndex;
     try {
-      pattern.lastIndex = from;
-      const match: string[] = pattern.exec(text)!;
-      return pattern !== PIECE && match[2]
-        ? fraction(...(match as Parameters<typeof fraction>))
-        : match[0];
+      PIECE.lastIndex = from;
+      return PIECE.exec(text)![0];
     } finally {
-      end = pattern.lastIndex;
-      pattern.lastIndex = index;
+      end = PIECE.lastIndex;
+      PIECE.lastIndex = index;
     }
   };
   return () => {
@@ -121,35 +98,39 @@ export function tokenize(input: string, fuzzy?: boolean): () => Token {
       if (GATE.test(text)) {
         const TYPOS = 4;
         const COMPACT = 8;
+        const FRACTIONS = 11;
         const LONG = 22;
-        const start = text.length < LONG && !EARLY.test(text) ? COMPACT : 0;
-        if (start && !AMBIGUOUS.test(text)) {
-          pattern = !/[/⁄]/.test(text) ? GLYPHS : patterns.VULGAR.test(text) ? PIECE : RATIOS;
-        }
-        if (pattern === PIECE) {
-          for (let i = start; i < RULES.length; i++) {
-            const [re, to, guard = typeof to === 'string' && re] = RULES[i];
-            const index = re.lastIndex;
-            try {
-              re.lastIndex = 0;
-              if ((!fuzzy && i === TYPOS) || (guard && text.search(guard) < 0)) continue;
-              if (typeof to !== 'string' && (!guard || guard === EARLY || text.length < LONG)) {
-                let last = 0;
-                let output = '';
-                let match;
-                while ((match = re.exec(text))) {
-                  output += text.slice(last, match.index) + String(to(...match));
-                  last = re.lastIndex;
-                }
-                if (!last) continue;
-                text = output + text.slice(last);
-              } else {
-                text = (text.replace as ReplaceRule)(re, to);
+        for (
+          let i =
+            text.length < LONG && !EARLY.test(text)
+              ? BEFORE_FRACTIONS.test(text)
+                ? COMPACT
+                : FRACTIONS
+              : 0;
+          i < RULES.length;
+          i++
+        ) {
+          const [re, to, guard = typeof to === 'string' && re] = RULES[i];
+          const index = re.lastIndex;
+          try {
+            re.lastIndex = 0;
+            if ((!fuzzy && i === TYPOS) || (guard && !guard.test(text))) continue;
+            if (typeof to !== 'string' && (!guard || guard === EARLY || text.length < LONG)) {
+              let last = 0;
+              let output = '';
+              let match;
+              while ((match = re.exec(text))) {
+                output += text.slice(last, match.index) + to(...match);
+                last = re.lastIndex;
               }
-              if (text.length < LONG && !GATE.test(text)) break;
-            } finally {
-              re.lastIndex = index;
+              if (!last) continue;
+              text = output + text.slice(last);
+            } else {
+              text = (text.replace as ReplaceRule)(re, to);
             }
+            if (text.length < LONG && !GATE.test(text)) break;
+          } finally {
+            re.lastIndex = index;
           }
         }
       }
@@ -162,9 +143,7 @@ export function tokenize(input: string, fuzzy?: boolean): () => Token {
       if (end) seek();
     }
     from = end;
-    const piece = text.length > from ? seek() : '';
-    if (typeof piece !== 'string')
-      return { known: { kind: K.Number, value: piece }, text: String(piece), next: undefined };
+    const piece = from < text.length ? seek() : '';
     let known = read(piece, fuzzy);
     if (known.kind & K.Other && DOT.test(piece)) {
       const word = piece.slice(0, -1);

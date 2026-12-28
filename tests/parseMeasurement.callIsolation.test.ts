@@ -990,20 +990,20 @@ describe('a parse inside a patched RegExp.prototype.exec', () => {
   );
 
   it.each([
-    ['５ kg', 'about １２ kg', 5, undefined],
-    ['５ kg', '２ lb', 5, undefined],
-    ['70\tkg', 'a\t\tb', 70, { fuzzy: true }],
-    ['70\tkg', 'a\t\tkg', 70, undefined],
-    ['70½ kg', '5⅘ ft', 70.5, undefined],
-    ['70 1/2 kg', '5 3/8 ft', 70.5, undefined],
-  ] as const)('preserves %j when a nested match on %j throws', (outer, inner, value, options) => {
+    ['５ kg', 'about １２ kg', 5],
+    ['５ kg', '２ lb', 5],
+    ['70\tkg', 'a\t\tb', 70],
+    ['70\tkg', 'a\t\tkg', 70],
+    ['70½ kg', '5⅘ ft', 70.5],
+    ['70 1/2 kg', '5 3/8 ft', 70.5],
+  ] as const)('preserves %j when a nested match on %j throws', (outer, inner, value) => {
     const failure = new Error('inner match');
     let caught: unknown;
     let result: Result;
     RegExp.prototype.exec = function (text): RegExpExecArray | null {
       if (text === outer && this.global && !caught) {
         try {
-          parseMeasurement(inner, options);
+          parseMeasurement(inner);
         } catch (error) {
           caught = error;
         }
@@ -1101,10 +1101,10 @@ describe('a parse inside a patched RegExp.prototype.exec', () => {
   });
 
   it.each([
-    ['5 ft —11 in', 71, 1],
-    ['zebra', NaN, 0],
-    ['５ zebra', NaN, 1],
-  ] as const)('reuses the dash pattern across columnar rows for %j', (raw, value, count) => {
+    ['5 ft —11 in', 71],
+    ['zebra', NaN],
+    ['５ zebra', NaN],
+  ] as const)('reuses the dash pattern across columnar rows for %j', (raw, value) => {
     const patterns = new Set<RegExp>();
     const dash = /^\p{Dash}$/u;
     RegExp.prototype.exec = function (text): RegExpExecArray | null {
@@ -1118,7 +1118,7 @@ describe('a parse inside a patched RegExp.prototype.exec', () => {
       RegExp.prototype.exec = execute;
     }
     expect([...values]).toEqual([value, value]);
-    expect(patterns.size).toBe(count);
+    expect(patterns.size).toBe(1);
   });
 
   it.each(['175', ' 175'])(

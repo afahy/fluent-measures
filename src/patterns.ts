@@ -21,12 +21,13 @@ export const COMPACT = new RegExp(
   'g'
 );
 
-export const COMMAS = /[a-zſ_][\d.¼-¾⅐-⅞↉]*,|[.,]?\d(?:[\d.,]*\d)?/g;
+export const COMMAS = new RegExp(`[${LETTER}_][\\d.${FR}]*,|[.,]?\\d(?:[\\d.,]*\\d)?`, 'g');
 
 export const FRACTIONS = new RegExp(`(?<![\\d/.])(?:${NUM} ?)?[${FR}](\\d*)`, 'g');
 
-export const GATE = /,\d|\d\/|[emrst]\.?\d|[^ -~‐-‘“′″]| {2}|['′]{2}|fourty|ninty/;
-export const EARLY = /[^ -~¼-¾⅐-⅞↉⁄′″]| {2}|['′]{2}|fourty|ninty/;
+const SPECIAL = " {2}|['′]{2}|fourty|ninty";
+export const GATE = new RegExp(`,\\d|\\d/|[emrst]\\.?\\d|[^ -~‐-‘“′″]|${SPECIAL}`);
+export const EARLY = new RegExp(`[^ -~${FR}⁄′″]|${SPECIAL}`);
 
 export const RATIO = new RegExp(
   `(?<![\\d/⁄.])(?:${NUM} |(?<![${LETTER}'"′″] ?(?:\\/? {2})?))${NUM}[/⁄]${NUM}(?![\\d/⁄])`,
@@ -36,7 +37,3 @@ export const RATIO = new RegExp(
 export const PIECE = / ?- ?| #|i['’]m\b|[a-zſ_][\wſ]*\.?|[\d.]+|[^ ][\udc00-\udfff]?/g;
 
 export const DASH = /^\p{Dash}$/u;
-
-export const GLYPHS = new RegExp(String.raw`(?:(\d+) ?)?([¼-¾⅐-⅞])|${PIECE.source}`, 'g');
-
-export const RATIOS = new RegExp(`${RATIO.source}|${PIECE.source}`, 'g');

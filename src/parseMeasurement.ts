@@ -1,3 +1,4 @@
+import { START } from './tokenize';
 import type {
   CreateMeasurementParserOptions,
   MeasurementColumns,
@@ -12,7 +13,7 @@ import { ALL_NAMES, convert, FACTOR, type TYPE_CODES, typeOf, UNIT_CODES } from 
 import { K } from './words';
 
 const PLAIN = new RegExp(
-  String.raw`^(\d+)(?:(?:['’′]| ?ft) ?(?!0*$)0*(?:\d|1[01])(?:["”″]| ?in)?|(,\d\d?|\.\d+)?(?: ?(?:${ALL_NAMES.replace(/ ~\w+/g, '').split(' ').join('|')}|[”’㎝㎏])?|#)| ?m ?(?!0*$)0*\d\d?(?: ?cm)?)$`,
+  String.raw`^(\d+)(?:(?:['’′]| ?ft) ?(?!0*$)0*(?:\d|1[01])(?:["”″]| ?in)?|(,\d\d?|\.\d+)?(?: ?(?:${ALL_NAMES.replace(/ ~\w+/g, '').replace(/ /g, '|')}|[”’㎝㎏])?|#)| ?m ?(?!0*$)0*\d\d?(?: ?cm)?)$`,
   'i'
 );
 
@@ -161,7 +162,7 @@ function prepare(options: ParseOptions | null = NO_OPTIONS): [PreparedParser, nu
       return finishPlain(input, { value, unit }, i);
     }
 
-    return scan(input, fuzzy, general);
+    return scan(input, fuzzy, general, START);
   }
   return [parse, maxLength];
 }
