@@ -5,8 +5,8 @@ const fraction = (text: string, whole = '', n: string, d: string): string => {
   const value = String(+whole + +n / +d);
   return +n < +d && !value.includes('e') && !text.includes('.') ? value : 'x';
 };
-const GATE = patterns.GATE;
 const EARLY = patterns.EARLY;
+const GATE = patterns.GATE;
 export const START = /^(?![a-z.]$|['"]\w|n[^iｉ])[^-+?u‐-‟]/i;
 
 type Replacement = string | ((...matches: string[]) => string);
@@ -115,7 +115,7 @@ export function tokenize(input: string, fuzzy?: boolean): () => Token {
           try {
             re.lastIndex = 0;
             if ((!fuzzy && i === TYPOS) || (guard && text.search(guard) < 0)) continue;
-            if (typeof to === 'function' && (!guard || text.length < LONG)) {
+            if (typeof to !== 'string' && (!guard || guard === EARLY || text.length < LONG)) {
               let last = 0;
               let output = '';
               let match;

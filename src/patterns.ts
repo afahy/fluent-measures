@@ -14,7 +14,7 @@ export const QUOTES = new RegExp(
   'g'
 );
 
-export const LETTERS = /(?=[^ -~ſ¼-¾⅐-⅞↉‐-″])(?:([^\P{L}a-zſ]{1,256})|[\p{N}\p{M}])/gu;
+export const LETTERS = /(?=[^ -~¼-¾⅐-⅞↉‐-″ſ])(?:([^\P{L}a-zſ]{1,256})|[\p{N}\p{M}])/gu;
 
 export const COMPACT = new RegExp(
   `(?:i['’]m|(?=[fm])(?<![${LETTER}_][\\d.${FR}]*|[${FR}][\\d.]*[\\d.${FR}]|\\.(?:\\d*\\.\\d*)?[${FR}]?)(?:f(?:oo|ee)?t|m(?:et(?:er|re)[sſ]?)?))\\.?(?=[\\d${FR}])`,

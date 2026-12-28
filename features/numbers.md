@@ -154,7 +154,11 @@ compact units and fraction glyphs aligned with `RULES`.
 After quote normalization, `EARLY` also guards the Unicode letter, number and
 mark replacement. When it misses, the remaining characters are printable ASCII,
 prime marks, a fraction slash or supported fraction glyphs. None need that
-replacement. Check the skipped and required cases in `tests/tokenize.forms.test.ts`.
+replacement. When it matches, process `LETTERS` one match at a time at every
+input length. V8 collects all matches before calling a native `replace`
+callback. A run of combining marks or non-ASCII digits can produce a match
+per character. Check the skipped and required cases in `tests/tokenize.forms.test.ts`
+and the heap bound in `tests/hugeInputs.test.ts`.
 
 Each callback pattern is global and must consume at least one character
 per match. For short inputs and callbacks without a guard, the scanner
@@ -164,7 +168,7 @@ The callback needs only the matched text and captures. Keep scanning the
 original text for that rule so a replacement cannot affect later matches.
 Restore the pattern's previous `lastIndex` even when a nested parse throws.
 
-At 22 characters and above, use native `replace` for guarded callbacks.
+At 22 characters and above, use native `replace` for the other guarded callbacks.
 The guards look for quote marks, a comma followed by a digit, fraction
 glyphs or slashes. A single input can contain hundreds of curly marks,
 and the comma rule also matches plain numbers. Once the guard succeeds,

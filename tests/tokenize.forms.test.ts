@@ -16,6 +16,16 @@ describe('tokenize: character forms', () => {
     }
   });
 
+  it.each(['\u0301', '²'])('rewrites repeated %j without collecting all matches', char => {
+    const replace = vi.spyOn(LETTERS, Symbol.replace);
+    try {
+      expect(readTokens('5 ft ' + char.repeat(995))[1]).toEqual(['5', 'ft', '_'.repeat(995)]);
+      expect(replace).not.toHaveBeenCalled();
+    } finally {
+      replace.mockRestore();
+    }
+  });
+
   it('skips Unicode letter replacement when only quote marks need rewriting', () => {
     const letters = vi.spyOn(LETTERS, 'exec');
     try {

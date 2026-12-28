@@ -17,6 +17,8 @@ input length limit. The public TypeScript input parameter stays `string`.
   without a `RangeError`: long comma groups, letters outside ASCII, long digit runs and fractions
   with long numbers. A long text that isn't a measurement is rejected with little work, and
   repeated letters, marks, units or spoken digits need less than 24 MiB of heap.
+  The combining mark case starts with a zero-padded weight so the tokenizer
+  must read past its first two windows before rejecting the trailing marks.
 - After a general parse above the default limit, a match on an empty string replaces the
   normalized text in V8's last match. This also runs when the grammar rejects the input. The
   numeric fast path does the same when it matches an input above the limit.
