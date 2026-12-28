@@ -849,6 +849,9 @@ describe('numeric properties on built-in prototypes', () => {
     ['five point zero five kg', {}, '5.05 kg from 1'],
     ['five-eleven', { type: 'height' }, '71 in from 2'],
     ['ft: six.', {}, '6 ft from 1'],
+    ['5⅘ ft', {}, '5.8 ft from 1'],
+    ['68 11/16 in', {}, '68.6875 in from 1'],
+    ['７ kg', {}, '7 kg from 1'],
     ['1½ ft, 5 1/2 kg', { type: 'weight' }, '5.5 kg from 1'],
     ['5 mete', { fuzzy: true }, '5 m from 1'],
     ['5 k', { fuzzy: true }, null],
@@ -990,6 +993,9 @@ describe('a parse inside a patched RegExp.prototype.exec', () => {
     ['５ kg', 'about １２ kg', 5],
     ['５ kg', '２ lb', 5],
     ['70\tkg', 'a\t\tb', 70],
+    ['70\tkg', 'a\t\tkg', 70],
+    ['70½ kg', '5⅘ ft', 70.5],
+    ['70 1/2 kg', '5 3/8 ft', 70.5],
   ] as const)('preserves %j when a nested match on %j throws', (outer, inner, value) => {
     const failure = new Error('inner match');
     let caught: unknown;
@@ -1097,6 +1103,7 @@ describe('a parse inside a patched RegExp.prototype.exec', () => {
   it.each([
     ['5 ft —11 in', 71],
     ['zebra', NaN],
+    ['５ zebra', NaN],
   ] as const)('reuses the dash pattern across columnar rows for %j', (raw, value) => {
     const patterns = new Set<RegExp>();
     const dash = /^\p{Dash}$/u;

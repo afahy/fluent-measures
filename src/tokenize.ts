@@ -7,7 +7,7 @@ const fraction = (text: string, whole = '', n: string, d: string): string => {
 };
 const EARLY = patterns.EARLY;
 const GATE = patterns.GATE;
-export const START = /^(?![a-z.]$|['"]\w|n[^iｉ])[^-+?u‐-‟]/i;
+export const START = /^(?![a-z.]$|\d{1,3} ?[a-z]{1,2}$|['"]\w|n[^iｉ])[^-+?u‐-‟]/i;
 
 type Replacement = string | ((...matches: string[]) => string);
 type Rule = readonly [pattern: RegExp, replacement: Replacement, guard?: RegExp];
@@ -49,7 +49,7 @@ const RULES: readonly Rule[] = [
   [patterns.RATIO, fraction, /[/⁄]/],
 ];
 
-const BEFORE_FRACTIONS = /[,↉]|[emrst]\.?[\d¼-¾⅐-⅞]/;
+const BEFORE_FRACTIONS = /[emrst]\.?[\d¼-¾⅐-⅞]|↉|,\d/;
 const DOT = /[^.]\.$/;
 const DASH = patterns.DASH;
 const PIECE = patterns.PIECE;
@@ -114,7 +114,7 @@ export function tokenize(input: string, fuzzy?: boolean): () => Token {
           const index = re.lastIndex;
           try {
             re.lastIndex = 0;
-            if ((!fuzzy && i === TYPOS) || (guard && text.search(guard) < 0)) continue;
+            if ((!fuzzy && i === TYPOS) || (guard && !guard.test(text))) continue;
             if (typeof to !== 'string' && (!guard || guard === EARLY || text.length < LONG)) {
               let last = 0;
               let output = '';

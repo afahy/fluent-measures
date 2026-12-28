@@ -550,12 +550,16 @@ describe('work on long inputs', () => {
     expect(normalized).toEqual([digits, '㎏']);
   });
 
-  it.each(['ft 6 point x in', 'ft: six point foo in', '5 ft 6 point kg in', 'm 1 point , cm'])(
-    'does not replace the word after point in %j',
-    raw => {
-      expect(parseMeasurement(raw)).toBeNull();
-    }
-  );
+  it.each([
+    'ft 6 point ten in',
+    'ft 6 point x in',
+    'ft: six point foo in',
+    '5 ft 6 point kg in',
+    'm 1 point , cm',
+  ])('does not replace the word after point in %j', raw => {
+    expect(parseMeasurement(raw)).toBeNull();
+    expect(parseMeasurement(raw, { fuzzy: true })).toBeNull();
+  });
 
   it('keeps one token for the digits after point', () => {
     expect.assertions(2);
