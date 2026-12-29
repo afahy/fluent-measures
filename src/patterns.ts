@@ -26,7 +26,7 @@ export const COMMAS = new RegExp(`[${LETTER}_][\\d.${FR}]*,|[.,]?\\d(?:[\\d.,]*\
 export const FRACTIONS = new RegExp(`(?<![\\d/.])(?:${NUM} ?)?[${FR}](\\d*)`, 'g');
 
 const SPECIAL = " {2}|['′]{2}|fourty|ninty";
-export const GATE = new RegExp(`,\\d|\\d/|[emrst]\\.?\\d|[^ -~‐-‘“′″]|${SPECIAL}`);
+export const GATE = new RegExp(`\\d/|(?<=[emrst]\\.?|,)\\d|[^ -~‐-‘“′″]|${SPECIAL}`);
 export const EARLY = new RegExp(`[^ -~${FR}⁄′″]|${SPECIAL}`);
 
 export const RATIO = new RegExp(

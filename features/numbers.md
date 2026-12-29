@@ -129,8 +129,10 @@ The first `thousand` always contributes a positive value because an omitted or z
 multiplier defaults to one. That makes the value itself enough to detect a repeated
 `thousand`. Each side of it may have its own `hundred`.
 
-`GATE` checks whether normalization might change the text. Before a digit or
-a period followed by a digit, only the endings of `I'm`, `ft`, `foot`, `feet`,
+`GATE` checks whether normalization might change the text. At each digit it
+looks back at most two characters for a comma or a compact unit ending,
+so words in phrases such as `seventy kilograms` need no such check.
+Before a digit or a period followed by a digit, only the endings of `I'm`, `ft`, `foot`, `feet`,
 `m`, `meter`, `metre` and their supported plurals can trigger the compact form
 rule. Other ASCII endings such as the `x` in `0x10` need no rewrite. The separate
 Unicode check covers forms with a long s (U+017F). The scanner looks for a digit

@@ -26,12 +26,13 @@ Unknown fields, arbitrary prose and fragments reject the whole entry.
 
 ### Early rejection
 
-The parser chooses a check when it reads the options. It applies the check
-only after `PLAIN` misses, so exact units such as `5 ft` and `1.5 kilograms`
-have already had a chance to match. A direct call to `scan` can still read
-`5 ft` without applying the check.
+After `PLAIN` misses, `scan` chooses a check based on the options and the
+field length. Exact units such as `5 ft` and `123456.123456 centimeters`
+have already had a chance to match. A direct call to `scan` without its
+fourth argument can still read `5 ft` without applying the check.
 
-With fuzzy matching off and no `defaultUnit`, `STRICT_START` rejects a word of
+For fields up to 26 UTF-16 code units with fuzzy matching off and no
+`defaultUnit`, `STRICT_START` rejects a word of
 1–12 ASCII letters alone or after a number and at most one space. The number
 has 1–6 ASCII digits and may have a decimal point followed by 1–6 more digits.
 A word alone lacks a number or a unit, and a remaining suffix such as `stone`
@@ -39,13 +40,16 @@ in `12 stone` cannot be an exact unit. This check also rejects one or two
 periods and fields of up to 26 whitespace characters. Longer forms, mixed-width
 spellings and labels such as `kg.one` remain available to the tokenizer.
 
+Longer fields use `START` because none of the extra whole-field cases can
+match. This avoids checking a long run of padding for an all-blank field.
 With fuzzy matching or a default unit, `START` leaves `5 inc`, `one` and
 `5 hundred` available to the grammar. It rejects a lone ASCII letter or period
 and fields made of 1–3 ASCII digits, an optional space and 1–2 ASCII letters
 such as `500 ml`. Fuzzy unit matches need at least three letters.
 
-Both checks reject an empty field, a leading ASCII plus or minus sign, a question mark, a
-dash or quote in U+2010 through U+201F, or a word starting with `u`. For `n`
+Both checks test invalid prefixes before trying whole words. They reject an
+empty field, a leading ASCII plus or minus sign, a question mark, a dash
+or quote in U+2010 through U+201F, or a word starting with `u`. For `n`
 followed by another character, keep both ordinary and full-width `i` in either
 case so mixed-width forms of `nine` still work.
 

@@ -1,4 +1,3 @@
-import { START, STRICT_START } from './tokenize';
 import type {
   CreateMeasurementParserOptions,
   MeasurementColumns,
@@ -60,8 +59,6 @@ function prepare(options: ParseOptions | null = NO_OPTIONS): [PreparedParser, nu
   if (type && type !== only) fail(`normalizedUnit ${normalizedUnit} is not a ${type} unit`, Error);
   if (defaultUnit && only && typeOf(defaultUnit) !== only)
     fail('defaultUnit must match the requested measurement type', Error);
-
-  const start = fuzzy || defaultUnit ? START : STRICT_START;
 
   const result = (input: string, first: Part, last?: Part): ParsedResult | null => {
     const type = typeOf(first.unit);
@@ -164,7 +161,7 @@ function prepare(options: ParseOptions | null = NO_OPTIONS): [PreparedParser, nu
       return finishPlain(input, { value, unit }, i);
     }
 
-    return scan(input, fuzzy, general, start);
+    return scan(input, fuzzy, general, !fuzzy && !defaultUnit);
   }
   return [parse, maxLength];
 }

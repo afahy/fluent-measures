@@ -219,6 +219,25 @@ describe('batch mixed spreadsheet 80/15/5 (10000 items)', () => {
 });
 
 if (hasColumnar) {
+  describe('fixed-width columns (10000 items)', () => {
+    const weights = Array.from({ length: 10_000 }, (_, i) => `${50 + (i % 50)} kg`.padStart(32));
+    const mixed = weights.map((weight, i) => (i % 10 ? weight : ' '.repeat(32)));
+    for (const [name, inputs] of [
+      ['padded weights', weights],
+      ['padded weights with blanks', mixed],
+      ['26 spaces', makeBatch([' '.repeat(26)], weights.length)],
+      ['27 spaces', makeBatch([' '.repeat(27)], weights.length)],
+    ] as const) {
+      bench(
+        name,
+        () => {
+          parser.parseMeasurementsColumnar(inputs);
+        },
+        OPTIONS
+      );
+    }
+  });
+
   describe('decimal columns (10000 items)', () => {
     const meters = Array.from(
       { length: 10_000 },

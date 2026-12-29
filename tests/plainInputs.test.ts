@@ -406,6 +406,17 @@ describe('the fast path and the general parser', () => {
   });
 
   it.each([
+    ['123456.123456 kilograms', 'kg'],
+    ['123456.123456 centimetre', 'cm'],
+    ['123456.123456 centimeters', 'cm'],
+    ['123456.123456 kilogrammes', 'kg'],
+  ])('recognizes the long decimal and exact unit in %j before rejecting suffixes', (raw, unit) => {
+    const [result, work] = countWork(() => parseMeasurement(raw));
+    expect(result).toMatchObject({ raw, unit, value: 123456.123456 });
+    expect(work.scans).toBe(0);
+  });
+
+  it.each([
     ['1m01', 1, 1],
     ['0 M 9 cm', 0, 9],
     ['1 m 00cm', 1, 0],
@@ -529,11 +540,31 @@ describe('the fast path and the general parser', () => {
   });
 
   it.each([
-    [undefined, STRICT_START],
-    [{ fuzzy: true }, START],
-  ] as const)(
+    [' '.repeat(26), null],
+    [' '.repeat(27), null],
+    ['75 kg'.padStart(32), { value: 75, unit: 'kg' }],
+    ['75 kg'.padEnd(32), { value: 75, unit: 'kg' }],
+    ['1.75 meters tall', { value: 1.75, unit: 'm' }],
+    ['seventy kilograms', { value: 70, unit: 'kg' }],
+  ] as const)('limits the whole-field check to 26 characters for %j', (raw, expected) => {
+    const strict = vi.spyOn(STRICT_START, 'test');
+    const start = vi.spyOn(START, 'test');
+    try {
+      const result = parseMeasurement(raw);
+      expect(result && { value: result.value, unit: result.unit, raw: result.raw }).toEqual(
+        expected && { ...expected, raw }
+      );
+      expect(strict).toHaveBeenCalledTimes(raw.length <= 26 ? 1 : 0);
+      expect(start).toHaveBeenCalledTimes(raw.length > 26 ? 1 : 0);
+    } finally {
+      start.mockRestore();
+      strict.mockRestore();
+    }
+  });
+
+  it.each([undefined, { fuzzy: true }] as const)(
     'checks only the first pair of spaces before collapsing a long run with %j',
-    (options, start) => {
+    options => {
       const raw = `175${' '.repeat(990)}cm`;
       const search = vi.spyOn(String.prototype, 'search');
       const test = vi.spyOn(RegExp.prototype, 'test');
@@ -543,7 +574,7 @@ describe('the fast path and the general parser', () => {
         result = parseMeasurement(raw, options);
         expect(search).not.toHaveBeenCalled();
         guards = test.mock.contexts.flatMap(pattern =>
-          pattern instanceof RegExp && pattern !== GATE && pattern !== start ? [pattern] : []
+          pattern instanceof RegExp && pattern !== GATE && pattern !== START ? [pattern] : []
         );
       } finally {
         test.mockRestore();
