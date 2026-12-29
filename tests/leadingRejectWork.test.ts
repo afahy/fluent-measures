@@ -37,7 +37,9 @@ describe('early rejection', () => {
     '999AZ',
     'null',
     'none',
+    'not a measurement',
     'Unknown',
+    'unknown value',
     'undefined',
     '?',
     'x',
@@ -75,7 +77,7 @@ describe('early rejection', () => {
       expect(work).toEqual({ scans: 0, tokens: 0, reads: 0, values: 0, lookups: 0 });
       const [padded, paddedWork] = countWork(() => parseMeasurement(` ${raw}`, options));
       expect(padded).toBeNull();
-      expect(paddedWork.scans).toBe(1);
+      expect(paddedWork.scans).toBe(raw === '' && !options.fuzzy ? 0 : 1);
     }
   });
 
@@ -98,14 +100,63 @@ describe('early rejection', () => {
     }
   );
 
-  it.each(['kg', '1000 ml', '5 xyz', '8  oz', '8 oz.', '1.5 g', 'x5g', '5g!', '5é'])(
-    'keeps %j outside the short suffix check',
-    raw => {
-      const [result, work] = countWork(() => parseMeasurement(raw));
+  it.each([
+    'kg',
+    'pending',
+    'kilocalories',
+    '1000 ml',
+    '5 xyz',
+    '1.5 g',
+    '1.00KM',
+    '12 stone',
+    '123456.123456 kilocalories',
+    '..',
+    '   \t\n\r\v\f\u00A0\u3000',
+    ' '.repeat(26),
+  ])('rejects %j without starting the tokenizer', raw => {
+    const [result, work] = countWork(() => parseMeasurement(raw));
+    expect(result).toBeNull();
+    expect(work).toEqual({ scans: 0, tokens: 0, reads: 0, values: 0, lookups: 0 });
+  });
+
+  it.each(['kg', '1000 ml', '5 xyz', '1.5 g'])('checks %j for fuzzy or default units', raw => {
+    expect.assertions(4);
+    for (const options of [{ fuzzy: true }, { defaultUnit: 'kg' }] as const) {
+      const [result, work] = countWork(() => parseMeasurement(raw, options));
       expect(result).toBeNull();
       expect(work.scans).toBe(1);
     }
-  );
+  });
+
+  it.each([
+    '8  oz',
+    '8 oz.',
+    'x5g',
+    '5g!',
+    '5é',
+    '1234567mm',
+    '12.1234567mm',
+    'abcdefghijklm',
+    ' '.repeat(27),
+    '...',
+    ' 12 stone',
+    '1,5 g',
+    '12 stone extra',
+  ])('keeps %j outside the short field check', raw => {
+    const [result, work] = countWork(() => parseMeasurement(raw));
+    expect(result).toBeNull();
+    expect(work.scans).toBe(1);
+  });
+
+  it.each([
+    ['kg.one', 1, 'kg'],
+    ['ft.ten', 10, 'ft'],
+    ['70 kｇs', 70, 'kg'],
+  ] as const)('keeps %j available to the tokenizer without options', (raw, value, unit) => {
+    const [result, work] = countWork(() => parseMeasurement(raw));
+    expect(result).toMatchObject({ value, unit, raw });
+    expect(work.scans).toBe(1);
+  });
 
   it.each([
     ['5m', 5, 'm'],
@@ -147,6 +198,7 @@ describe('early rejection', () => {
     ['５', 5],
     ['½', 0.5],
     ['one', 1],
+    ['5 hundred', 500],
   ] as const)('keeps a bare number in %j with a default unit', (raw, value) => {
     expect(parseMeasurement(raw, { defaultUnit: 'kg' })).toMatchObject({ value, unit: 'kg' });
   });
@@ -163,21 +215,21 @@ describe('early rejection', () => {
     expect(retained).toBe('');
   });
 
-  it.each(['pending', 'zebra 70 kg'])(
-    'stops after identifying the unknown first token in %j',
-    raw => {
-      expect.assertions(6);
-      for (const fuzzy of [false, true]) {
-        const [result, work] = countWork(() => parseMeasurement(raw, { fuzzy }));
-        expect(result).toBeNull();
-        expect(work.tokens).toBe(1);
-        expect(work.reads).toBe(1);
-      }
-    }
-  );
+  it.each([
+    ['pending', { fuzzy: false }, 0],
+    ['pending', { fuzzy: true }, 1],
+    ['pending', { defaultUnit: 'kg' }, 1],
+    ['zebra 70 kg', { fuzzy: false }, 1],
+    ['zebra 70 kg', { fuzzy: true }, 1],
+  ] as const)('reads only the necessary tokens in %j with %j', (raw, options, tokens) => {
+    const [result, work] = countWork(() => parseMeasurement(raw, options));
+    expect(result).toBeNull();
+    expect(work.tokens).toBe(tokens);
+    expect(work.reads).toBe(tokens);
+  });
 
   it.each([
-    ['   \t\n\r\v\f\u00A0\u3000', {}],
+    ['   \t\n\r\v\f\u00A0\u3000', { defaultUnit: 'kg' }],
     [';5 ft', {}],
     [';'.repeat(200_000) + 'x kg-70.5', { maxLength: Infinity }, '200k semicolons'],
     ['/5 ft', {}],

@@ -1,4 +1,3 @@
-import { START } from './tokenize';
 import type {
   CreateMeasurementParserOptions,
   MeasurementColumns,
@@ -162,7 +161,7 @@ function prepare(options: ParseOptions | null = NO_OPTIONS): [PreparedParser, nu
       return finishPlain(input, { value, unit }, i);
     }
 
-    return scan(input, fuzzy, general, START);
+    return scan(input, fuzzy, general, !(fuzzy || defaultUnit));
   }
   return [parse, maxLength];
 }

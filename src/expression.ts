@@ -1,4 +1,4 @@
-import { type Token, tokenize } from './tokenize';
+import { START, STRICT_START, type Token, tokenize } from './tokenize';
 import type { MeasurementType, Unit } from './types';
 import { FACTOR, typeOf } from './units';
 import { Bit, K } from './words';
@@ -17,12 +17,13 @@ export function scan<T>(
   input: string,
   fuzzy: boolean | undefined,
   run: (input: string) => T,
-  start?: RegExp
+  strict?: boolean
 ): T | null {
   const from = at;
   const source = pull;
   try {
-    if (start && !start.test(input)) return null;
+    if (strict !== undefined && !(input.length < 27 && strict ? STRICT_START : START).test(input))
+      return null;
     at = { text: '', next: undefined } as Token;
     pull = tokenize(input, fuzzy);
     return run(input);
@@ -33,7 +34,7 @@ export function scan<T>(
   }
 }
 export const token = (ahead?: number, from = at): Token => {
-  from = from.next ||= pull();
+  from = from.next ??= pull();
   return ahead ? token(ahead - 1, from) : from;
 };
 export const kindAt = (ahead?: number): number => token(ahead).known.kind;
@@ -197,7 +198,7 @@ function readPart(bareUnit?: Unit): Part | undefined {
   if (unit) return { value, unit };
 }
 
-export const ended = (from: Token = at): boolean => from.text.slice(-1) === '.';
+export const ended = (from: Token = at): boolean => from.text.endsWith('.');
 
 export function expression(bracket?: number, defaultUnit?: Unit): Parts | undefined {
   const from = at;
