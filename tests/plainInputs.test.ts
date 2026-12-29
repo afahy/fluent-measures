@@ -542,6 +542,8 @@ describe('the fast path and the general parser', () => {
   it.each([
     [' '.repeat(26), null],
     [' '.repeat(27), null],
+    ['75 kg'.padStart(24), { value: 75, unit: 'kg' }],
+    ['75 kg'.padStart(26, '\t'), { value: 75, unit: 'kg' }],
     ['75 kg'.padStart(32), { value: 75, unit: 'kg' }],
     ['75 kg'.padEnd(32), { value: 75, unit: 'kg' }],
     ['1.75 meters tall', { value: 1.75, unit: 'm' }],

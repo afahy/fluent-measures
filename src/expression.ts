@@ -19,10 +19,10 @@ export function scan<T>(
   run: (input: string) => T,
   strict?: boolean
 ): T | null {
-  const source = pull;
   const from = at;
+  const source = pull;
   try {
-    if (strict !== undefined && !(strict && input.length <= 26 ? STRICT_START : START).test(input))
+    if (strict !== undefined && !(input.length < 27 && strict ? STRICT_START : START).test(input))
       return null;
     at = { text: '', next: undefined } as Token;
     pull = tokenize(input, fuzzy);

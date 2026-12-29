@@ -32,13 +32,14 @@ have already had a chance to match. A direct call to `scan` without its
 fourth argument can still read `5 ft` without applying the check.
 
 For fields up to 26 UTF-16 code units with fuzzy matching off and no
-`defaultUnit`, `STRICT_START` rejects a word of
-1–12 ASCII letters alone or after a number and at most one space. The number
+`defaultUnit`, `STRICT_START` rejects a word of 1–12 ASCII letters alone
+or after a number and at most one space. The number
 has 1–6 ASCII digits and may have a decimal point followed by 1–6 more digits.
 A word alone lacks a number or a unit, and a remaining suffix such as `stone`
-in `12 stone` cannot be an exact unit. This check also rejects one or two
-periods and fields of up to 26 whitespace characters. Longer forms, mixed-width
-spellings and labels such as `kg.one` remain available to the tokenizer.
+in `12 stone` cannot be an exact unit. The check also rejects one or two
+periods. It requires a non-whitespace character, so it stops at the first
+one in a padded field and rejects a blank field. Mixed-width spellings and
+labels such as `kg.one` remain available to the tokenizer.
 
 Longer fields use `START` because none of the extra whole-field cases can
 match. This avoids checking a long run of padding for an all-blank field.

@@ -5,9 +5,9 @@ const fraction = (text: string, whole = '', n: string, d: string): string => {
   const value = String(+whole + +n / +d);
   return +n < +d && !value.includes('e') && !text.includes('.') ? value : 'x';
 };
-export const START = /^(?!n[^iｉ]|[-+?u‐-‟]|['"]\w|[a-z.]$|\d{1,3} ?[a-z]{1,2}$)[^]/i;
+export const START = /^(?!n[^iｉ]|['"]\w|[-+?u‐-‟]|[a-z.]$|\d{1,3} ?[a-z]{1,2}$)[^]/i;
 export const STRICT_START =
-  /^(?!n[^iｉ]|[-+?u‐-‟]|['"]\w|\s+$|\.{1,2}$|(?:\d{1,6}(?:\.\d{1,6})? ?)?[a-z]{1,12}$)[^]/i;
+  /^(?!n[^iｉ]|['"]\w|[-+?u‐-‟]|(?:\d{1,6}(?:\.\d{1,6})? ?)?[a-z]{1,12}$|\.?\.$)\s*\S/i;
 const EARLY = patterns.EARLY;
 const GATE = patterns.GATE;
 

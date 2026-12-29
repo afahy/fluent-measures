@@ -161,7 +161,7 @@ function prepare(options: ParseOptions | null = NO_OPTIONS): [PreparedParser, nu
       return finishPlain(input, { value, unit }, i);
     }
 
-    return scan(input, fuzzy, general, !fuzzy && !defaultUnit);
+    return scan(input, fuzzy, general, !(fuzzy || defaultUnit));
   }
   return [parse, maxLength];
 }
